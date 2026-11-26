@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { addToLines, type CartEntryLike, type LineOptions } from './cart-lines'
+import { addDealLine, type DealLine } from '@/components/Cart/deal-lines'
 
 export const CART_KEY = 'cart'
 /** Lines queued by other pages (/deals, /order/customize) for /order to merge on load. */
@@ -49,6 +50,16 @@ export function queueCartLine(storage: StorageLike, itemId: string, entry: LineO
   const pending = readJson<Record<string, CartEntryLike>>(storage, PENDING_KEY) ?? {}
   try {
     storage.setItem(PENDING_KEY, JSON.stringify(addToLines(pending, itemId, entry, qty)))
+  } catch {
+    // blocked or full storage: the line can't be queued
+  }
+}
+
+/** Queue a whole deal as one line. */
+export function queueDealLine(storage: StorageLike, line: DealLine): void {
+  const pending = readJson<Record<string, CartEntryLike>>(storage, PENDING_KEY) ?? {}
+  try {
+    storage.setItem(PENDING_KEY, JSON.stringify(addDealLine(pending, line)))
   } catch {
     // blocked or full storage: the line can't be queued
   }

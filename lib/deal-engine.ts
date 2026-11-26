@@ -184,11 +184,8 @@ function evaluateItemDeal(deal: Deal, available: Unit[]): { savings: number; con
         .filter((u) => !consume.includes(u) && inSlot(group, { id: u.menu_item_id, category: u.category }))
         .sort((a, b) => b.price - a.price)
       if (pool.length < group.min_qty) return null
-      // Consume exactly min_qty, never up to max_qty: price is fixed per
-      // bundle regardless of quantity consumed within range, so consuming
-      // more would strictly increase savings with no ceiling — max_qty is
-      // a meal-deal-page-only UX constraint, not something the automatic
-      // matcher should reward.
+      // One "set" is min_qty per slot, not max_qty (see the bundle test above): the recipe that
+      // repeats until the picks run out is the required make-up, and leftovers pay full price.
       const picked = pool.slice(0, group.min_qty)
       picked.forEach((u) => { consume.push(u); sum += u.price })
     }

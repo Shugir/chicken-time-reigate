@@ -134,7 +134,7 @@ describe('dealView', () => {
   it('marks every bundle slot as included in the deal', () => {
     const v = dealView(burgerMeal)
     expect(v.priceLabel).toBe('£9.99')
-    expect(v.headline).toBe('£9.99 meal deal')
+    expect(v.headline).toBe('£9.99 deal')
     expect(v.config.groups.map((g) => g.note)).toEqual(['Included in deal', 'Included in deal', 'Included in deal'])
     expect(v.engine).toMatchObject({ id: 'd1', type: 'bundle', is_active: true })
   })

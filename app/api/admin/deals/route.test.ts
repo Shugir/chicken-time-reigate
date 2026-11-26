@@ -54,3 +54,22 @@ describe('validateConfig bundle upgrades', () => {
     expect(validateConfig('bundle', bundle({ upgrades: { label: 'x'.repeat(60), item_ids: ['a'] } }))).toBeNull()
   })
 })
+
+describe('validateConfig bundle slot quantities', () => {
+  const withSlot = (slot: Record<string, unknown>) =>
+    ({ groups: [{ label: 'Chicken', item_ids: ['a'], ...slot }], price: 15.99, price_type: 'fixed' })
+
+  it('accepts a slot whose max_qty equals min_qty', () => {
+    expect(validateConfig('bundle', withSlot({ min_qty: 6, max_qty: 6 }))).toBeNull()
+  })
+
+  it('rejects a slot whose max_qty exceeds min_qty', () => {
+    // min 1 / max 6 saved as a "6 + 3" bucket: the engine matches one unit against the
+    // bundle price, savings go negative, and the deal silently never applies.
+    expect(validateConfig('bundle', withSlot({ min_qty: 1, max_qty: 6 }))).toEqual(expect.any(String))
+  })
+
+  it('rejects a slot whose max_qty is below min_qty', () => {
+    expect(validateConfig('bundle', withSlot({ min_qty: 4, max_qty: 2 }))).toEqual(expect.any(String))
+  })
+})

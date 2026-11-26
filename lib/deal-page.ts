@@ -1,4 +1,4 @@
-// Pure helpers for the meal deal page (/order/deal/[dealId]) and the MEAL DEAL row on /order.
+// Pure helpers for the deal page (/order/deal/[dealId]) and the DEAL row on /order.
 
 import { inSlot, type BundleConfig, type BundleSlot, type BundleUpgrades } from './deal-engine'
 
@@ -9,6 +9,8 @@ export interface BundleDeal {
   id: string
   type: 'bundle'
   name: string
+  /** The deal's own artwork; falls back to a slot item's image when unset. */
+  image_url?: string | null
   config: Omit<BundleConfig, 'groups'> & { groups: DealGroup[] }
 }
 
@@ -45,7 +47,7 @@ export function dealPriceLabel(config: Pick<BundleConfig, 'price' | 'price_type'
   return config.price_type === 'percent' ? `${config.discount_percent}% off` : `£${config.price.toFixed(2)}`
 }
 
-/** The MEAL DEAL row's price: "from £x" (lowest fixed price) when two or more deals are fixed-price. */
+/** The DEAL row's price: "from £x" (lowest fixed price) when two or more deals are fixed-price. */
 export function cardDealLabel(bundles: BundleDeal[]): string | null {
   if (bundles.length === 0) return null
   const fixed = bundles.filter((b) => b.config.price_type !== 'percent').map((b) => b.config.price)
@@ -58,6 +60,7 @@ export interface BogoDeal {
   id: string
   type: 'bogo'
   name: string
+  image_url?: string | null
   config: { buy: BogoSide; get: BogoSide & { discount: 'free' | { percent: number } } }
 }
 
@@ -101,6 +104,8 @@ export function dealsForItem(deals: { type: string }[], item: ItemRef): PageDeal
 export interface DealView {
   id: string
   name: string
+  /** The deal's own artwork; null when the admin set none. */
+  imageUrl: string | null
   /** Tab text: "£12.99", "20% off", "Buy 1, get 1 half price". */
   priceLabel: string
   /** Hero text under the deal name; empty for a BOGO, whose name already says the offer. */
@@ -118,8 +123,8 @@ export function dealView(d: PageDeal): DealView {
   if (d.type === 'bundle') {
     const priceLabel = dealPriceLabel(d.config)
     return {
-      id: d.id, name: d.name, priceLabel, engine, badge: 'MEAL DEAL',
-      headline: d.config.price_type === 'percent' ? `${priceLabel} selected items` : `${priceLabel} meal deal`,
+      id: d.id, name: d.name, imageUrl: d.image_url ?? null, priceLabel, engine, badge: 'DEAL',
+      headline: d.config.price_type === 'percent' ? `${priceLabel} selected items` : `${priceLabel} deal`,
       config: { groups: d.config.groups.map((g) => ({ ...g, note: 'Included in deal' })), upgrades: d.config.upgrades },
     }
   }
@@ -127,7 +132,7 @@ export function dealView(d: PageDeal): DealView {
   const side = (label: string, s: BogoSide, note: string) =>
     ({ label, min_qty: s.qty, max_qty: s.qty, item_ids: s.item_ids, category: s.category, note })
   return {
-    id: d.id, name: d.name, priceLabel: bogoLabel(d.config), headline: '', engine, badge: 'OFFER',
+    id: d.id, name: d.name, imageUrl: d.image_url ?? null, priceLabel: bogoLabel(d.config), headline: '', engine, badge: 'OFFER',
     config: {
       groups: [
         side(`Buy ${buy.qty}`, buy, 'Included in deal'),

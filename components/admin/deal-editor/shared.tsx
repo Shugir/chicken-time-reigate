@@ -4,7 +4,7 @@
 
 import { useState } from 'react'
 
-export type DealType = 'bogo' | 'bundle' | 'order_discount'
+export type DealType = 'bogo' | 'bundle' | 'fixed_meal' | 'order_discount'
 
 export interface Deal {
   id: string
@@ -17,7 +17,36 @@ export interface Deal {
   available_from: string | null
   available_until: string | null
   image_url: string | null
+  // Catalogue fields. Null on the 6 legacy bundles and on the automatic rules.
+  section_id?: string | null
+  category_id?: string | null
+  slug?: string | null
+  description?: string | null
+  price?: number | null
+  sort_order?: number
 }
+
+export interface DealSection {
+  id: string
+  name: string
+  slug: string
+  image_url: string
+  sort_order: number
+  is_active: boolean
+}
+
+export interface DealCategory {
+  id: string
+  section_id: string
+  name: string
+  slug: string
+  image_url: string
+  sort_order: number
+  is_active: boolean
+}
+
+/** Catalogue deals sit in a section/category; the automatic rules do not. */
+export const isCatalogDeal = (type: DealType) => type === 'bundle' || type === 'fixed_meal'
 
 export interface Category { id: string; name: string; slug: string }
 
@@ -28,6 +57,7 @@ export interface Slot { label: string; min_qty: number; max_qty: number; item_id
 export const TYPE_LABELS: Record<DealType, string> = {
   bogo: 'BOGO',
   bundle: 'Build-a-Bundle',
+  fixed_meal: 'Fixed-Price Meal',
   order_discount: 'Order/Category Discount',
 }
 
@@ -35,6 +65,8 @@ export const TYPE_LABELS: Record<DealType, string> = {
 export const EMPTY_CONFIG: Record<DealType, any> = {
   bogo: { buy: { item_ids: [], qty: 1 }, get: { item_ids: [], qty: 1, discount: 'free' } },
   bundle: { groups: [{ label: '', min_qty: 1, max_qty: 1, item_ids: [] }], price: 0, price_type: 'fixed' },
+  // The engine treats a fixed meal as a fixed-price bundle; same config shape.
+  fixed_meal: { groups: [{ label: '', min_qty: 1, max_qty: 1, item_ids: [] }], price: 0, price_type: 'fixed' },
   order_discount: { scope: 'order', discount: { type: 'percent', value: 10 } },
 }
 
@@ -179,6 +211,8 @@ export function SlotEditor({ index, group, menuItems, categories, onChange, onRe
 
   const tone = SLOT_TONES[index % SLOT_TONES.length]
 
+  const boundByMax = group.max_qty !== group.min_qty
+
   return (
     <div className={`border border-l-4 rounded-xl p-3 space-y-2 ${tone.box}`}>
       <div className="flex items-center gap-2">
@@ -201,7 +235,7 @@ export function SlotEditor({ index, group, menuItems, categories, onChange, onRe
           <input value={group.label} onChange={(e) => onChange({ ...group, label: e.target.value })} className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white" />
         </div>
         <div>
-          <label className="text-xs text-zinc-400 mb-1 block">Min Qty</label>
+          <label className="text-xs text-zinc-400 mb-1 block">Qty in Bundle</label>
           <input type="number" min={0} value={group.min_qty} onChange={(e) => onChange({ ...group, min_qty: parseInt(e.target.value) || 0 })} className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white" />
         </div>
         <div>
@@ -209,6 +243,13 @@ export function SlotEditor({ index, group, menuItems, categories, onChange, onRe
           <input type="number" min={group.min_qty} value={group.max_qty} onChange={(e) => onChange({ ...group, max_qty: parseInt(e.target.value) || group.min_qty })} className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white" />
         </div>
       </div>
+      {boundByMax ? (
+        <p className="text-xs text-amber-400">
+          Bundle size is {group.min_qty}, so the deal only ever covers {group.min_qty}. Raise Qty in Bundle to match Max Qty to price {group.max_qty} items.
+        </p>
+      ) : (
+        <p className="text-xs text-zinc-500">Qty in Bundle is how many of this slot the deal price covers.</p>
+      )}
 
       <div>
         <label className="text-xs text-zinc-400 mb-1 block">Include entire category (new products auto-appear)</label>

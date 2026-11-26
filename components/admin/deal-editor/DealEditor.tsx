@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -9,10 +8,11 @@ import { AlertTriangle, ChevronLeft, Loader2, Plus } from 'lucide-react'
 import AdminSidebar from '@/components/admin/admin-sidebar'
 import { FOCUS_RING, INPUT_BASE, LABEL_CLS } from '@/components/admin/menu-item-editor/constants'
 import { inSlot } from '@/lib/deal-engine'
+import { ImageUpload } from './ImageUpload'
 import {
-  EMPTY_CONFIG, ItemPicker, SlotEditor, TYPE_LABELS,
+  EMPTY_CONFIG, ItemPicker, SlotEditor, TYPE_LABELS, isCatalogDeal,
   bogoSideItemIds, bundleConfigForSave, fromDateTimeLocal, normalizeSlot, toDateTimeLocal,
-  type Category, type Deal, type DealType, type MenuItemOption, type Slot,
+  type Category, type Deal, type DealCategory, type DealSection, type DealType, type MenuItemOption, type Slot,
 } from './shared'
 
 const INPUT = `w-full h-11 ${INPUT_BASE}`
@@ -126,6 +126,7 @@ export default function DealEditor({ dealId, type }: { dealId?: string; type?: s
   const initial: Deal = deal ?? {
     id: '', type: type as DealType, name: '', config: EMPTY_CONFIG[type as DealType], is_active: true,
     custom_label: null, available_from: null, available_until: null, image_url: null,
+    section_id: null, category_id: null, description: null, price: null, sort_order: 0,
   }
   return <DealForm initial={initial} isEdit={!!dealId} menuItems={menuItems} categories={categories} />
 }
@@ -145,12 +146,39 @@ function DealForm({ initial, isEdit, menuItems, categories }: {
   const [availableFrom, setAvailableFrom] = useState(toDateTimeLocal(initial.available_from))
   const [availableUntil, setAvailableUntil] = useState(toDateTimeLocal(initial.available_until))
   const existingImageUrl = initial.image_url ?? ''
+  // The saved URL lives in state so "Remove" can detach it before re-uploading.
+  const [savedImageUrl, setSavedImageUrl] = useState(existingImageUrl)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Catalogue filing. Legacy bundles load with both null, which is what the
+  // "Unassigned" badge on the list reflects until they are filed here.
+  const catalog = isCatalogDeal(type)
+  const [catalogSections, setCatalogSections] = useState<DealSection[]>([])
+  const [catalogCategories, setCatalogCategories] = useState<DealCategory[]>([])
+  const [sectionId, setSectionId] = useState(initial.section_id ?? '')
+  const [categoryId, setCategoryId] = useState(initial.category_id ?? '')
+  const [description, setDescription] = useState(initial.description ?? '')
+  const [sortOrder, setSortOrder] = useState(initial.sort_order ?? 0)
+
+  useEffect(() => {
+    if (!catalog) return
+    const json = (r: Response) => (r.ok ? r.json() : [])
+    Promise.all([fetch('/api/admin/deal-sections').then(json), fetch('/api/admin/deal-categories').then(json)])
+      .then(([s, c]) => {
+        setCatalogSections(Array.isArray(s) ? s : [])
+        setCatalogCategories(Array.isArray(c) ? c : [])
+      })
+      .catch(() => {})
+  }, [catalog])
+
+  // Choosing a section narrows the categories to that section, and clears a
+  // category that would no longer belong to it.
+  const sectionCategories = catalogCategories.filter((c) => !sectionId || c.section_id === sectionId)
+
   // Unsaved changes: warn before leaving the page
-  const snapshot = JSON.stringify([name, config, customLabel, availableFrom, availableUntil, imageFile?.name])
+  const snapshot = JSON.stringify([name, config, customLabel, availableFrom, availableUntil, imageFile?.name, savedImageUrl])
   const [baseline] = useState(snapshot)
   const dirty = snapshot !== baseline && !saving
   useEffect(() => {
@@ -216,18 +244,29 @@ function DealForm({ initial, isEdit, menuItems, categories }: {
   const upgradesInSlots = menuItems.filter((m) =>
     upgradeIds.includes(m.id) && (config.groups ?? []).some((g: Slot) => inSlot({ item_ids: g.item_ids ?? [], category: g.category }, m)),
   )
-  const blocker = !name.trim() ? 'Give the deal a name.' : bogoMissingItems ? 'Select at least one buy item and one get item.' : null
+  const blocker = !name.trim()
+    ? 'Give the deal a name.'
+    : bogoMissingItems
+      ? 'Select at least one buy item and one get item.'
+      : catalog && !categoryId
+        ? 'Choose the section and category this deal belongs to.'
+        : null
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     if (blocker) return setError(blocker)
+    // The image is required for catalogue deals only; the rules need none.
+    if (catalog && !imageFile && !savedImageUrl.trim()) {
+      return setError('Upload an image for this deal.')
+    }
     setSaving(true)
     setError(null)
     try {
-      let imageUrl = existingImageUrl.trim() || null
+      let imageUrl = savedImageUrl.trim() || null
       if (imageFile) {
         const fd = new FormData()
         fd.append('file', imageFile)
+        fd.append('folder', 'deals')
         const up = await fetch('/api/admin/menu/upload', { method: 'POST', body: fd })
         const upData = await up.json().catch(() => ({}))
         if (!up.ok) throw new Error(`Image upload failed: ${upData.error ?? 'Unknown error'}`)
@@ -240,6 +279,9 @@ function DealForm({ initial, isEdit, menuItems, categories }: {
         available_from: fromDateTimeLocal(availableFrom),
         available_until: fromDateTimeLocal(availableUntil),
         image_url: imageUrl,
+        ...(catalog
+          ? { category_id: categoryId || null, section_id: sectionId || null, description: description.trim() || null, sort_order: sortOrder }
+          : {}),
       }
       const res = await fetch(isEdit ? `/api/admin/deals/${initial.id}` : '/api/admin/deals', {
         method: isEdit ? 'PATCH' : 'POST',
@@ -252,6 +294,9 @@ function DealForm({ initial, isEdit, menuItems, categories }: {
       router.push('/admin/deals')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed')
+    } finally {
+      // The redirect usually unmounts this form first, but a failed navigation
+      // must not leave the button stuck on "Saving...".
       setSaving(false)
     }
   }
@@ -316,22 +361,75 @@ function DealForm({ initial, isEdit, menuItems, categories }: {
             </div>
           </div>
           <div>
-            <label htmlFor="deal-image" className={LABEL_CLS}>Deal image (optional)</label>
-            {existingImageUrl && !imageFile && (
-              <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-zinc-800 border border-zinc-700 mb-2">
-                <Image src={existingImageUrl} alt="Current deal image" fill className="object-cover" sizes="96px" unoptimized />
-              </div>
-            )}
-            <input
+            <ImageUpload
               id="deal-image"
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              label="Deal image (required)"
+              file={imageFile}
+              onFileChange={setImageFile}
+              previewUrl={savedImageUrl}
+              onClearExisting={() => setSavedImageUrl('')}
               disabled={saving}
-              onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-              className="block text-sm text-zinc-400 file:mr-3 file:h-11 file:px-4 file:rounded-xl file:border-0 file:bg-zinc-800 file:text-white file:text-sm file:font-medium hover:file:bg-zinc-700"
             />
           </div>
         </Card>
+
+        {catalog && (
+          <Card title="Catalogue" subtitle="Where this deal appears on the storefront.">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="deal-section" className={LABEL_CLS}>Section</label>
+                <select
+                  id="deal-section"
+                  value={sectionId}
+                  onChange={(e) => {
+                    setSectionId(e.target.value)
+                    // A category from the previous section would be an invalid pair.
+                    setCategoryId('')
+                  }}
+                  className={SELECT}
+                >
+                  <option value="">Choose a section…</option>
+                  {catalogSections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="deal-category" className={LABEL_CLS}>Category</label>
+                <select
+                  id="deal-category"
+                  value={categoryId}
+                  onChange={(e) => {
+                    setCategoryId(e.target.value)
+                    // Picking the category implies its section, so fill it in.
+                    const chosen = catalogCategories.find((c) => c.id === e.target.value)
+                    if (chosen) setSectionId(chosen.section_id)
+                  }}
+                  className={SELECT}
+                >
+                  <option value="">{sectionId ? 'Choose a category…' : 'Choose a section first'}</option>
+                  {sectionCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            </div>
+            {catalogSections.length === 0 && (
+              <p className="text-xs text-amber-400">Create a section and category first — see the Sections and Categories tabs.</p>
+            )}
+            <div>
+              <label htmlFor="deal-description" className={LABEL_CLS}>Description (optional)</label>
+              <textarea
+                id="deal-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+                placeholder="What the customer gets"
+                className={`${INPUT} h-auto py-2.5`}
+              />
+            </div>
+            <div className="max-w-[10rem]">
+              <label htmlFor="deal-sort" className={LABEL_CLS}>Sort order</label>
+              <input id="deal-sort" type="number" value={sortOrder} onChange={(e) => setSortOrder(parseInt(e.target.value) || 0)} className={INPUT} />
+            </div>
+          </Card>
+        )}
 
         {type === 'bogo' && (
           <>
@@ -432,7 +530,7 @@ function DealForm({ initial, isEdit, menuItems, categories }: {
               </div>
               {addSlotButton('border-dashed border-zinc-700 text-zinc-300')}
             </Card>
-            <Card title="Upgrades (optional)" subtitle="Paid add-ons offered on the meal deal page at their normal price.">
+            <Card title="Upgrades (optional)" subtitle="Paid add-ons offered on the deal page at their normal price.">
               <div>
                 <label htmlFor="upgrades-label" className={LABEL_CLS}>Section title</label>
                 <input

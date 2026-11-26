@@ -6,7 +6,6 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import {
-  ShoppingCart,
   Plus,
   Minus,
   X,
@@ -18,10 +17,14 @@ import {
 } from 'lucide-react'
 import { ProductModal, AddOn } from '../../components/ProductModal'
 import ScrollToTop from '@/components/UI/ScrollToTop'
+import { CartPill } from '@/components/Cart/CartPill'
+import { CartDrawer } from '@/components/Cart/CartDrawer'
+import { cartCount, cartTotal } from '@/components/Cart/totals'
 import { bogoLabel, bogoShortLabel, bogosFor, bundlesContaining, cardDealLabel, dealsForItem, type BundleDeal } from '@/lib/deal-page'
-import { addToLines, changeLineQty, itemIdOfKey, itemQty, removeOneFromItem } from '@/lib/cart-lines'
-import { formatExtra, hasNoCustomization } from '@/lib/order-modifiers'
-import { dbToMenuItem, FALLBACK_IMG, itemConfig, lineUnitPrice, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
+import { addToLines, changeLineQty, itemQty, removeOneFromItem } from '@/lib/cart-lines'
+import type { Deal } from '@/lib/deal-engine'
+import { hasNoCustomization } from '@/lib/order-modifiers'
+import { dbToMenuItem, FALLBACK_IMG, itemConfig, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
 import { useCart } from '@/lib/use-cart'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -54,20 +57,6 @@ function getUniqueTags(items: MenuItem[]) {
 
 // ─── DB → ProductItem mapper ──────────────────────────────────────────────────
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function cartTotal(cart: Cart, items: MenuItem[]) {
-  return Object.entries(cart).reduce((sum, [key, entry]) => {
-    const item = items.find((m) => m.id === itemIdOfKey(key))
-    if (!item) return sum
-    return sum + lineUnitPrice(item, entry) * entry.qty
-  }, 0)
-}
-
-function cartCount(cart: Cart) {
-  return Object.values(cart).reduce((s, entry) => s + entry.qty, 0)
-}
-
 // ─── Premium Menu Card ────────────────────────────────────────────────────────
 
 function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, dealRow, hasDeal, bogoText }: {
@@ -77,7 +66,7 @@ function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, 
   onOpenDealPicker: () => void
   onAdd: () => void
   onRemove: () => void
-  /** The deal row under SINGLE: "MEAL DEAL · from £12.80", or "DEAL · Half price" for BOGO-only items */
+  /** The deal row under SINGLE: "DEAL · from £12.80", or "DEAL · Half price" for BOGO-only items */
   dealRow: { label: string; price: string } | null
   hasDeal: boolean
   /** e.g. "Buy 1, get 1 half price" when the item starts a BOGO deal */
@@ -147,7 +136,7 @@ function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, 
           )}
         </div>
 
-        {/* Single / Meal Deal rows */}
+        {/* Single / Deal rows */}
         {showMealRows ? (
           <div className="flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
             <button
@@ -364,147 +353,6 @@ function FiltersPopover({
   )
 }
 
-// ─── Cart Drawer ──────────────────────────────────────────────────────────────
-
-function CartDrawer({ cart, menuItems, storeOpen, onClose, onAdd, onRemove, fulfillmentMode }: {
-  cart: Cart
-  menuItems: MenuItem[]
-  storeOpen: boolean
-  onClose: () => void
-  onAdd: (key: string) => void
-  onRemove: (key: string) => void
-  fulfillmentMode: 'delivery' | 'pickup'
-}) {
-  const lineItems = Object.entries(cart)
-    .filter(([, entry]) => entry.qty > 0)
-    .map(([key, entry]) => ({ key, item: menuItems.find((m) => m.id === itemIdOfKey(key))!, entry }))
-    .filter(({ item }) => Boolean(item))
-
-  const subtotal = cartTotal(cart, menuItems)
-
-  function handleCheckout() {
-    const cartPayload = lineItems.map(({ item, entry }) => {
-      const unit = lineUnitPrice(item, entry)
-      return {
-        menu_item_id: item.id,
-        name: item.name,
-        price: unit,
-        quantity: entry.qty,
-        totalPrice: unit * entry.qty,
-        spicy_level: entry.spicy_level,
-        extras: entry.extras,
-        removals: entry.removals,
-        additions: entry.additions ?? [],
-        notes: entry.notes?.trim() || undefined,
-      }
-    })
-    sessionStorage.setItem('pendingCart', JSON.stringify(cartPayload))
-    sessionStorage.setItem('fulfillment_mode', fulfillmentMode)
-    window.location.href = '/checkout'
-  }
-
-  return (
-    <>
-      <div className="fixed inset-0 bg-black/30 z-40" onClick={onClose} />
-      <div className="fixed right-0 top-0 h-full w-full max-w-sm bg-white z-50 flex flex-col border-l border-zinc-100">
-        <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-100">
-          <div className="flex items-center gap-2.5">
-            <ShoppingCart size={17} className="text-zinc-700" />
-            <h2 className="font-heading font-bold text-base text-zinc-900">Your Order</h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full hover:bg-zinc-100 flex items-center justify-center transition-colors text-zinc-400 hover:text-zinc-700"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto divide-y divide-zinc-50">
-          {lineItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-300 p-8">
-              <ShoppingCart size={40} strokeWidth={1} />
-              <p className="text-sm font-medium text-zinc-400">Your cart is empty</p>
-              <p className="text-xs text-zinc-300 text-center">Add items from the menu to get started</p>
-            </div>
-          ) : (
-            lineItems.map(({ key, item, entry }) => (
-              <div key={key} className="flex items-start gap-3 px-6 py-4">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-zinc-900 truncate">{item.name}</p>
-                  <p className="text-xs text-zinc-400 mt-0.5">
-                    £{(lineUnitPrice(item, entry) * entry.qty).toFixed(2)}
-                  </p>
-                  {(entry.spicy_level || entry.removals.length > 0 || entry.additions.length > 0 || entry.extras.length > 0) && (
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {entry.spicy_level && (
-                        <span className="text-[10px] font-medium border border-orange-200 text-orange-700 px-1.5 py-0.5 rounded">Spicy: {entry.spicy_level}</span>
-                      )}
-                      {entry.removals.map((r) => (
-                        <span key={r} className="text-[10px] font-medium border border-red-200 text-red-600 px-1.5 py-0.5 rounded">{r}</span>
-                      ))}
-                      {entry.additions.map((a) => (
-                        <span key={a} className="text-[10px] font-medium border border-zinc-200 text-zinc-600 px-1.5 py-0.5 rounded">+ {a}</span>
-                      ))}
-                      {entry.extras.map((e) => (
-                        <span key={`${e.category ?? ''}-${e.name}`} className="text-[10px] font-medium border border-green-200 text-green-700 px-1.5 py-0.5 rounded">+ {formatExtra(e)}</span>
-                      ))}
-                    </div>
-                  )}
-                  {entry.notes && (
-                    <p className="mt-1.5 text-xs text-amber-700 bg-amber-50 rounded px-2 py-1 italic">
-                      {entry.notes}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                  <button
-                    onClick={() => onRemove(key)}
-                    className="w-6 h-6 rounded-full border border-zinc-200 text-zinc-500 hover:bg-zinc-100 flex items-center justify-center transition-colors"
-                  >
-                    <Minus size={10} />
-                  </button>
-                  <span className="w-4 text-center text-sm font-bold text-zinc-900">{entry.qty}</span>
-                  <button
-                    onClick={() => onAdd(key)}
-                    className="w-6 h-6 rounded-full bg-zinc-900 text-white hover:bg-zinc-700 flex items-center justify-center transition-colors"
-                  >
-                    <Plus size={10} />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {lineItems.length > 0 && (
-          <div className="border-t border-zinc-100 px-6 py-5 space-y-3 bg-zinc-50/50">
-            {!storeOpen && (
-              <div className="border border-red-200 rounded-xl px-3 py-2.5 text-center text-xs font-semibold text-red-600">
-                Store is currently closed — orders disabled
-              </div>
-            )}
-            <div className="flex justify-between text-sm text-zinc-500">
-              <span>Subtotal</span><span className="text-zinc-900 font-semibold">£{subtotal.toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between text-xs text-zinc-400">
-              <span>{fulfillmentMode === 'pickup' ? 'Collection' : 'Delivery'}</span>
-              <span>{fulfillmentMode === 'pickup' ? 'Free' : 'calculated at checkout'}</span>
-            </div>
-            <button
-              onClick={handleCheckout}
-              disabled={!storeOpen}
-              className="w-full bg-brand-red hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>Checkout</span><ChevronRight size={15} />
-            </button>
-          </div>
-        )}
-      </div>
-    </>
-  )
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function OrderPage() {
@@ -608,7 +456,7 @@ export default function OrderPage() {
   const dealRowFor = useMemo(() => {
     return (item: MenuItem): { label: string; price: string } | null => {
       const meal = cardDealLabel(bundlesFor(item))
-      if (meal) return { label: 'MEAL DEAL', price: meal }
+      if (meal) return { label: 'DEAL', price: meal }
       const bogo = dealsForItem(activeDeals, item).find((d) => d.type === 'bogo')
       return bogo && bogo.type === 'bogo' ? { label: 'DEAL', price: bogoShortLabel(bogo.config) } : null
     }
@@ -1015,31 +863,14 @@ export default function OrderPage() {
         </main>
       </div>
 
-      {/* Floating cart pill */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40">
-        <button
-          onClick={() => setCartOpen(true)}
-          className="cart-pill-animate flex items-center gap-3 bg-brand-red text-white font-semibold px-6 py-3.5 rounded-full shadow-xl hover:bg-red-700 transition-colors text-sm border-[3px] border-black"
-        >
-          <div className="relative">
-            <ShoppingCart size={19} />
-            {count > 0 && (
-              <span className="absolute -top-2 -right-2 bg-black text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
-                {count}
-              </span>
-            )}
-          </div>
-          {count === 0
-            ? 'Cart'
-            : <><span>{count} item{count > 1 ? 's' : ''}</span><span className="bg-white/15 px-2 py-0.5 rounded-full text-xs">£{total.toFixed(2)}</span></>
-          }
-        </button>
-      </div>
+      <CartPill count={count} total={total} onClick={() => setCartOpen(true)} />
 
       {/* Overlays */}
       {cartOpen && (
         <CartDrawer
-          cart={cart} menuItems={menuItems} storeOpen={storeOpen}
+          cart={cart} menuItems={menuItems}
+          deals={activeDeals.map((d) => ({ ...d, is_active: true })) as unknown as Deal[]}
+          storeOpen={storeOpen}
           onClose={() => setCartOpen(false)}
           onAdd={addLine} onRemove={removeLine}
           fulfillmentMode={fulfillmentMode}

@@ -10,11 +10,18 @@ import { GroupHeader, ItemOptionSections } from '@/components/Menu/GroupedCustom
 import QtyStepper from '@/components/Menu/QtyStepper'
 import { isSelectionComplete, upgradesTotal } from '@/components/Deals/deal-slot-picker-logic'
 import { customizerLayout, receiptLines } from '@/lib/customizer-layout'
+import type { Deal } from '@/lib/deal-engine'
 import { matchDeals } from '@/lib/deal-engine'
 import { dealsForItem, dealView, lockedSlotIndex, slotItems, type DealView, type PageDeal } from '@/lib/deal-page'
 import { dbToMenuItem, FALLBACK_IMG, itemConfig, lineUnitPrice, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
-import { formatExtra, hasNoCustomization } from '@/lib/order-modifiers'
-import { queueCartLine } from '@/lib/use-cart'
+import { formatExtra } from '@/lib/order-modifiers'
+import { useCart as useCartState, queueCartLine, queueDealLine, loadCart, saveCart } from '@/lib/use-cart'
+import { changeLineQty } from '@/lib/cart-lines'
+import { CartPill } from '@/components/Cart/CartPill'
+import { CartDrawer } from '@/components/Cart/CartDrawer'
+import { cartCount, cartTotal } from '@/components/Cart/totals'
+import { unitsFromPicks } from '@/components/Cart/deal-lines'
+import type { CartEntry } from '@/components/Cart/types'
 
 /** One picked unit. Each tap adds its own entry so units can carry different options. */
 interface PickUnit { uid: string; item_id: string; selection: ModifierSelection; notes: string }
@@ -26,8 +33,6 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 // A tab switch changes the route, which remounts this page: set on arrow-key switches so the new
 // page puts focus back on the selected tab
 const REFOCUS_TAB_KEY = 'dealTabRefocus'
-
-const hasOptions = (item: MenuItem) => !hasNoCustomization(itemConfig(item))
 
 /** "Spicy: Hot · No Lettuce · Coke ×2 · “no onions”", or '' when nothing is chosen. */
 function summarise(u: PickUnit): string {
@@ -44,7 +49,7 @@ function summarise(u: PickUnit): string {
 
 function Skeleton() {
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 animate-pulse" role="status" aria-busy="true" aria-label="Loading meal deal">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 animate-pulse" role="status" aria-busy="true" aria-label="Loading deal">
       <div className="h-5 w-32 bg-zinc-100 rounded mb-6" />
       <div className="grid lg:grid-cols-12 gap-8">
         <div className="lg:col-span-8 space-y-4">
@@ -68,7 +73,9 @@ export default function DealPage() {
 
 function DealPageContent() {
   const { dealId } = useParams<{ dealId: string }>()
-  const itemId = useSearchParams().get('item')
+  const params = useSearchParams()
+  const itemId = params.get('item')
+  const editKey = params.get('edit')
   const router = useRouter()
   const [data, setData] = useState<{ deals: PageDeal[]; items: MenuItem[] } | null>(null)
 
@@ -84,7 +91,7 @@ function DealPageContent() {
         setData({ deals: deals.filter((d): d is PageDeal => d.type === 'bundle' || d.type === 'bogo'), items: rows.map(dbToMenuItem) })
       })
       .catch((err) => {
-        console.error('Failed to load meal deal:', err)
+        console.error('Failed to load deal:', err)
         if (cancelled) return
         toast.error('Couldn’t load that deal. Please try again.', { id: 'deal-load-failed' })
         router.replace('/order')
@@ -144,7 +151,7 @@ function DealPageContent() {
         </button>
 
         {tabs.length > 0 && (
-          <div role="tablist" aria-label="Choose your meal deal" className="flex flex-wrap gap-2 mb-5">
+          <div role="tablist" aria-label="Choose your deal" className="flex flex-wrap gap-2 mb-5">
             {tabs.map((t, i) => {
               const selected = t.id === deal.id
               return (
@@ -180,14 +187,14 @@ function DealPageContent() {
 
         <div id="deal-panel" role={tabs.length > 0 ? 'tabpanel' : undefined} aria-labelledby={tabs.length > 0 ? `deal-tab-${deal.id}` : undefined}>
           {/* key: switching deal (or locked item) starts a fresh build */}
-          <DealBuilder key={`${deal.id}:${locked?.id ?? ''}`} deal={deal} items={data.items} locked={locked} />
+          <DealBuilder key={`${deal.id}:${locked?.id ?? ''}:${editKey ?? ''}`} deal={deal} items={data.items} locked={locked} editKey={editKey} />
         </div>
       </div>
     </div>
   )
 }
 
-function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[]; locked?: MenuItem }) {
+function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: MenuItem[]; locked?: MenuItem; editKey?: string | null }) {
   const router = useRouter()
   // Blocks a second Add tap while navigation is in flight (it would queue the lines twice)
   const adding = useRef(false)
@@ -195,14 +202,52 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
   const groups = deal.config.groups
   const lockedIndex = locked ? lockedSlotIndex(deal, locked) : -1
 
-  const initialPicks = (): Record<number, PickUnit[]> =>
-    locked ? { [lockedIndex]: [{ uid: LOCKED_UID, item_id: locked.id, selection: EMPTY_SELECTION, notes: '' }] } : {}
-  const initialExpanded = () => (locked && hasOptions(locked) ? LOCKED_UID : null)
+  // Editing a deal already in the cart: start from its saved units instead of an empty build
+  const editing = editKey ? (loadCart<CartEntry>(sessionStorage)[editKey]?.deal ?? null) : null
+
+  const initialPicks = (): Record<number, PickUnit[]> => {
+    if (locked) return { [lockedIndex]: [{ uid: LOCKED_UID, item_id: locked.id, selection: EMPTY_SELECTION, notes: '' }] }
+    if (!editing) return {}
+    const bySlot = new Map(groups.map((g, gi) => [g.label, gi]))
+    const picks: Record<number, PickUnit[]> = {}
+    editing.units.forEach((u, n) => {
+      const gi = bySlot.get(u.slot)
+      if (gi === undefined) return
+      // Ids only need to be unique within this build; the uids are re-minted on Add anyway
+      picks[gi] = [...(picks[gi] ?? []), {
+        uid: `e${n}`,
+        item_id: u.item_id,
+        selection: {
+          spicy: (u.selection.spicy_level ?? '') as ModifierSelection['spicy'],
+          removals: u.selection.removals ?? [],
+          additions: u.selection.additions ?? [],
+          extras: u.selection.extras ?? [],
+        },
+        notes: u.selection.notes ?? '',
+      }]
+    })
+    return picks
+  }
 
   // picks[groupIndex] is one entry per picked unit
   const [picks, setPicks] = useState<Record<number, PickUnit[]>>(initialPicks)
-  const [expanded, setExpanded] = useState<string | null>(initialExpanded)
+  // Every customizer starts closed; only the customer's Customise tap opens one
+  const [expanded, setExpanded] = useState<string | null>(null)
   const [upgradeQty, setUpgradeQty] = useState<Record<string, number>>({})
+
+  // The cart itself lives on /order; this page shows what's already in it
+  const [cart, setCart] = useCartState<CartEntry>()
+  const [cartOpen, setCartOpen] = useState(false)
+  const [storeOpen, setStoreOpen] = useState(true)
+  const count = cartCount(cart)
+  const cartTotalValue = cartTotal(cart, items)
+
+  useEffect(() => {
+    fetch('/api/store-settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (data) setStoreOpen(data.isCurrentlyOpen ?? data.is_open ?? true) })
+      .catch(() => {})
+  }, [])
 
   const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const available = useMemo(() => items.filter((i) => i.is_available !== false), [items])
@@ -219,7 +264,6 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
     if (slotCount(gi) >= groups[gi].max_qty) return
     const uid = `u${nextUid.current++}`
     setPicks((prev) => ({ ...prev, [gi]: [...(prev[gi] ?? []), { uid, item_id: item.id, selection: EMPTY_SELECTION, notes: '' }] }))
-    if (hasOptions(item)) setExpanded(uid)
   }
   function removePick(gi: number, uid: string) {
     setPicks((prev) => ({ ...prev, [gi]: (prev[gi] ?? []).filter((p) => p.uid !== uid) }))
@@ -258,16 +302,28 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
     if (!complete || adding.current) return
     adding.current = true
     try {
-      // One cart line per unit with its options, as the pop-up queued them; checkout applies the bundle price
-      for (const { u } of units) {
-        queueCartLine(sessionStorage, u.item_id, {
-          spicy_level: u.selection.spicy ?? undefined,
-          removals: u.selection.removals,
-          additions: u.selection.additions,
-          extras: u.selection.extras,
-          notes: u.notes.trim() || undefined,
-        }, 1)
+      // Editing replaces the saved deal rather than adding a second copy of it
+      if (editKey) {
+        const current = loadCart<CartEntry>(sessionStorage)
+        if (current[editKey]) {
+          delete current[editKey]
+          saveCart(sessionStorage, current)
+        }
       }
+      // One cart line for the whole deal: the customer edits the deal, not its units. Checkout
+      // expands it to these units, so matchDeals still charges the bundle price.
+      queueDealLine(sessionStorage, {
+        id: deal.id,
+        name: deal.name,
+        price: total,
+        imageUrl: deal.imageUrl,
+        units: unitsFromPicks(groups, Object.fromEntries(
+          order.map((gi) => [gi, (picks[gi] ?? []).map((u) => ({
+            item_id: u.item_id,
+            selection: { spicy_level: u.selection.spicy ?? undefined, removals: u.selection.removals, additions: u.selection.additions, extras: u.selection.extras, notes: u.notes.trim() || undefined },
+          }))]),
+        )),
+      })
       // Upgrades are ordinary menu items at their normal price
       for (const i of chosenUpgrades) queueCartLine(sessionStorage, i.id, { removals: [], additions: [], extras: [] }, upgradeQty[i.id])
     } catch {
@@ -279,11 +335,20 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
 
   const handleReset = () => {
     setPicks(initialPicks())
-    setExpanded(initialExpanded())
+    setExpanded(null)
     setUpgradeQty({})
   }
 
   const heroItem = locked ?? (groups.length > 0 ? slotItems(deal, 0, available)[0] : undefined)
+  // The deal's own artwork, else a slot item's photo so the hero is never blank
+  const heroImage = deal.imageUrl || heroItem?.image || FALLBACK_IMG
+  // What the deal contains, as "01. Chicken Piece x 4" lines
+  const itemLines = order.map((gi, pos) => {
+    const g = groups[gi]
+    const same = slotItems(deal, gi, available, locked)
+    const name = same.length === 1 ? same[0].name : g.label
+    return `${pad2(pos + 1)}. ${name} x ${g.min_qty}`
+  })
   // The tapped item's add-ons (drinks, sides, fries, dips, add-ons, other extras) and its note get
   // their own "Optional" group after the deal's slots; its own options (01 Item Customize) stay under it.
   const lockedUnit = lockedIndex >= 0 ? (picks[lockedIndex] ?? []).find((u) => u.uid === LOCKED_UID) : undefined
@@ -300,9 +365,12 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
     if (!item) return null
     const config = itemConfig(item)
     const summary = summarise(unit)
-    // The tapped item's options stay open: it is the reason the customer is here
-    const alwaysOpen = unit.uid === LOCKED_UID
-    const open = alwaysOpen || expanded === unit.uid
+    const isLocked = unit.uid === LOCKED_UID
+    // The tapped item shows only its own options here; the rest are in the Optional group
+    const panelLayout = isLocked ? customizerLayout(config).filter((g) => g.key === 'item') : customizerLayout(config)
+    // Closed until the customer opens it. A locked item with no own options has nothing to open.
+    const canOpen = !isLocked || panelLayout.length > 0
+    const open = canOpen && expanded === unit.uid
     const panelId = `unit-${unit.uid}`
     return (
       <li key={unit.uid} className="rounded-xl border border-zinc-200 overflow-hidden">
@@ -311,7 +379,7 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
             <p className="text-sm font-semibold text-zinc-900 truncate">{item.name}</p>
             {summary && <p className="text-xs text-zinc-500 truncate">{summary}</p>}
           </div>
-          {!alwaysOpen && (
+          {canOpen && (
             <button
               type="button"
               onClick={() => setExpanded(open ? null : unit.uid)}
@@ -323,7 +391,7 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
               <ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
           )}
-          {unit.uid === LOCKED_UID ? (
+          {isLocked ? (
             <span className="shrink-0 rounded-md bg-brand-red/10 text-brand-red text-[11px] font-bold uppercase px-2 py-1">Your choice</span>
           ) : (
             <button
@@ -336,17 +404,16 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
             </button>
           )}
         </div>
-        {open && (alwaysOpen ? customizerLayout(config).some((g) => g.key === 'item') : true) && (
+        {open && (
           <div id={panelId} className="border-t border-zinc-100 bg-zinc-50/60 p-3 sm:p-4 space-y-4">
             <ItemOptionSections
-              // The tapped item shows only its own options here; the rest are in the Optional group
-              layout={alwaysOpen ? customizerLayout(config).filter((g) => g.key === 'item') : customizerLayout(config)}
+              layout={panelLayout}
               config={config}
               value={unit.selection}
               onChange={(next) => updatePick(gi, unit.uid, { selection: next })}
               soldOut={item.sold_out_extras}
             />
-            {!alwaysOpen && (<div>
+            {!isLocked && (<div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-semibold text-zinc-700" htmlFor={`note-${unit.uid}`}>Special instructions</label>
                 <span className="text-xs text-zinc-500 tabular-nums">{unit.notes.length} / {UNIT_NOTES_MAX}</span>
@@ -386,45 +453,88 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
       </div>
 
       <div className="p-5 space-y-4">
-        <div className="space-y-2">
+        <div className="space-y-3">
           {units.length === 0 && chosenUpgrades.length === 0 ? (
             <p className="text-sm text-zinc-500">Nothing picked yet.</p>
           ) : (
             <>
-              {units.map(({ gi, u }) => {
-                const item = itemsById.get(u.item_id)
-                if (!item) return null
-                const extras = receiptLines(customizerLayout(itemConfig(item)), itemConfig(item), u.selection, '')
-                  .filter((l) => typeof l.amount === 'number')
+              {/* One block per slot, in the page's order, so the receipt reads like the deal */}
+              {/* Every slot header shows, so a still-empty category is visible as a gap to fill */}
+              {order.map((gi, pos) => {
+                const groupUnits = (picks[gi] ?? []).map((u) => ({ u, item: itemsById.get(u.item_id) }))
+                  .filter((x): x is { u: PickUnit; item: MenuItem } => x.item != null)
+                const met = groupUnits.length >= groups[gi].min_qty
                 return (
-                  <div key={u.uid} className="text-sm">
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="min-w-0">
-                        <span className="text-brand-red font-bold">[{groups[gi].label}]</span>{' '}
-                        <span className="text-zinc-700">{item.name}</span>
+                  <section key={gi} aria-label={groups[gi].label}>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-brand-red tabular-nums">
+                        {pad2(pos + 1)}. {groups[gi].label}
+                      </h3>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                        met ? 'bg-emerald-50 text-emerald-700' : 'bg-brand-yellow/20 text-brand-dark'
+                      }`}>
+                        {groupUnits.length} of {groups[gi].max_qty} selected
                       </span>
-                      <span className="shrink-0 tabular-nums text-zinc-700">{money(item.price)}</span>
                     </div>
-                    {extras.map((l, i) => (
-                      <div key={i} className="flex items-start justify-between gap-3 pl-4 text-zinc-500">
-                        <span className="min-w-0">{l.label}</span>
-                        <span className="shrink-0 tabular-nums">
-                          {(l.amount as number) < 0 ? `−${money(-(l.amount as number))}` : `+${money(l.amount as number)}`}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                    <ul className="mt-1.5 space-y-1 border-l-2 border-zinc-100 pl-3">
+                      {groupUnits.length === 0 ? (
+                        <li className="text-sm italic text-zinc-400">Choose {groups[gi].min_qty} to unlock the deal price</li>
+                      ) : groupUnits.map(({ u, item }) => {
+                        const extras = receiptLines(customizerLayout(itemConfig(item)), itemConfig(item), u.selection, '')
+                          .filter((l) => typeof l.amount === 'number')
+                        return (
+                          <li key={u.uid} className="text-sm">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="min-w-0 flex-1 truncate text-zinc-700">{item.name}</span>
+                              <span className="shrink-0 tabular-nums text-zinc-700">{money(item.price)}</span>
+                              {/* The locked item is removed from its slot card; these rows remove themselves */}
+                              {u.uid !== LOCKED_UID && (
+                                <button
+                                  type="button"
+                                  onClick={() => removePick(gi, u.uid)}
+                                  aria-label={`Remove ${item.name}`}
+                                  className="shrink-0 -my-1 w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-zinc-50 transition-colors"
+                                >
+                                  <X size={14} />
+                                </button>
+                              )}
+                            </div>
+                            {extras.map((l, i) => (
+                              <div key={i} className="flex items-baseline gap-3 pl-3 text-xs text-zinc-500">
+                                <span className="min-w-0 flex-1">{l.label}</span>
+                                <span className="shrink-0 tabular-nums">
+                                  {(l.amount as number) < 0 ? `−${money(-(l.amount as number))}` : `+${money(l.amount as number)}`}
+                                </span>
+                              </div>
+                            ))}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </section>
                 )
               })}
-              {chosenUpgrades.map((i) => (
-                <div key={i.id} className="flex items-start justify-between gap-3 text-sm">
-                  <span className="min-w-0">
-                    <span className="text-brand-red font-bold">[Upgrade]</span>{' '}
-                    <span className="text-zinc-700">{i.name} × {upgradeQty[i.id]}</span>
-                  </span>
-                  <span className="shrink-0 tabular-nums text-zinc-700">+{money(i.price * upgradeQty[i.id])}</span>
-                </div>
-              ))}
+              {chosenUpgrades.length > 0 && (
+                <section aria-label="Upgrades">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-brand-red">Upgrades</h3>
+                  <ul className="mt-1.5 space-y-1 border-l-2 border-zinc-100 pl-3">
+                    {chosenUpgrades.map((i) => (
+                      <li key={i.id} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 flex-1 truncate text-zinc-700">{i.name} × {upgradeQty[i.id]}</span>
+                        <span className="shrink-0 tabular-nums text-zinc-700">+{money(i.price * upgradeQty[i.id])}</span>
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeQty((prev) => ({ ...prev, [i.id]: 0 }))}
+                          aria-label={`Remove ${i.name}`}
+                          className="shrink-0 -my-1 w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-zinc-50 transition-colors"
+                        >
+                          <X size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </>
           )}
         </div>
@@ -481,11 +591,14 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
         <div className="lg:col-span-8 space-y-6 min-w-0">
           <header className="grid sm:grid-cols-2 gap-5 items-center">
             <div className="relative aspect-[4/3] rounded-3xl overflow-hidden bg-zinc-100">
-              <Image src={heroItem?.image ?? FALLBACK_IMG} alt={heroItem?.name ?? deal.name} fill priority sizes="(max-width: 640px) 100vw, 400px" className="object-cover" />
+              <Image src={heroImage} alt={deal.imageUrl ? deal.name : heroItem?.name ?? deal.name} fill priority sizes="(max-width: 640px) 100vw, 400px" className="object-cover" />
               <div className="absolute top-0 right-0 bg-brand-red text-white text-[11px] font-black px-3 py-2 rounded-bl-2xl shadow-lg">{deal.badge}</div>
             </div>
             <div>
               <h1 className="font-heading font-black text-3xl text-zinc-900 leading-tight">{deal.name}</h1>
+              <ol className="mt-3 space-y-0.5 text-sm text-zinc-700 tabular-nums">
+                {itemLines.map((line) => <li key={line}>{line}</li>)}
+              </ol>
               {deal.headline && <p className="mt-3 text-2xl font-heading font-black text-brand-red tabular-nums">{deal.headline}</p>}
               <p className="text-sm text-zinc-500 mt-2 leading-relaxed">Choose your items below</p>
             </div>
@@ -636,6 +749,22 @@ function DealBuilder({ deal, items, locked }: { deal: DealView; items: MenuItem[
         {/* Desktop: sticky receipt with Add / Reset */}
         <div className="hidden lg:block lg:col-span-4 lg:sticky lg:top-6 self-start">{receipt(true)}</div>
       </div>
+
+      {/* The page's own Add bar sits on mobile; the cart pill clears it */}
+      <CartPill count={count} total={cartTotalValue} onClick={() => setCartOpen(true)} lifted />
+
+      {cartOpen && (
+        <CartDrawer
+          cart={cart}
+          menuItems={items}
+          deals={[deal.engine] as unknown as Deal[]}
+          storeOpen={storeOpen}
+          onClose={() => setCartOpen(false)}
+          onAdd={(key) => setCart((p) => changeLineQty(p, key, 1))}
+          onRemove={(key) => setCart((p) => changeLineQty(p, key, -1))}
+          fulfillmentMode="delivery"
+        />
+      )}
 
       {/* Mobile sticky bottom bar */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-zinc-100 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
