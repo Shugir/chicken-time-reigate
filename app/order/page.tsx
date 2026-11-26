@@ -15,14 +15,14 @@ import {
   SlidersHorizontal,
   Tag,
 } from 'lucide-react'
-import { ProductModal, AddOn } from '../../components/ProductModal'
+import { AddOn } from '../../components/ProductModal'
 import ScrollToTop from '@/components/UI/ScrollToTop'
 import { CartPill } from '@/components/Cart/CartPill'
 import { CartDrawer } from '@/components/Cart/CartDrawer'
 import { cartCount, cartTotal } from '@/components/Cart/totals'
 import { bogoLabel, bogoShortLabel, bogosFor, bundlesContaining, cardDealLabel, dealsForItem, type BundleDeal } from '@/lib/deal-page'
 import { addToLines, changeLineQty, itemQty, removeOneFromItem } from '@/lib/cart-lines'
-import type { Deal } from '@/lib/deal-engine'
+import type { Deal, BogoConfig, OrderDiscountConfig } from '@/lib/deal-engine'
 import { hasNoCustomization } from '@/lib/order-modifiers'
 import { dbToMenuItem, FALLBACK_IMG, itemConfig, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
 import { useCart } from '@/lib/use-cart'
@@ -30,17 +30,16 @@ import { useCart } from '@/lib/use-cart'
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface CartEntry { qty: number; spicy_level?: string; removals: string[]; additions: string[]; extras: AddOn[]; notes?: string }
-type Cart = Record<string, CartEntry>
 
 interface DbCategory {
   id: string; name: string; slug: string; sort_order: number
   image_url: string | null; description: string | null
 }
 
-interface ActiveDeal { id: string; type: string; name: string; config: any }
-
-
-const DELIVERY_FEE = 1.99
+type ActiveDeal =
+  | { id: string; type: 'bogo'; name: string; config: BogoConfig }
+  | { id: string; type: 'bundle'; name: string; config: Omit<BundleDeal['config'], 'image_url'> }
+  | { id: string; type: 'order_discount'; name: string; config: OrderDiscountConfig }
 
 function getUniqueTags(items: MenuItem[]) {
   const flags = new Set<string>()
@@ -362,7 +361,10 @@ export default function OrderPage() {
   const router = useRouter()
   const [cartOpen, setCartOpen] = useState(false)
   const [categories, setCategories] = useState<DbCategory[]>([])
-  const [activeCategory, setActive] = useState<string>('')
+  // '' means "nothing picked yet": the first category counts as active until the
+  // reader scrolls or taps, so the pill is highlighted without an effect writing state.
+  const [activePill, setActive] = useState<string>('')
+  const activeCategory = activePill || categories[0]?.slug || ''
   const [activeDeals, setActiveDeals] = useState<ActiveDeal[]>([])
   const [activeBundles, setActiveBundles] = useState<BundleDeal[]>([])
   const [menuItems, setMenuItems] = useState<MenuItem[]>([])
@@ -401,9 +403,10 @@ export default function OrderPage() {
   }, [])
 
   useEffect(() => {
-    if (categories.length > 0 && !activeCategory) setActive(categories[0].slug)
-    // re-check arrow visibility whenever category list changes
-    setTimeout(checkNavScroll, 50)
+    // re-check arrow visibility whenever category list changes; cleared on cleanup so a
+    // fast category swap can't fire it after unmount
+    const t = setTimeout(checkNavScroll, 50)
+    return () => clearTimeout(t)
   }, [categories])
 
   useEffect(() => {

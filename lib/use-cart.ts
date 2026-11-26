@@ -75,7 +75,11 @@ export function useCart<E extends CartEntryLike>() {
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
+    // The stored cart lives in sessionStorage, which the server render cannot see, so it
+    // has to arrive after mount: an initial-state read would mismatch hydration. This is
+    // the one place that exception applies (react-hooks/set-state-in-effect).
     try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCart(loadCart<E>(sessionStorage))
     } catch {
       // touching sessionStorage throws when site data is blocked: start empty

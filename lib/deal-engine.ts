@@ -32,7 +32,7 @@ interface Ref {
   item_ids?: string[]
 }
 
-interface BogoConfig {
+export interface BogoConfig {
   buy: Ref & { qty: number }
   get: Ref & { qty: number; discount: 'free' | { percent: number } }
 }
@@ -59,7 +59,7 @@ export interface BundleConfig {
   upgrades?: BundleUpgrades
 }
 
-interface OrderDiscountConfig {
+export interface OrderDiscountConfig {
   scope: 'order' | 'category'
   category?: string
   min_subtotal?: number

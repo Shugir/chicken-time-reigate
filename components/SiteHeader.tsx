@@ -63,18 +63,18 @@ export function SiteHeader() {
             alt="Chicken Time Reigate Logo"
             width={700}
             height={150}
-            className="h-14 w-auto"
+            className="h-10 w-auto sm:h-14"
             unoptimized={!!logoUrl}
           />
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1">
           {NAV_LINKS.map(({ label, href }) => (
             <Link
               key={href}
               href={href}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              className={`px-3 py-2 rounded-lg text-sm font-semibold transition-colors lg:px-4 ${
                 pathname === href
                   ? 'bg-white/10 text-white'
                   : 'text-white/70 hover:text-white hover:bg-white/[0.08]'
@@ -86,7 +86,7 @@ export function SiteHeader() {
         </nav>
 
         {/* Desktop auth UI */}
-        <div className="hidden md:flex items-center gap-2 shrink-0">
+        <div className="hidden lg:flex shrink-0 items-center gap-2">
           {isLoggedIn && loyaltyPoints !== null && (
             <Link
               href="/account"
@@ -122,7 +122,7 @@ export function SiteHeader() {
 
         {/* Mobile hamburger */}
         <button
-          className="md:hidden w-9 h-9 flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+          className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           onClick={() => setOpen((o) => !o)}
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
@@ -133,7 +133,7 @@ export function SiteHeader() {
 
       {/* Mobile drawer */}
       {open && (
-        <div className="md:hidden border-t border-white/10 bg-brand-dark px-4 pt-3 pb-5 space-y-1">
+        <div className="lg:hidden border-t border-white/10 bg-brand-dark px-4 pt-3 pb-5 space-y-1">
           {NAV_LINKS.map(({ label, href }) => (
             <Link
               key={href}
