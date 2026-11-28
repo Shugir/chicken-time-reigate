@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       }>,
       supabaseAdmin
         .from('store_settings')
-        .select('is_accepting_orders, business_hours, holidays')
+        .select('is_accepting_orders, business_hours, holidays, auto_accept_orders')
         .eq('id', 1)
         .single(),
     ])
@@ -500,19 +500,35 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    // Manual capture when the shop wants to vet each order: the card is
+    // authorised, not charged, and the kitchen captures on Accept. `capture_method`
+    // is immutable per PaymentIntent, so it must be decided here, at creation —
+    // and Checkout Sessions only honour it through `payment_intent_data`.
+    const manualCapture = storeSettings?.auto_accept_orders === false
+
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: lineItems,
       ...(stripeCouponId && { discounts: [{ coupon: stripeCouponId }] }),
+      ...(manualCapture && { payment_intent_data: { capture_method: 'manual' as const } }),
       metadata: { orderId: order.id, ...(postcode && { postcode }), ...(promo_code && { promo_code }) },
       success_url: `${origin}/track/${order.id}`,
       cancel_url:  `${origin}/order?canceled=true`,
     })
 
-    // Store Stripe session ID for reconciliation
+    // Store Stripe session ID for reconciliation. The PaymentIntent may arrive as
+    // a bare id, so it is read from the session rather than assumed.
+    const paymentIntentId =
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id ?? null
+
     await supabaseAdmin
       .from('orders')
-      .update({ stripe_session_id: session.id })
+      .update({
+        stripe_session_id: session.id,
+        ...(paymentIntentId && { stripe_payment_intent_id: paymentIntentId }),
+      })
       .eq('id', order.id)
 
     // Fire "Order Received" email (non-blocking, guest orders silently skipped)

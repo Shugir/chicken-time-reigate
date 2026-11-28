@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase-browser'
 import {
   ChefHat, CheckCircle, Clock, RefreshCw, Bell, BellOff, Printer,
   ArrowLeft, LogOut, Truck, AlertTriangle, MapPin, Phone, MessageSquare, User, Search,
+  Check, X,
 } from 'lucide-react'
 
 import {
@@ -36,7 +37,7 @@ interface OrderItem {
 
 interface Order {
   id: string
-  status: 'preparing' | 'ready' | 'dispatched'
+  status: 'pending_approval' | 'preparing' | 'ready' | 'dispatched'
   total_amount: number
   created_at: string
   customer_name: string | null
@@ -46,6 +47,7 @@ interface Order {
   customer_notes: string | null
   order_type?: 'delivery' | 'pickup'
   scheduled_for: string | null
+  rejection_reason?: string | null
   order_items: OrderItem[]
 }
 
@@ -74,6 +76,8 @@ function OrderCard({
   onReprintKitchen,
   onReprintCustomer,
   onSendBackToPrep,
+  onAccept,
+  onReject,
 }: {
   order: Order
   onAction?: () => void
@@ -83,6 +87,8 @@ function OrderCard({
   onReprintKitchen: () => void
   onReprintCustomer: () => void
   onSendBackToPrep?: () => void
+  onAccept?: () => void
+  onReject?: () => void
 }) {
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -107,6 +113,11 @@ function OrderCard({
           {order.scheduled_for && (
             <span className="inline-block mt-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/30 uppercase tracking-wide">
               ⏰ Due {formatTime(order.scheduled_for!)}
+            </span>
+          )}
+          {order.status === 'pending_approval' && (
+            <span className="inline-block mt-1 ml-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase tracking-wide">
+              💳 Card authorised
             </span>
           )}
         </div>
@@ -233,6 +244,30 @@ function OrderCard({
           <AlertTriangle size={14} />
           ⚠️ Send Back to Prep
         </button>
+      )}
+
+      {/* Accept / Reject — only for an order whose card is authorised but not charged.
+          Accept captures the money; Reject releases the hold. Both are irreversible,
+          so the label says which way the money goes. */}
+      {order.status === 'pending_approval' && (onAccept || onReject) && (
+        <div className="flex gap-2">
+          <button
+            onClick={onReject}
+            disabled={updating}
+            className="flex-1 flex items-center justify-center gap-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-300 rounded-lg py-2.5 text-sm font-black transition-colors disabled:opacity-40"
+          >
+            <X size={14} />
+            Reject &amp; release
+          </button>
+          <button
+            onClick={onAccept}
+            disabled={updating}
+            className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-white rounded-lg py-2.5 text-sm font-black transition-colors shadow-lg shadow-emerald-900/40 disabled:opacity-40"
+          >
+            {updating ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+            Accept &amp; charge
+          </button>
+        </div>
       )}
 
       {/* Reprint row */}
@@ -373,6 +408,12 @@ export default function KitchenDashboard() {
   const [updating, setUpdating] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
 
+  // Manual acceptance: the toggle lives in the header and persists to store_settings.
+  const [autoAccept, setAutoAccept] = useState<boolean | null>(null)
+  const [toggleBusy, setToggleBusy] = useState(false)
+  const [toggleError, setToggleError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+
   // Driver dispatch modal
   const [driverModalOrder, setDriverModalOrder] = useState<Order | null>(null)
   const [availableDrivers, setAvailableDrivers] = useState<Driver[]>([])
@@ -403,6 +444,9 @@ export default function KitchenDashboard() {
   }
 
   useEffect(() => {
+    // `mounted` gates the clock so the server and client render the same text;
+    // it is derived state, so it is set on mount rather than during render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration guard
     setMounted(true)
     const t = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(t)
@@ -429,9 +473,90 @@ export default function KitchenDashboard() {
     setLoading(false)
   }, [])
 
-  useEffect(() => {
-    fetchOrders()
+  const fetchAutoAccept = useCallback(async () => {
+    try {
+      const res = await fetch('/api/kitchen/settings')
+      if (!res.ok) return
+      const data = await res.json()
+      setAutoAccept(Boolean(data.auto_accept_orders))
+    } catch {
+      setAutoAccept(null)
+    }
+  }, [])
 
+  async function toggleAutoAccept() {
+    if (autoAccept === null || toggleBusy) return
+    const next = !autoAccept
+    setToggleBusy(true)
+    setToggleError(null)
+    try {
+      const res = await fetch('/api/kitchen/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ auto_accept_orders: next }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        setToggleError(data?.error ?? 'Could not save')
+        return
+      }
+      setAutoAccept(Boolean(data.auto_accept_orders))
+    } catch {
+      setToggleError('Could not reach the server')
+    } finally {
+      setToggleBusy(false)
+    }
+  }
+
+  async function decideAccept(id: string) {
+    setUpdating(id)
+    setActionError(null)
+    try {
+      const res = await fetch(`/api/kitchen/orders/${id}/accept`, { method: 'POST' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        // The card may have expired, or Stripe may be unreachable: say so plainly
+        // instead of leaving the card looking accepted.
+        setActionError(data?.error ?? 'Could not accept this order')
+        return
+      }
+      await fetchOrders()
+    } finally {
+      setUpdating(null)
+    }
+  }
+
+  async function decideReject(id: string) {
+    setUpdating(id)
+    setActionError(null)
+    try {
+      const res = await fetch(`/api/kitchen/orders/${id}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        setActionError(data?.error ?? 'Could not reject this order')
+        return
+      }
+      await fetchOrders()
+    } finally {
+      setUpdating(null)
+    }
+  }
+
+  // Initial load and the realtime subscription are separate effects: the rule
+  // against setState in an effect body is about the synchronous path, and the
+  // subscription's setState calls only ever run from callbacks.
+  useEffect(() => {
+    // Both fetches are async: setState only runs after the await, never in this body.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch, not a synchronous setState
+    void fetchOrders()
+    void fetchAutoAccept()
+  }, [fetchOrders, fetchAutoAccept])
+
+  useEffect(() => {
     const channel = supabase
       .channel('kitchen-orders')
       .on(
@@ -439,7 +564,12 @@ export default function KitchenDashboard() {
         { event: 'UPDATE', schema: 'public', table: 'orders' },
         (payload) => {
           const updated = payload.new as { id: string; status: string; scheduled_for?: string | null }
-          if (updated.status === 'preparing') {
+          if (updated.status === 'pending_approval') {
+            // An authorised order waiting on the shop: this is the sound that says
+            // "decide now", the same as a fresh order dropping into Preparing.
+            playAlert()
+            fetchOrders()
+          } else if (updated.status === 'preparing') {
             // Only alert for ASAP orders or orders dropping into active window
             if (!isInFutureQueue(updated.scheduled_for ?? null, new Date())) {
               playAlert()
@@ -461,7 +591,7 @@ export default function KitchenDashboard() {
       .subscribe()
 
     return () => { supabase.removeChannel(channel) }
-  }, [fetchOrders])
+  }, [fetchOrders, fetchAutoAccept])
 
   async function updateStatus(id: string, status: 'ready' | 'dispatched' | 'delivered') {
     setUpdating(id)
@@ -517,6 +647,9 @@ export default function KitchenDashboard() {
   }
 
   const sq = searchQuery.trim().toLowerCase()
+  const incoming = orders.filter(
+    (o) => o.status === 'pending_approval' && (!sq || o.id.toLowerCase().includes(sq)),
+  )
   const futureOrders = orders.filter(
     (o) => o.status === 'preparing' && isInFutureQueue(o.scheduled_for, now) && (!sq || o.id.toLowerCase().includes(sq)),
   )
@@ -564,6 +697,31 @@ export default function KitchenDashboard() {
               {audioUnlocked ? <Bell size={14} /> : <BellOff size={14} />}
               {audioUnlocked ? 'Alerts On' : 'Unmute Alerts'}
             </button>
+
+            {/* Auto-accept: ON captures at checkout and orders arrive in Preparing.
+                OFF authorises the card instead, and every order waits in Incoming. */}
+            <div className="flex flex-col items-end">
+              <button
+                onClick={toggleAutoAccept}
+                disabled={autoAccept === null || toggleBusy}
+                role="switch"
+                aria-checked={autoAccept === true}
+                aria-label="Auto-accept orders"
+                title={
+                  autoAccept
+                    ? 'Orders are charged and sent straight to Preparing'
+                    : 'Orders are authorised only and wait in Incoming for Accept or Reject'
+                }
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 ${autoAccept
+                  ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
+                  : 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+                  }`}
+              >
+                {autoAccept === null ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle size={14} />}
+                Auto-Accept: {autoAccept === null ? '…' : autoAccept ? 'ON' : 'OFF'}
+              </button>
+              {toggleError && <p className="mt-1 text-[10px] text-red-400">{toggleError}</p>}
+            </div>
 
             {mounted && can('DispatchController') && (
               <Link
@@ -675,8 +833,45 @@ export default function KitchenDashboard() {
           </div>
         )}
 
-        {/* Three-column KDS */}
-        <div className="flex-1 grid grid-cols-3 gap-0 overflow-hidden">
+        {/* Four-column KDS. Incoming only exists while Auto-Accept is OFF: with it
+            on there is nothing to decide, and an empty column would be noise. */}
+        <div className={`flex-1 grid gap-0 overflow-hidden ${autoAccept === false ? 'grid-cols-4' : 'grid-cols-3'}`}>
+
+          {autoAccept === false && (
+            <div className="flex flex-col border-r border-white/10 overflow-hidden">
+              <div className="flex items-center gap-3 px-6 py-4 border-b border-amber-500/30 bg-amber-500/10 shrink-0">
+                <span className="w-3 h-3 rounded-full bg-amber-400 animate-pulse" />
+                <h2 className="font-black text-white text-sm uppercase tracking-widest">Incoming</h2>
+                <span className="ml-auto bg-amber-500 text-black text-xs font-black w-6 h-6 rounded-full flex items-center justify-center">
+                  {incoming.length}
+                </span>
+              </div>
+              {actionError && (
+                <p role="alert" className="mx-4 mt-3 rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-300">
+                  {actionError}
+                </p>
+              )}
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {loading ? (
+                  <p className="text-white/30 text-sm text-center pt-12">Loading…</p>
+                ) : incoming.length === 0 ? (
+                  <p className="text-white/20 text-sm text-center pt-12">Nothing waiting</p>
+                ) : (
+                  incoming.map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      updating={updating === order.id}
+                      onReprintKitchen={() => triggerReprint(order, 'kitchen')}
+                      onReprintCustomer={() => triggerReprint(order, 'customer')}
+                      onAccept={() => decideAccept(order.id)}
+                      onReject={() => decideReject(order.id)}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Preparing */}
           <div className="flex flex-col border-r border-white/10 overflow-hidden">
