@@ -65,6 +65,9 @@ export function SiteHeader() {
             height={150}
             className="h-10 w-auto sm:h-14"
             unoptimized={!!logoUrl}
+            // The header logo is above the fold on every page and is often the
+            // largest paint, so it must load eagerly rather than be deferred.
+            priority
           />
         </Link>
 
@@ -92,7 +95,7 @@ export function SiteHeader() {
               href="/account"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-400 text-xs font-bold hover:bg-amber-500/30 transition-colors"
             >
-              🍗 {loyaltyPoints.toLocaleString()} pts
+              <span aria-hidden="true">🎖️</span> {loyaltyPoints.toLocaleString()} pts
             </Link>
           )}
           {isLoggedIn ? (
@@ -155,7 +158,13 @@ export function SiteHeader() {
                 onClick={() => setOpen(false)}
                 className="flex-1 text-center px-4 py-2.5 text-sm font-semibold text-white border border-white/20 rounded-lg hover:bg-white/[0.08] transition-colors"
               >
-                {loyaltyPoints !== null ? `🍗 ${loyaltyPoints.toLocaleString()} pts · My Account` : 'My Account'}
+                {loyaltyPoints !== null ? (
+                  <>
+                    <span aria-hidden="true">🎖️</span> {loyaltyPoints.toLocaleString()} pts · My Account
+                  </>
+                ) : (
+                  'My Account'
+                )}
               </Link>
             ) : (
               <>

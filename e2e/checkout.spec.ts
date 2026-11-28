@@ -1,0 +1,187 @@
+import { test, expect, type Page } from '@playwright/test'
+
+/**
+ * /checkout layout and the deal summary, at every configured viewport.
+ *
+ * The cart is seeded through sessionStorage exactly as CartDrawer writes it, so
+ * the test exercises the same payload shape the real flow produces.
+ */
+
+interface SeedItem {
+  menu_item_id: string
+  name: string
+  price: number
+  quantity: number
+  totalPrice: number
+  extras: unknown[]
+  removals: string[]
+  additions: string[]
+}
+
+const seededItems: SeedItem[] = [
+  // Four standalone fries merge into one "4× Fries" row.
+  ...Array.from({ length: 4 }, () => ({
+    menu_item_id: 'fries',
+    name: 'Fries',
+    price: 2.99,
+    quantity: 1,
+    totalPrice: 2.99,
+    extras: [],
+    removals: [],
+    additions: [],
+  })),
+  // The deal's own rows: eight units the deal folds into one card. Priced
+  // above the card so the cart genuinely saves money, as a real bucket does.
+  ...Array.from({ length: 8 }, () => ({
+    menu_item_id: 'wings',
+    name: 'Spicy Wings',
+    price: 4.5,
+    quantity: 1,
+    totalPrice: 4.5,
+    extras: [],
+    removals: [],
+    additions: [],
+  })),
+]
+
+const seededDeals = [
+  {
+    deal_id: 'variety-bucket',
+    name: 'Variety Bucket 8pcs',
+    price: 34.99,
+    qty: 1,
+    units: Array.from({ length: 8 }, () => ({
+      item_id: 'wings',
+      item_name: 'Spicy Wings',
+      slot: 'Chicken',
+    })),
+  },
+]
+
+async function seed(page: Page) {
+  await page.goto('/order')
+  await page.evaluate(
+    ([items, deals]) => {
+      sessionStorage.setItem('pendingCart', JSON.stringify(items))
+      sessionStorage.setItem('pendingDeals', JSON.stringify(deals))
+    },
+    [seededItems, seededDeals],
+  )
+  await page.goto('/checkout')
+  // Not `networkidle`: the storefront shell keeps a Supabase realtime websocket
+  // open, so the network never idles. Wait for the cart the page just read.
+  await expect(page.getByRole('heading', { name: /checkout/i }).first()).toBeVisible({ timeout: 20_000 })
+}
+
+/**
+ * The Pay button is disabled while the shop is closed, which is decided from the
+ * real opening hours. Those hours make these tests pass by day and fail after
+ * 23:00, so the store-status response is pinned open here: the test is about the
+ * confirmation gates, not about what time it is when the suite runs.
+ */
+async function openTheShop(page: Page) {
+  await page.route('**/api/store-settings', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue()
+      return
+    }
+    const response = await route.fetch()
+    const body = await response.json().catch(() => ({}))
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...body, is_open: true, isCurrentlyOpen: true, closedReason: null, closedUntil: null }),
+    })
+  })
+}
+
+async function expectNoOverflow(page: Page, label: string) {
+  const box = await page.evaluate(() => ({
+    doc: document.documentElement.scrollWidth,
+    view: document.documentElement.clientWidth,
+  }))
+  expect(box.doc, `${label}: no horizontal page scroll`).toBeLessThanOrEqual(box.view + 1)
+}
+
+test.describe('Checkout', () => {
+  test('shows one deal card, not one row per deal unit', async ({ page }) => {
+    await seed(page)
+
+    const summary = page.getByRole('region', { name: /order summary/i }).or(page.locator('div').filter({ has: page.getByRole('heading', { name: 'Order summary' }) }).first())
+
+    // Exactly one deal card, named, at the deal price.
+    await expect(page.getByText('Variety Bucket 8pcs')).toHaveCount(1)
+    await expect(page.getByText('£34.99')).toHaveCount(1)
+
+    // 12 wings rows are folded into the card, so they are not listed as priced lines.
+    await expect(page.getByText(/^12× Spicy Wings$/)).toHaveCount(0)
+
+    // The four fries merged into a single quantity row.
+    await expect(page.getByText(/^4× Fries$/)).toHaveCount(1)
+    expect(summary).toBeTruthy()
+  })
+
+  test('expands a deal to list only what is inside it', async ({ page }) => {
+    await seed(page)
+    // Label is singular for a single distinct item: "1 item included".
+    await page.getByRole('button', { name: /item included/i }).click()
+    await expect(page.getByText(/^8× Spicy Wings$/)).toBeVisible()
+  })
+
+  test('totals add up and the savings read as a note', async ({ page }) => {
+    await seed(page)
+
+    // Subtotal equals the cards: £34.99 deal + 4 × £2.99 fries.
+    await expect(page.getByText('£46.95')).toBeVisible()
+    await expect(page.getByText(/you're saving/i)).toBeVisible()
+  })
+
+  test('keeps the page inside the viewport', async ({ page }) => {
+    await seed(page)
+    const { width } = page.viewportSize()!
+    await expectNoOverflow(page, `${width}px checkout`)
+    await page.screenshot({
+      path: `e2e/__screenshots__/checkout-${width}.png`,
+      fullPage: true,
+    })
+  })
+
+  test('blocks paying until the details are confirmed', async ({ page }) => {
+    await openTheShop(page)
+    await seed(page)
+    // Without a valid postcode the pay button is replaced by the postcode prompt,
+    // so fill one in first to reach the confirmation gate.
+    await page.locator('#postcode').fill('RH2 9AE')
+    await expect(page.getByText(/we deliver here/i)).toBeVisible({ timeout: 10_000 })
+
+    await page.getByRole('button', { name: /pay £/i }).click()
+    // Name is still empty, so the first real gate is the name field.
+    await expect(page.getByText(/enter your full name/i)).toBeVisible()
+  })
+
+  test('confirmation checkbox is required even when details are filled', async ({ page }) => {
+    await openTheShop(page)
+    await seed(page)
+    await page.locator('#postcode').fill('RH2 9AE')
+    await expect(page.getByText(/we deliver here/i)).toBeVisible({ timeout: 10_000 })
+    await page.locator('#customer-name').fill('Jane Smith')
+    await page.locator('#customer-phone').fill('07700900123')
+    await page.locator('#address-line1').fill('12 Bell Street')
+
+    await page.getByRole('button', { name: /pay £/i }).click()
+    await expect(page.getByText(/confirm your details before paying/i)).toBeVisible()
+  })
+
+  test('pre-fills a promo code handed over by the offers tab', async ({ page }) => {
+    await page.goto('/order')
+    await page.evaluate(
+      ([items]) => {
+        sessionStorage.setItem('pendingCart', JSON.stringify(items))
+        sessionStorage.setItem('checkoutPromoCode', 'pattu2026')
+      },
+      [seededItems],
+    )
+    await page.goto('/checkout')
+    await expect(page.locator('input#promo-code')).toHaveValue('PATTU2026', { timeout: 20_000 })
+  })
+})

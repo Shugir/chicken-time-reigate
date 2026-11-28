@@ -2,9 +2,15 @@ import nodemailer from 'nodemailer'
 
 // Singleton transporter — reused across requests in the same process.
 // Falls back to a test account stub when SMTP_HOST is not configured.
-let _transporter: nodemailer.Transporter | null = null
+//
+// The type comes from the factory rather than a named export: nodemailer 10
+// ships its own types and does not expose the old `nodemailer.Transporter`
+// namespace that @types/nodemailer 8 described.
+type Transporter = ReturnType<typeof nodemailer.createTransport>
 
-export function getTransporter(): nodemailer.Transporter {
+let _transporter: Transporter | null = null
+
+export function getTransporter(): Transporter {
   if (_transporter) return _transporter
 
   const host = process.env.SMTP_HOST

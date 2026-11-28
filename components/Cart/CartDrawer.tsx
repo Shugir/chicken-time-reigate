@@ -9,6 +9,8 @@ import { formatExtra } from '@/lib/order-modifiers'
 import { cartTotal } from './totals'
 import { useDealQuote } from './useDealQuote'
 import { unitCounts } from './deal-lines'
+import { buildCheckoutPayload } from './checkout-payload'
+import { PENDING_DEALS_KEY } from '@/lib/use-cart'
 import type { Cart, CartEntry } from './types'
 
 /** One drawer row: a plain item line, or a deal with no item of its own. */
@@ -42,41 +44,13 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
   const dishesTotal = Math.max(0, subtotal - dealDiscount)
 
   function handleCheckout() {
-    // Checkout prices per menu item, so a deal goes in as its units; matchDeals then finds the bundle
-    const cartPayload = lineItems.flatMap(({ entry, item, deal }) => {
-      if (deal) {
-        return deal.units.flatMap((u) => {
-          const unitItem = menuItems.find((m) => m.id === u.item_id)
-          if (!unitItem) return []
-          return Array.from({ length: entry.qty }, () => ({
-            menu_item_id: unitItem.id,
-            name: unitItem.name,
-            price: unitItem.price,
-            quantity: 1,
-            totalPrice: unitItem.price,
-            spicy_level: u.selection.spicy_level,
-            extras: u.selection.extras,
-            removals: u.selection.removals,
-            additions: u.selection.additions,
-            notes: u.selection.notes?.trim() || undefined,
-          }))
-        })
-      }
-      const unit = lineUnitPrice(item!, entry)
-      return {
-        menu_item_id: item!.id,
-        name: item!.name,
-        price: unit,
-        quantity: entry.qty,
-        totalPrice: unit * entry.qty,
-        spicy_level: entry.spicy_level,
-        extras: entry.extras,
-        removals: entry.removals,
-        additions: entry.additions ?? [],
-        notes: entry.notes?.trim() || undefined,
-      }
-    })
-    sessionStorage.setItem('pendingCart', JSON.stringify(cartPayload))
+    // Checkout prices per menu item, so a deal goes in as its units; matchDeals then finds the bundle.
+    // `items` is unchanged: /api/checkout prices these rows and the order,
+    // kitchen ticket and printer all read them. `deals` is a display-only
+    // companion so checkout can group a deal into one card without touching it.
+    const { items, deals } = buildCheckoutPayload(cart, menuItems)
+    sessionStorage.setItem('pendingCart', JSON.stringify(items))
+    sessionStorage.setItem(PENDING_DEALS_KEY, JSON.stringify(deals))
     sessionStorage.setItem('fulfillment_mode', fulfillmentMode)
     router.push('/checkout')
   }

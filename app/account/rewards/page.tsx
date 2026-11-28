@@ -88,7 +88,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <div className="sticky top-0 z-10 bg-white/90 dark:bg-zinc-950/90 backdrop-blur border-b border-zinc-200 dark:border-zinc-900">
         <div className="max-w-lg mx-auto px-4 py-3.5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link href="/account" className="text-zinc-500 hover:text-brand-dark dark:hover:text-white transition-colors">
+            <Link href="/account?tab=rewards" className="text-zinc-500 hover:text-brand-dark dark:hover:text-white transition-colors" aria-label="Back to your account">
               <ArrowLeft size={18} />
             </Link>
             <p className="text-sm font-semibold">My Wallet</p>

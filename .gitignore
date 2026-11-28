@@ -58,3 +58,10 @@ ruvector.db
 .claude-scratch-sdd-lite/
 .superpowers/
 graphify-out/cache/
+supabase/.temp/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+e2e/__screenshots__/

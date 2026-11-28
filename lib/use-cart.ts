@@ -7,6 +7,10 @@ import { addDealLine, type DealLine } from '@/components/Cart/deal-lines'
 export const CART_KEY = 'cart'
 /** Lines queued by other pages (/deals, /order/customize) for /order to merge on load. */
 export const PENDING_KEY = 'pendingCartEntries'
+/** A promo code handed to /checkout by the offers tab, so nobody retypes a voucher. */
+export const PROMO_PREFILL_KEY = 'checkoutPromoCode'
+/** Deals in the cart, for checkout display only. `pendingCart` is what gets charged. */
+export const PENDING_DEALS_KEY = 'pendingDeals'
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
