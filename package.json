@@ -1,37 +1,42 @@
 {
-  "name": "chicken-time-reigate",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "test": "vitest run"
-  },
-  "dependencies": {
-    "@supabase/ssr": "^0.10.3",
-    "@supabase/supabase-js": "^2.107.0",
-    "lucide-react": "^1.17.0",
-    "next": "16.2.7",
-    "nodemailer": "^8.0.10",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "react-hot-toast": "^2.6.0",
-    "recharts": "^3.8.1",
-    "resend": "^6.12.4",
-    "stripe": "^22.2.0"
-  },
-  "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/nodemailer": "^8.0.0",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.2.7",
-    "tailwindcss": "^4",
-    "typescript": "^5",
-    "vitest": "^4.1.8"
-  }
+    "name": "chicken-time-reigate",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint",
+        "test": "vitest run",
+        "test:e2e": "playwright test"
+    },
+    "dependencies": {
+        "@fontsource-variable/inter": "^5.3.0",
+        "@fontsource-variable/oswald": "^5.3.0",
+        "@supabase/ssr": "^0.10.3",
+        "@supabase/supabase-js": "^2.107.0",
+        "geist": "^1.9.2",
+        "lucide-react": "^1.17.0",
+        "next": "^16.4.6",
+        "nodemailer": "^10.6.1",
+        "react": "19.2.4",
+        "react-dom": "19.2.4",
+        "react-hot-toast": "^2.6.0",
+        "recharts": "^3.8.1",
+        "resend": "^6.12.4",
+        "stripe": "^22.2.0"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.65.1",
+        "@tailwindcss/postcss": "^4",
+        "@types/node": "^20",
+        "@types/nodemailer": "^8.0.0",
+        "@types/react": "^19",
+        "@types/react-dom": "^19",
+        "eslint": "^9",
+        "eslint-config-next": "16.2.7",
+        "tailwindcss": "^4",
+        "typescript": "^5",
+        "vitest": "^4.1.8"
+    }
 }
