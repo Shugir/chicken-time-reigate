@@ -1,11 +1,24 @@
-import { Oswald } from 'next/font/google'
+import type { Metadata } from 'next'
+// Self-hosted Oswald: no request to fonts.googleapis.com at dev or build time.
+import '@fontsource-variable/oswald'
 import Link from 'next/link'
+import { loadSeoContext, pageMetadata } from '@/lib/seo/page-seo'
 
-const oswald = Oswald({
-  variable: '--font-oswald',
-  subsets: ['latin'],
-  weight: ['600', '700'],
-})
+export async function generateMetadata(): Promise<Metadata> {
+  const context = await loadSeoContext()
+  return pageMetadata(
+    {
+      path: '/about',
+      title: 'About Us',
+      description:
+        'Chicken Time Reigate has been frying fresh, crispy chicken for Reigate since 2019. Made to order, never reheated.',
+      image: context.settings.default_og_image_url,
+    },
+    context,
+  )
+}
+
+const oswald = { variable: "[--font-oswald:'Oswald Variable']" }
 
 const STATS = [
   { number: '50K+',  label: 'Orders Served'    },
@@ -139,7 +152,7 @@ export default function AboutPage() {
           <div className="space-y-7">
             <blockquote className="border-l-4 border-brand-red pl-6 py-1">
               <p className="text-2xl font-bold text-brand-dark leading-snug">
-                "We were tired of mediocre chicken. So we decided to change it."
+                “We were tired of mediocre chicken. So we decided to change it.”
               </p>
             </blockquote>
             <p className="text-gray-600 leading-relaxed text-[17px]">
