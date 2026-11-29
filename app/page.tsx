@@ -1,13 +1,11 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { Oswald } from 'next/font/google'
+// Self-hosted Oswald: the woff2 ships in node_modules, so nothing is fetched from
+// fonts.googleapis.com at dev or build time.
+import '@fontsource-variable/oswald'
 import { ChevronRight, Flame, Leaf, Truck } from 'lucide-react'
 
-const oswald = Oswald({
-  variable: '--font-oswald',
-  subsets: ['latin'],
-  weight: ['400', '600', '700'],
-})
+const oswald = { variable: "[--font-oswald:'Oswald Variable']" }
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 

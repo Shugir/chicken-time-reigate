@@ -1,26 +1,19 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Inter } from "next/font/google";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
+// Self-hosted: these packages ship the woff2 files in node_modules, so neither
+// `next dev` nor `next build` ever reaches fonts.googleapis.com.
+import "@fontsource-variable/inter";
 import "./globals.css";
 import { SiteChrome } from "@/components/SiteChrome";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/lib/theme-context";
 import { buildThemeInitScript } from "@/lib/theme";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["400", "600", "700", "800", "900"],
-});
+// `geist` exposes the same `variable` contract as next/font, so the CSS variable
+// names the rest of the app reads are unchanged.
+const geistSans = GeistSans;
+const geistMono = GeistMono;
 
 export const metadata: Metadata = {
   title: "Chicken Time Reigate",
@@ -35,7 +28,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} [--font-inter:'Inter Variable'] h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
