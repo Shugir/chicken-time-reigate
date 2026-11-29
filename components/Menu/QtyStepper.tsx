@@ -20,11 +20,11 @@ export default function QtyStepper({ value, onChange, label, min = 0, max = 20, 
         onClick={() => onChange(Math.max(min, value - 1))}
         disabled={disabled || value <= min}
         aria-label={`Remove one ${label}`}
-        className="w-11 h-11 rounded-full border-2 border-zinc-200 text-zinc-600 flex items-center justify-center hover:border-zinc-400 disabled:opacity-30 disabled:hover:border-zinc-200 transition-colors"
+        className="border w-11 h-11 rounded-full border-white/10 text-zinc-600 flex items-center justify-center hover:border-zinc-400 disabled:opacity-30 disabled:hover:border-white/10 transition-colors"
       >
         <Minus size={14} />
       </button>
-      <span className="w-7 text-center text-sm font-bold text-zinc-900 tabular-nums" aria-live="polite">
+      <span className="w-7 font-bold text-white tabular-nums" aria-live="polite">
         {value}
       </span>
       <button

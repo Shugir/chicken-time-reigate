@@ -58,41 +58,41 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
   return (
     <>
       <div className="fixed inset-0 bg-black/30 z-40" onClick={onClose} />
-      <div className="fixed right-0 top-0 h-full w-full max-w-sm bg-white z-50 flex flex-col border-l border-zinc-100">
-        <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-100">
+      <div className="border fixed right-0 top-0 h-full w-full max-w-sm bg-[#171515] z-50 flex flex-col border-white/8">
+        <div className="border flex items-center justify-between px-6 py-5 border-white/8">
           <div className="flex items-center gap-2.5">
             <ShoppingCart size={17} className="text-zinc-700" />
-            <h2 className="font-heading font-bold text-base text-zinc-900">Your Order</h2>
+            <h2 className="font-heading font-bold text-white">Your Order</h2>
           </div>
           <button
             onClick={onClose}
             aria-label="Close cart"
-            className="w-8 h-8 rounded-full hover:bg-zinc-100 flex items-center justify-center transition-colors text-zinc-400 hover:text-zinc-700"
+            className="w-8 h-8 rounded-full hover:bg-white/[0.06] flex items-center justify-center transition-colors text-zinc-400 hover:text-zinc-700"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-zinc-50">
+        <div className="flex-1 overflow-y-auto divide-zinc-50">
           {lineItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-300 p-8">
               <ShoppingCart size={40} strokeWidth={1} />
-              <p className="text-sm font-medium text-zinc-400">Your cart is empty</p>
-              <p className="text-xs text-zinc-300 text-center">Add items from the menu to get started</p>
+              <p className="font-medium text-zinc-400">Your cart is empty</p>
+              <p className="text-center">Add items from the menu to get started</p>
             </div>
           ) : (
             lineItems.map(({ key, item, entry, deal }) => deal ? (
               <div key={key} className="px-6 py-4">
                 <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 text-sm font-semibold text-zinc-900 truncate">{deal.name} Deal</p>
-                  <p className="shrink-0 text-sm font-semibold text-zinc-900 tabular-nums">
+                  <p className="min-w-0 font-semibold text-white truncate">{deal.name} Deal</p>
+                  <p className="shrink-0 font-semibold text-white tabular-nums">
                     £{(deal.price * entry.qty).toFixed(2)}
                   </p>
                 </div>
                 {/* What the deal includes, counted, in the order it was built */}
-                <ul className="mt-1.5 space-y-0.5 border-l-2 border-zinc-100 pl-2">
+                <ul className="border mt-1.5 space-y-0.5 border-white/8 pl-2">
                   {unitCounts(deal.units, menuItems).map(([name, n]) => (
-                    <li key={name} className="text-xs text-zinc-500">
+                    <li key={name} className="text-zinc-500">
                       {name} x {n * entry.qty}
                     </li>
                   ))}
@@ -102,7 +102,7 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
                     <button
                       type="button"
                       onClick={() => { onClose(); router.push(`/order/deal/${deal.id}?edit=${key}`) }}
-                      className="min-h-[32px] inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-brand-red hover:underline"
+                      className="min-h-[32px] inline-flex items-center gap-1 font-bold uppercase tracking-wide text-brand-red hover:underline"
                     >
                       <Pencil size={12} /> Edit
                     </button>
@@ -111,11 +111,11 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
                     <button
                       onClick={() => onRemove(key)}
                       aria-label={`Remove one ${deal.name}`}
-                      className="w-6 h-6 rounded-full border border-zinc-200 text-zinc-500 hover:bg-zinc-100 flex items-center justify-center transition-colors"
+                      className="border w-6 h-6 rounded-full border-white/10 text-zinc-500 hover:bg-white/[0.06] flex items-center justify-center transition-colors"
                     >
                       <Minus size={10} />
                     </button>
-                    <span className="w-4 text-center text-sm font-bold text-zinc-900">{entry.qty}</span>
+                    <span className="w-4 font-bold text-white">{entry.qty}</span>
                     <button
                       onClick={() => onAdd(key)}
                       aria-label={`Add one more ${deal.name}`}
@@ -129,28 +129,28 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
             ) : (
               <div key={key} className="flex items-start gap-3 px-6 py-4">
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-zinc-900 truncate">{item!.name}</p>
-                  <p className="text-xs text-zinc-400 mt-0.5">
+                  <p className="font-semibold text-white truncate">{item!.name}</p>
+                  <p className="text-zinc-400 mt-0.5">
                     £{(lineUnitPrice(item!, entry) * entry.qty).toFixed(2)}
                   </p>
                   {(entry.spicy_level || entry.removals.length > 0 || entry.additions.length > 0 || entry.extras.length > 0) && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {entry.spicy_level && (
-                        <span className="text-[10px] font-medium border border-orange-200 text-orange-700 px-1.5 py-0.5 rounded">Spicy: {entry.spicy_level}</span>
+                        <span className="font-medium border-orange-200 text-orange-700 px-1.5 py-0.5 rounded">Spicy: {entry.spicy_level}</span>
                       )}
                       {entry.removals.map((r) => (
-                        <span key={r} className="text-[10px] font-medium border border-red-200 text-red-600 px-1.5 py-0.5 rounded">{r}</span>
+                        <span key={r} className="border font-medium border-red-200 text-red-600 px-1.5 py-0.5 rounded">{r}</span>
                       ))}
                       {entry.additions.map((a) => (
-                        <span key={a} className="text-[10px] font-medium border border-zinc-200 text-zinc-600 px-1.5 py-0.5 rounded">+ {a}</span>
+                        <span key={a} className="border font-medium border-white/10 text-zinc-600 px-1.5 py-0.5 rounded">+ {a}</span>
                       ))}
                       {entry.extras.map((e) => (
-                        <span key={`${e.category ?? ''}-${e.name}`} className="text-[10px] font-medium border border-green-200 text-green-700 px-1.5 py-0.5 rounded">+ {formatExtra(e)}</span>
+                        <span key={`${e.category ?? ''}-${e.name}`} className="font-medium border-green-200 text-green-700 px-1.5 py-0.5 rounded">+ {formatExtra(e)}</span>
                       ))}
                     </div>
                   )}
                   {entry.notes && (
-                    <p className="mt-1.5 text-xs text-amber-700 bg-amber-50 rounded px-2 py-1 italic">
+                    <p className="mt-1.5 text-amber-700 bg-amber-50 rounded px-2 py-1 italic">
                       {entry.notes}
                     </p>
                   )}
@@ -159,11 +159,11 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
                   <button
                     onClick={() => onRemove(key)}
                     aria-label={`Remove one ${item!.name}`}
-                    className="w-6 h-6 rounded-full border border-zinc-200 text-zinc-500 hover:bg-zinc-100 flex items-center justify-center transition-colors"
+                    className="border w-6 h-6 rounded-full border-white/10 text-zinc-500 hover:bg-white/[0.06] flex items-center justify-center transition-colors"
                   >
                     <Minus size={10} />
                   </button>
-                  <span className="w-4 text-center text-sm font-bold text-zinc-900">{entry.qty}</span>
+                  <span className="w-4 font-bold text-white">{entry.qty}</span>
                   <button
                     onClick={() => onAdd(key)}
                     aria-label={`Add one more ${item!.name}`}
@@ -178,26 +178,26 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
         </div>
 
         {lineItems.length > 0 && (
-          <div className="border-t border-zinc-100 px-6 py-5 space-y-3 bg-zinc-50/50">
+          <div className="border border-white/8 px-6 py-5 space-y-3 bg-zinc-50/50">
             {!storeOpen && (
-              <div className="border border-red-200 rounded-xl px-3 py-2.5 text-center text-xs font-semibold text-red-600">
+              <div className="border border-red-200 rounded-xl px-3 py-2.5 font-semibold text-red-600">
                 Store is currently closed — orders disabled
               </div>
             )}
-            <div className="flex justify-between text-sm text-zinc-500">
-              <span>Subtotal</span><span className="text-zinc-900 font-semibold">£{subtotal.toFixed(2)}</span>
+            <div className="flex justify-between text-zinc-500">
+              <span>Subtotal</span><span className="text-white font-semibold">£{subtotal.toFixed(2)}</span>
             </div>
             {dealDiscount > 0 && (
               <>
-                <div className="flex justify-between text-sm text-green-700">
+                <div className="flex justify-between text-green-700">
                   <span>Deal saving</span><span className="font-semibold">−£{dealDiscount.toFixed(2)}</span>
                 </div>
-                <div className="flex justify-between text-sm font-bold text-zinc-900 border-t border-zinc-100 pt-3">
+                <div className="border flex justify-between font-bold text-white border-white/8 pt-3">
                   <span>Total</span><span>£{dishesTotal.toFixed(2)}</span>
                 </div>
               </>
             )}
-            <div className="flex justify-between text-xs text-zinc-400">
+            <div className="flex justify-between text-zinc-400">
               <span>{fulfillmentMode === 'pickup' ? 'Collection' : 'Delivery'}</span>
               <span>{fulfillmentMode === 'pickup' ? 'Free' : 'calculated at checkout'}</span>
             </div>

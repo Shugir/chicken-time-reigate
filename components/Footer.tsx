@@ -74,21 +74,21 @@ export function Footer() {
           <Link href="/" className="flex items-center">
             <Image src="/LOGOS.png" alt="Chicken Time Reigate" width={960} height={200} className="w-full max-w-[280px] h-auto" />
           </Link>
-          <p className="text-sm text-white/60 leading-relaxed max-w-[220px]">
+          <p className="text-white/60 leading-relaxed max-w-[220px]">
             Fresh, crispy chicken made to order. Proudly serving Reigate since 2019.
           </p>
-          <p className="text-xs text-white/40">{address}</p>
-          {phone && <p className="text-xs text-white/40">📞 {phone}</p>}
-          {email && <p className="text-xs text-white/40">✉ {email}</p>}
+          <p className="text-white/40">{address}</p>
+          {phone && <p className="text-white/40">📞 {phone}</p>}
+          {email && <p className="text-white/40">✉ {email}</p>}
         </div>
 
         {/* Quick links */}
         <div className="space-y-4">
-          <h3 className="font-heading font-bold text-sm uppercase tracking-widest text-white/50">Quick Links</h3>
+          <h3 className="font-heading font-bold uppercase tracking-widest text-white/50">Quick Links</h3>
           <ul className="space-y-2">
             {QUICK_LINKS.map(({ label, href }) => (
               <li key={href}>
-                <Link href={href} className="text-sm text-white/70 hover:text-white transition-colors">{label}</Link>
+                <Link href={href} className="text-white/70 hover:text-white transition-colors">{label}</Link>
               </li>
             ))}
           </ul>
@@ -96,7 +96,7 @@ export function Footer() {
 
         {/* Hours */}
         <div className="space-y-4">
-          <h3 className="font-heading font-bold text-sm uppercase tracking-widest text-white/50">Opening Hours</h3>
+          <h3 className="font-heading font-bold uppercase tracking-widest text-white/50">Opening Hours</h3>
           <ul className="space-y-2">
             {hoursRows.map(({ label, time }) => (
               <li key={label} className="flex justify-between gap-4 text-sm">
@@ -105,23 +105,24 @@ export function Footer() {
               </li>
             ))}
           </ul>
-          <p className="text-xs text-white/40 pt-1">Last orders 30 min before close</p>
+          <p className="text-white/40 pt-1">Last orders 30 min before close</p>
         </div>
 
         {/* Newsletter */}
         <div className="space-y-4">
-          <h3 className="font-heading font-bold text-sm uppercase tracking-widest text-white/50">Stay in the Loop</h3>
-          <p className="text-sm text-white/60 leading-relaxed">New deals, limited drops, and crispy news straight to your inbox.</p>
+          <h3 className="font-heading font-bold uppercase tracking-widest text-white/50">Stay in the Loop</h3>
+          <p className="text-white/60 leading-relaxed">New deals, limited drops, and crispy news straight to your inbox.</p>
           <NewsletterForm />
         </div>
       </div>
 
-      <div className="border-t border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/35">
+      <div className="border border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-white/35">
           <p suppressHydrationWarning>© {new Date().getFullYear()} Chicken Time Reigate. All rights reserved.</p>
           <div className="flex gap-5">
             <Link href="/privacy"   className="hover:text-white/60 transition-colors">Privacy</Link>
             <Link href="/terms"     className="hover:text-white/60 transition-colors">Terms</Link>
+            <Link href="/cookies"   className="hover:text-white/60 transition-colors">Cookies</Link>
             <Link href="/allergens" className="hover:text-white/60 transition-colors">Allergens</Link>
           </div>
         </div>

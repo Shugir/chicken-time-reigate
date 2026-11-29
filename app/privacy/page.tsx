@@ -29,16 +29,16 @@ export default async function PrivacyPage() {
   const { email, phone } = context.settings
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#171515]">
       <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-        <h1 className="font-heading font-black text-4xl text-brand-dark mb-2">Privacy Policy</h1>
-        <p className="text-sm text-gray-500 mb-10">
+        <h1 className="font-heading font-black text-white mb-2">Privacy Policy</h1>
+        <p className="text-zinc-400 mb-10">
           How we handle your personal information. Last updated November 2026.
         </p>
 
-        <div className="space-y-10 text-[15px] leading-relaxed text-gray-700">
+        <div className="space-y-10 leading-relaxed text-gray-700">
           <section>
-            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Who we are</h2>
+            <h2 className="font-heading font-bold text-white mb-3">Who we are</h2>
             <p>
               Chicken Time Reigate operates this website and takes orders for delivery and collection
               in Reigate{context.settings.street_address ? ` from ${context.settings.street_address}` : ''}.
@@ -47,7 +47,7 @@ export default async function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">What we collect</h2>
+            <h2 className="font-heading font-bold text-white mb-3">What we collect</h2>
             <ul className="list-disc pl-5 space-y-2">
               <li>
                 <strong>Order details:</strong> your name, delivery address, phone number, email
@@ -70,7 +70,7 @@ export default async function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Why we use it</h2>
+            <h2 className="font-heading font-bold text-white mb-3">Why we use it</h2>
             <ul className="list-disc pl-5 space-y-2">
               <li>To prepare, package and deliver or hand over your order.</li>
               <li>To contact you about an order, for example if we are short of an item.</li>
@@ -85,7 +85,7 @@ export default async function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Who we share it with</h2>
+            <h2 className="font-heading font-bold text-white mb-3">Who we share it with</h2>
             <p>
               Our payment provider, our email provider for order receipts, our hosting provider, and
               the delivery driver assigned to your order. We do not sell your personal data.
@@ -93,7 +93,7 @@ export default async function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">How long we keep it</h2>
+            <h2 className="font-heading font-bold text-white mb-3">How long we keep it</h2>
             <p>
               Order records are kept for as long as tax and accounting rules require. Account data is
               kept until you close your account or ask us to delete it, whichever comes first. You can
@@ -102,7 +102,7 @@ export default async function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Your rights</h2>
+            <h2 className="font-heading font-bold text-white mb-3">Your rights</h2>
             <p>
               You can ask for a copy of your data, ask us to correct or delete it, or object to
               certain processing. If you have an account you can also update your details yourself.
@@ -112,7 +112,7 @@ export default async function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Contact</h2>
+            <h2 className="font-heading font-bold text-white mb-3">Contact</h2>
             <p>
               {email && <>Email <a href={`mailto:${email}`} className="text-brand-red font-semibold hover:underline">{email}</a>. </>}
               {phone && <>Phone <a href={`tel:${phone.replace(/\s/g, '')}`} className="text-brand-red font-semibold hover:underline">{phone}</a>. </>}
@@ -121,8 +121,8 @@ export default async function PrivacyPage() {
           </section>
         </div>
 
-        <div className="mt-14 pt-8 border-t border-gray-100">
-          <Link href="/" className="text-brand-red font-bold text-sm hover:underline">
+        <div className="border mt-14 pt-8 border-white/8">
+          <Link href="/" className="font-bold text-sm hover:underline">
             Back to home
           </Link>
         </div>

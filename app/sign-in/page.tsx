@@ -88,7 +88,7 @@ export default function SignInPage() {
         <div className="relative z-10">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-white/40 hover:text-white/80 text-xs font-semibold tracking-wider uppercase transition-colors"
+            className="inline-flex items-center gap-2 hover:text-white/80 text-xs font-semibold tracking-wider uppercase transition-colors"
           >
             <ArrowLeft size={14} /> Back to site
           </Link>
@@ -103,12 +103,12 @@ export default function SignInPage() {
             unoptimized={!!logoUrl}
           />
           <div>
-            <h2 className="font-heading font-black text-white text-5xl leading-tight">
+            <h2 className="font-heading font-black text-5xl leading-tight">
               The best<br />
               <span className="text-brand-red">crispy chicken</span><br />
               in Reigate.
             </h2>
-            <p className="text-white/50 text-base mt-5 leading-relaxed max-w-xs">
+            <p className="text-base mt-5 leading-relaxed max-w-xs">
               Fresh birds every morning. Cooked the moment you order. No shortcuts, ever.
             </p>
           </div>
@@ -116,7 +116,7 @@ export default function SignInPage() {
             {['🌟 4.9 Rating', '🚚 25 min delivery', '🔥 Cooked to order'].map((t) => (
               <span
                 key={t}
-                className="bg-white/[0.07] border border-white/10 text-white/60 text-xs font-semibold px-3 py-1.5 rounded-full"
+                className="border bg-white/[0.07] border-white/10 text-xs font-semibold px-3 py-1.5 rounded-full"
               >
                 {t}
               </span>
@@ -124,18 +124,18 @@ export default function SignInPage() {
           </div>
         </div>
         <div className="relative z-10">
-          <p className="text-white/20 text-xs">© {new Date().getFullYear()} Chicken Time Reigate</p>
+          <p className="text-xs">© {new Date().getFullYear()} Chicken Time Reigate</p>
         </div>
       </div>
 
       {/* ── Right panel — form ── */}
-      <div className="w-full lg:w-1/2 grid place-items-center bg-white dark:bg-zinc-950 px-6 sm:px-12 overflow-y-auto">
+      <div className="w-full lg:w-1/2 grid place-items-center bg-zinc-950 px-6 sm:px-12 overflow-y-auto">
         <div className="w-full max-w-sm py-10">
 
           <div className="lg:hidden flex items-center justify-between mb-8">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 text-gray-400 hover:text-gray-700 dark:text-zinc-500 dark:hover:text-zinc-300 text-xs font-semibold uppercase tracking-wider transition-colors"
+              className="inline-flex items-center gap-1.5 hover:text-zinc-300 text-xs font-semibold uppercase tracking-wider transition-colors"
             >
               <ArrowLeft size={13} /> Home
             </Link>
@@ -146,21 +146,18 @@ export default function SignInPage() {
           </div>
 
           <div className="mb-8">
-            <h1 className="font-heading font-black text-3xl text-brand-dark dark:text-white">Welcome back</h1>
-            <p className="text-gray-500 dark:text-zinc-400 text-sm mt-1.5">Sign in to your Chicken Time account</p>
+            <h1 className="font-heading font-black text-white">Welcome back</h1>
+            <p className="text-sm mt-1.5">Sign in to your Chicken Time account</p>
           </div>
 
           {/* OAuth — prominent, first */}
-          <p className="text-xs text-gray-400 dark:text-zinc-500 text-center mb-3 font-medium">Quick sign in</p>
+          <p className="text-center mb-3 font-medium">Quick sign in</p>
           <div className="space-y-3 mb-6">
             <button
               type="button"
               onClick={() => handleOAuth('google')}
               disabled={!!oauthLoading || loading}
-              className="w-full flex items-center justify-center gap-3 bg-white hover:bg-gray-50 disabled:opacity-50
-                         text-gray-800 font-semibold rounded-2xl py-3.5 text-sm transition
-                         border border-gray-200 shadow-sm dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700
-                         active:scale-[0.98]"
+              className="border w-full flex items-center justify-center gap-3 disabled:opacity-50 font-semibold rounded-2xl py-3.5 transition shadow-sm bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-zinc-700 active:scale-[0.98]"
             >
               {oauthLoading === 'google' ? (
                 <Loader2 className="w-5 h-5 animate-spin" />
@@ -179,9 +176,7 @@ export default function SignInPage() {
               type="button"
               onClick={() => handleOAuth('facebook')}
               disabled={!!oauthLoading || loading}
-              className="w-full flex items-center justify-center gap-3 bg-[#1877F2] hover:bg-[#1565D8] disabled:opacity-50
-                         text-white font-semibold rounded-2xl py-3.5 text-sm transition shadow-sm
-                         active:scale-[0.98]"
+              className="w-full flex items-center justify-center gap-3 bg-[#1877F2] hover:bg-[#1565D8] disabled:opacity-50 font-semibold rounded-2xl py-3.5 text-sm transition shadow-sm active:scale-[0.98]"
             >
               {oauthLoading === 'facebook' ? (
                 <Loader2 className="w-5 h-5 animate-spin" />
@@ -196,18 +191,18 @@ export default function SignInPage() {
 
           {/* Divider */}
           <div className="flex items-center gap-3 mb-6">
-            <div className="flex-1 h-px bg-gray-100 dark:bg-zinc-800" />
-            <span className="text-xs text-gray-400 dark:text-zinc-500 font-medium">or sign in with email</span>
-            <div className="flex-1 h-px bg-gray-100 dark:bg-zinc-800" />
+            <div className="flex-1 h-px bg-zinc-800" />
+            <span className="text-zinc-500 font-medium">or sign in with email</span>
+            <div className="flex-1 h-px bg-zinc-800" />
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="email" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+              <label htmlFor="email" className="font-bold text-zinc-400 uppercase tracking-wider">
                 Email address
               </label>
               <div className="relative">
-                <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-zinc-500 pointer-events-none" />
+                <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
                 <input
                   id="email"
                   type="email"
@@ -215,22 +210,22 @@ export default function SignInPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
                   required
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
+                  className="border w-full pl-10 pr-4 py-3 rounded-xl focus:outline-none focus:border-brand-red focus:ring-brand-red/10 transition bg-zinc-900 border-zinc-700 text-white placeholder:text-zinc-600"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label htmlFor="password" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+                <label htmlFor="password" className="font-bold text-zinc-400 uppercase tracking-wider">
                   Password
                 </label>
-                <Link href="/forgot-password" className="text-xs text-brand-red dark:text-red-400 hover:underline font-semibold">
+                <Link href="/forgot-password" className="text-red-400 hover:underline font-semibold">
                   Forgot password?
                 </Link>
               </div>
               <div className="relative">
-                <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-zinc-500 pointer-events-none" />
+                <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
@@ -238,12 +233,12 @@ export default function SignInPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-gray-200 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
+                  className="border w-full pl-10 pr-11 py-3 rounded-xl focus:outline-none focus:border-brand-red focus:ring-brand-red/10 transition bg-zinc-900 border-zinc-700 text-white placeholder:text-zinc-600"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -252,16 +247,16 @@ export default function SignInPage() {
             </div>
 
             {error && (
-              <div className="flex items-center gap-2.5 bg-red-50 border border-red-200 dark:bg-red-950/30 dark:border-red-900/50 rounded-xl px-3.5 py-2.5">
+              <div className="border flex items-center gap-2.5 bg-red-950/30 border-red-900/50 rounded-xl px-3.5 py-2.5">
                 <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                <p className="text-red-400">{error}</p>
               </div>
             )}
 
             <button
               type="submit"
               disabled={loading || !!oauthLoading}
-              className="w-full flex items-center justify-center gap-2 bg-brand-red hover:bg-red-700 active:bg-red-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-black text-base py-3.5 rounded-2xl transition shadow-lg shadow-red-500/20 mt-2 active:scale-[0.98]"
+              className="w-full flex items-center justify-center gap-2 bg-brand-red hover:bg-red-700 active:bg-red-800 disabled:opacity-60 disabled:cursor-not-allowed font-black text-base py-3.5 rounded-2xl transition shadow-red-500/20 mt-2 active:scale-[0.98]"
             >
               {loading ? (
                 <Loader2 className="w-5 h-5 animate-spin" />
@@ -271,12 +266,12 @@ export default function SignInPage() {
             </button>
           </form>
 
-          <p className="text-center text-sm text-gray-500 dark:text-zinc-500 mt-6">
+          <p className="text-zinc-500 mt-6">
             Don&apos;t have an account?{' '}
             <Link
               href="/sign-up"
               onClick={(e) => { e.preventDefault(); router.push(withNext('/sign-up', window.location.search)) }}
-              className="text-brand-red dark:text-red-400 font-bold hover:underline"
+              className="text-red-400 font-bold hover:underline"
             >
               Sign up free
             </Link>

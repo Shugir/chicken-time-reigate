@@ -130,13 +130,13 @@ export default function CustomizeItemPage() {
   if (!item) {
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 animate-pulse" role="status" aria-busy="true" aria-label="Loading item">
-        <div className="h-5 w-32 bg-zinc-100 rounded mb-6" />
+        <div className="h-5 w-32 bg-white/[0.06] rounded mb-6" />
         <div className="grid lg:grid-cols-12 gap-8">
           <div className="lg:col-span-8 space-y-4">
-            <div className="h-64 bg-zinc-100 rounded-3xl" />
-            <div className="h-40 bg-zinc-100 rounded-2xl" />
+            <div className="h-64 bg-white/[0.06] rounded-3xl" />
+            <div className="h-40 bg-white/[0.06] rounded-2xl" />
           </div>
-          <div className="lg:col-span-4 h-72 bg-zinc-100 rounded-2xl" />
+          <div className="lg:col-span-4 h-72 bg-white/[0.06] rounded-2xl" />
         </div>
       </div>
     )
@@ -256,11 +256,11 @@ export default function CustomizeItemPage() {
   )
 
   return (
-    <div className="bg-white min-h-screen">
+    <div className="bg-[#171515] min-h-screen">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-32 lg:pb-12">
         <button
           onClick={goBack}
-          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-medium text-zinc-500 hover:text-zinc-900 transition-colors mb-4"
+          className="min-h-[44px] inline-flex items-center gap-2 font-medium text-zinc-500 hover:text-white transition-colors mb-4"
         >
           <ArrowLeft size={16} /> Back to menu
         </button>
@@ -269,10 +269,10 @@ export default function CustomizeItemPage() {
           {/* Left: hero + numbered groups */}
           <div className="lg:col-span-8 space-y-6 min-w-0">
             <header className="grid sm:grid-cols-2 gap-5 items-center">
-              <div className="relative aspect-[4/3] rounded-3xl overflow-hidden bg-zinc-100">
+              <div className="relative aspect-[4/3] rounded-3xl overflow-hidden bg-white/[0.06]">
                 <Image src={item.image} alt={item.name} fill priority sizes="(max-width: 640px) 100vw, 400px" className="object-cover" />
                 {isOffer && (
-                  <div className="absolute top-0 right-0 bg-brand-red text-white text-[11px] font-black px-3 py-2 rounded-bl-2xl shadow-lg">
+                  <div className="absolute top-0 right-0 bg-brand-red text-[11px] font-black px-3 py-2 rounded-bl-2xl shadow-lg">
                     🔥 OFFER
                   </div>
                 )}
@@ -281,35 +281,35 @@ export default function CustomizeItemPage() {
                 {badges.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {badges.map((b) => (
-                      <span key={b} className="rounded-md px-2 py-0.5 bg-brand-red/10 text-brand-red text-[11px] font-bold uppercase">
+                      <span key={b} className="rounded-md px-2 py-0.5 bg-brand-red/10 text-[11px] font-bold uppercase">
                         {b}
                       </span>
                     ))}
                   </div>
                 )}
-                <h1 className="font-heading font-black text-3xl text-zinc-900 leading-tight">{item.name}</h1>
-                {item.description && <p className="text-sm text-zinc-500 mt-2 leading-relaxed">{item.description}</p>}
+                <h1 className="font-heading font-black text-white leading-tight">{item.name}</h1>
+                {item.description && <p className="text-zinc-500 mt-2 leading-relaxed">{item.description}</p>}
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span>
                     {isOffer && (
-                      <span className="text-sm text-zinc-400 line-through mr-2">£{item.compare_at_price!.toFixed(2)}</span>
+                      <span className="text-zinc-400 line-through mr-2">£{item.compare_at_price!.toFixed(2)}</span>
                     )}
-                    <span className={`text-2xl font-heading font-black ${isOffer ? 'text-brand-red' : 'text-zinc-900'}`}>
+                    <span className={`text-2xl font-heading font-black ${isOffer ? 'text-brand-red' : 'text-white'}`}>
                       £{item.price.toFixed(2)}
                     </span>
                   </span>
-                  <span className="rounded-md bg-zinc-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-zinc-500">
+                  <span className="rounded-md bg-white/[0.06] px-2 py-1 font-bold uppercase tracking-wide text-zinc-500">
                     Base meal price <span className="tabular-nums text-zinc-700">£{item.price.toFixed(2)}</span>
                   </span>
                 </div>
                 {bogosFor(activeDeals, item).slice(0, 1).map((d) => (
-                  <p key={d.id} className="flex items-center gap-1.5 mt-3 px-2.5 py-1.5 rounded-md bg-brand-red/10 text-brand-red text-xs font-bold w-fit">
+                  <p key={d.id} className="flex items-center gap-1.5 mt-3 px-2.5 py-1.5 rounded-md bg-brand-red/10 text-xs font-bold w-fit">
                     <Tag size={12} className="shrink-0" aria-hidden="true" />
                     {bogoLabel(d.config)} · applied at checkout
                   </p>
                 ))}
                 {item.allergens.length > 0 && (
-                  <p className="flex items-center gap-1.5 mt-3 px-2.5 py-1.5 rounded-md bg-amber-50 text-amber-800 text-xs font-medium w-fit">
+                  <p className="flex items-center gap-1.5 mt-3 px-2.5 py-1.5 rounded-md bg-amber-50 text-xs font-medium w-fit">
                     <TriangleAlert size={12} className="shrink-0" />
                     Contains: {item.allergens.join(', ')}
                   </p>
@@ -341,12 +341,12 @@ export default function CustomizeItemPage() {
       </div>
 
       {/* Mobile sticky bottom bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-zinc-100 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-3">
+      <div className="border lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#171515] border-white/8 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-3">
         <QtyStepper value={qty} onChange={setQty} label={item.name} min={1} max={99} />
         <button
           onClick={handleAdd}
           aria-label={`Add ${qty} × ${item.name} to order, £${total.toFixed(2)}`}
-          className="flex-1 min-w-0 min-h-[44px] font-bold text-sm sm:text-base py-4 rounded-2xl flex items-center justify-center gap-1.5 px-3 transition-all bg-brand-red hover:bg-red-700 active:scale-[0.98] text-white shadow-lg shadow-red-900/20"
+          className="flex-1 min-w-0 min-h-[44px] font-bold sm:text-base py-4 rounded-2xl flex items-center justify-center gap-1.5 px-3 transition-all bg-brand-red hover:bg-red-700 active:scale-[0.98] text-white shadow-red-900/20"
         >
           <ShoppingBag size={18} className="shrink-0" />
           {/* Only the words may truncate; the price always shows in full */}

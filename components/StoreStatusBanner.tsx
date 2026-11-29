@@ -23,7 +23,7 @@ export function StoreStatusBanner() {
   if (!status || status.isCurrentlyOpen || dismissed) return null
 
   return (
-    <div className="relative bg-amber-500 text-amber-950 px-4 py-3 text-center text-sm font-semibold z-40">
+    <div className="relative bg-amber-500 px-4 py-3 text-sm font-semibold z-40">
       🍗 We&apos;re currently closed.
       {status.closedUntil && <span className="ml-1.5">{status.closedUntil}.</span>}
       <button

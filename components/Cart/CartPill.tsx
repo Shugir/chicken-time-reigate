@@ -15,12 +15,12 @@ export function CartPill({ count, total, onClick, lifted = false }: {
       <button
         onClick={onClick}
         aria-label={count === 0 ? 'Open cart' : `Open cart, ${count} item${count > 1 ? 's' : ''}`}
-        className="cart-pill-animate flex items-center gap-3 bg-brand-red text-white font-semibold px-6 py-3.5 rounded-full shadow-xl hover:bg-red-700 transition-colors text-sm border-[3px] border-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        className="border cart-pill-animate flex items-center gap-3 bg-brand-red font-semibold px-6 py-3.5 rounded-full shadow-xl hover:bg-red-700 transition-colors text-sm border-black focus-visible:outline-none focus-visible:ring-white/70"
       >
         <div className="relative">
           <ShoppingCart size={19} aria-hidden="true" />
           {count > 0 && (
-            <span className="absolute -top-2 -right-2 bg-black text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+            <span className="absolute -top-2 -right-2 bg-black text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
               {count}
             </span>
           )}

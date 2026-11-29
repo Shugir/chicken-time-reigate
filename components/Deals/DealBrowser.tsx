@@ -43,9 +43,7 @@ function SectionStrip({ sections, activeId, onChange }: {
             type="button"
             onClick={() => onChange(section)}
             aria-current={active ? 'true' : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center rounded-[6px] px-3.5 text-[11px] font-extrabold uppercase tracking-wide text-[#f9f9f9] transition-colors sm:text-xs ${FOCUS_RING} ${
-              active ? 'bg-brand-red' : 'bg-[#3b3333] hover:bg-[#4a4040]'
-            }`}
+            className={`inline-flex min-h-11 shrink-0 items-center rounded-[6px] px-3.5 font-extrabold uppercase tracking-wide text-[#f9f9f9] transition-colors sm:text-xs ${FOCUS_RING} ${ active ? 'bg-brand-red' : 'bg-[#3b3333] hover:bg-[#4a4040]' }`}
           >
             {section.name}
           </button>
@@ -108,17 +106,17 @@ function DealItem({ deal, tier }: { deal: DealCard; tier: Tier }) {
         className={`group flex flex-col transition-colors hover:bg-white/[0.04] ${FOCUS_RING}`}
       >
         <div className={`bg-[#060000] px-4 py-1.5 ${tier.bar}`}>
-          <h3 className={`text-base font-extrabold uppercase tracking-tight text-white ${tier.heading}`}>
+          <h3 className={`font-extrabold uppercase tracking-tight text-white ${tier.heading}`}>
             {deal.name}
           </h3>
           {deal.custom_label && deal.custom_label !== deal.name && (
-            <p className="mt-0.5 text-sm font-semibold text-[#f4c9c0]">{deal.custom_label}</p>
+            <p className="mt-0.5 font-semibold text-[#f4c9c0]">{deal.custom_label}</p>
           )}
         </div>
 
         <div className={`flex items-center justify-between gap-3 px-4 py-3 ${tier.body}`}>
           {lines.length > 0 ? (
-            <ul className={`min-w-0 space-y-0.5 border-l-2 border-zinc-500 pl-2.5 text-xs leading-snug text-zinc-200 sm:text-sm ${tier.lines}`}>
+            <ul className={`border min-w-0 space-y-0.5 border-zinc-500 pl-2.5 leading-snug text-zinc-200 sm:text-sm ${tier.lines}`}>
               {lines.map((line) => <li key={line}>{line}</li>)}
             </ul>
           ) : (
@@ -127,19 +125,19 @@ function DealItem({ deal, tier }: { deal: DealCard; tier: Tier }) {
 
           {sideBySide ? (
             <div className="ml-auto flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
-              <span className={`text-2xl font-extrabold leading-none tabular-nums text-white ${tier.price}`}>
+              <span className={`font-extrabold leading-none tabular-nums text-white ${tier.price}`}>
                 {formatPrice(deal.price)}
               </span>
-              <span className={`rounded-md bg-[#a20101] px-3.5 py-1.5 text-sm font-bold text-white transition-colors group-hover:bg-red-700 ${tier.button}`}>
+              <span className={`rounded-md bg-[#a20101] px-3.5 py-1.5 font-bold text-white transition-colors group-hover:bg-red-700 ${tier.button}`}>
                 Select +
               </span>
             </div>
           ) : (
             <div className="flex shrink-0 flex-col items-end">
-              <span className={`text-2xl font-extrabold leading-none tabular-nums text-white ${tier.price}`}>
+              <span className={`font-extrabold leading-none tabular-nums text-white ${tier.price}`}>
                 {formatPrice(deal.price)}
               </span>
-              <span className={`${sideBySide ? 'mt-1' : 'mt-1.5'} rounded-md bg-[#a20101] px-3.5 py-1.5 text-sm font-bold text-white transition-colors group-hover:bg-red-700 ${tier.button}`}>
+              <span className={`${sideBySide ? 'mt-1' : 'mt-1.5'} rounded-md bg-[#a20101] px-3.5 py-1.5 font-bold text-white transition-colors group-hover:bg-red-700 ${tier.button}`}>
                 Select +
               </span>
             </div>
@@ -214,9 +212,7 @@ function BackToTop() {
       type="button"
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
       aria-label="Back to top"
-      className={`fixed bottom-24 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#800000] text-white shadow-lg shadow-black/40 transition-[opacity,background-color] duration-200 hover:bg-[#a20101] sm:bottom-6 ${FOCUS_RING} ${
-        shown ? 'opacity-100' : 'pointer-events-none opacity-0'
-      }`}
+      className={`fixed bottom-24 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#800000] text-white shadow-black/40 transition-[opacity,background-color] duration-200 hover:bg-[#a20101] sm:bottom-6 ${FOCUS_RING} ${ shown ? 'opacity-100' : 'pointer-events-none opacity-0' }`}
     >
       <ArrowUp className="h-5 w-5" aria-hidden="true" />
     </button>
@@ -269,11 +265,11 @@ function SectionPanel({ section, headerHeight }: { section: SectionNode; headerH
       <h2
         id={`heading-${section.id}`}
         style={{ top: `${headerHeight}px` }}
-        className="sticky z-20 bg-[#800000] px-4 py-1.5 font-heading text-sm font-extrabold uppercase tracking-wide text-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.35)] sm:px-5 sm:py-2 sm:text-base"
+        className="sticky z-20 bg-[#800000] px-4 py-1.5 font-heading font-extrabold uppercase tracking-wide text-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.35)] sm:px-5 sm:py-2 sm:text-base"
       >
         {section.name}
       </h2>
-      <div className="divide-y divide-zinc-800/80 rounded-b-[20px] px-3 py-4 sm:px-6 sm:py-5">
+      <div className="divide-zinc-800/80 rounded-b-[20px] px-3 py-4 sm:px-6 sm:py-5">
         {section.categories.map((category) => (
           <CategoryRow key={category.id} category={category} headerHeight={headerHeight} />
         ))}
@@ -343,12 +339,12 @@ export function DealBrowser({ sections }: { sections: SectionNode[] }) {
 
   if (sections.length === 0) {
     return (
-      <div className="rounded-xl border border-white/10 bg-black/40 px-6 py-16 text-center">
-        <p className="font-heading text-xl font-extrabold text-white">No deals right now</p>
-        <p className="mx-auto mt-2 max-w-md text-sm text-zinc-400">
+      <div className="border rounded-xl border-white/10 bg-black/40 px-6 py-16 text-center">
+        <p className="font-heading font-extrabold text-white">No deals right now</p>
+        <p className="mx-auto mt-2 max-w-md text-zinc-400">
           We are between offers. Browse the full menu and check back soon.
         </p>
-        <Link href="/order" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-brand-red px-5 text-sm font-semibold text-white hover:bg-red-600">
+        <Link href="/order" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-brand-red px-5 font-semibold text-white hover:bg-red-600">
           See the menu
         </Link>
       </div>
@@ -367,7 +363,7 @@ export function DealBrowser({ sections }: { sections: SectionNode[] }) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search deals..."
           aria-label="Search deals"
-          className={`h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2.5 pl-10 pr-10 text-sm text-white placeholder-zinc-500 transition-colors focus:border-brand-red focus:outline-none ${FOCUS_RING}`}
+          className={`border h-11 w-full rounded-lg border-zinc-700 bg-zinc-900 py-2.5 pl-10 pr-10 text-white placeholder-zinc-500 transition-colors focus:border-brand-red focus:outline-none ${FOCUS_RING}`}
         />
         {query && (
           <button
@@ -386,12 +382,12 @@ export function DealBrowser({ sections }: { sections: SectionNode[] }) {
       </p>
 
       {shownSections.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-black/40 px-6 py-12 text-center">
-          <p className="font-heading text-lg font-extrabold text-white">No deals match &ldquo;{query.trim()}&rdquo;</p>
+        <div className="border rounded-xl border-white/10 bg-black/40 px-6 py-12 text-center">
+          <p className="font-heading font-extrabold text-white">No deals match &ldquo;{query.trim()}&rdquo;</p>
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-red px-5 text-sm font-semibold text-white hover:bg-red-600"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-red px-5 font-semibold text-white hover:bg-red-600"
           >
             Clear search
           </button>

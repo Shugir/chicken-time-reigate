@@ -34,7 +34,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: buildThemeInitScript() }} />
       </head>
-      <body className="min-h-full flex flex-col bg-white text-brand-dark" suppressHydrationWarning>
+      <body className="min-h-full flex flex-col bg-[#0f0d0d]" suppressHydrationWarning>
 
         <ThemeProvider>
           <Toaster position="top-center" toastOptions={{ duration: 3000 }} />
