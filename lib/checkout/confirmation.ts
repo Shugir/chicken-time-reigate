@@ -23,6 +23,7 @@ export interface ConfirmableOrder {
 export type ConfirmRejection =
   | 'not_found'
   | 'already_decided'
+  | 'session_not_found'
   | 'session_mismatch'
   | 'not_authorised'
 
@@ -36,7 +37,7 @@ function isKeylessDev(ctx: ConfirmationContext): boolean {
 }
 
 /** `requires_capture` is a card that was authorised and is holding money. */
-function isAuthorised(session: PaidSession): boolean {
+export function isAuthorisedSession(session: PaidSession): boolean {
   if (session.payment_status === 'paid' || session.payment_status === 'no_payment_required') return true
   const raw = session.payment_intent
   return typeof raw === 'object' && raw !== null && (raw as { status?: string }).status === 'requires_capture'
@@ -56,7 +57,8 @@ export function statusForConfirmedSession(paymentStatus: string, ctx: Confirmati
 
 export function decideConfirmation(input: {
   order: ConfirmableOrder | null
-  session: EditablePaidSession
+  /** null when Stripe does not recognise the session id at all. */
+  session: EditablePaidSession | null
   ctx: ConfirmationContext
 }): ConfirmDecision {
   const { order, session, ctx } = input
@@ -64,13 +66,18 @@ export function decideConfirmation(input: {
   if (order.status !== 'pending') {
     return { ok: false, reason: 'already_decided', message: 'This order has already been confirmed' }
   }
+  if (!session) {
+    // Stripe answered "no such session": the id is wrong or the session was deleted.
+    // Distinct from Stripe being unreachable or unconfigured, which the route reports itself.
+    return { ok: false, reason: 'session_not_found', message: 'This payment session was not found' }
+  }
   const belongs =
     session.metadata?.orderId === order.id
     && (!order.stripe_session_id || order.stripe_session_id === session.id)
   if (!belongs) {
     return { ok: false, reason: 'session_mismatch', message: 'This session does not belong to this order' }
   }
-  if (!isAuthorised(session) && !isKeylessDev(ctx)) {
+  if (!isAuthorisedSession(session) && !isKeylessDev(ctx)) {
     return { ok: false, reason: 'not_authorised', message: 'The payment has not been authorised yet' }
   }
   return { ok: true, orderId: order.id }

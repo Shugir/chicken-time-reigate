@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decideConfirmation, statusForConfirmedSession } from './confirmation'
+import { decideConfirmation, isAuthorisedSession, statusForConfirmedSession } from './confirmation'
 
 const order = { id: 'order-1', status: 'pending', stripe_session_id: 'cs_test_1' }
 
@@ -47,6 +47,24 @@ describe('decideConfirmation', () => {
     expect(decision).toMatchObject({ ok: false, reason: 'session_mismatch' })
   })
 
+  it('reports a session Stripe does not recognise as session_not_found', () => {
+    // The session id was made up or deleted: Stripe has nothing to say about it,
+    // which is a different answer from "Stripe is not configured" (503).
+    const decision = decideConfirmation({
+      order,
+      session: null,
+      ctx: production,
+    })
+    expect(decision).toMatchObject({ ok: false, reason: 'session_not_found' })
+  })
+
+  it('reports a recognised session for another order as session_mismatch, not session_not_found', () => {
+    // The session exists; it just is not this order's. Callers distinguish the two.
+    const other = { ...session, payment_status: 'paid', metadata: { orderId: 'order-2' } }
+    const decision = decideConfirmation({ order, session: other, ctx: production })
+    expect(decision).toMatchObject({ ok: false, reason: 'session_mismatch' })
+  })
+
   it('refuses when the order already moved past pending', () => {
     const paid = { ...session, payment_status: 'paid' }
     const decision = decideConfirmation({ order: { ...order, status: 'preparing' }, session: paid, ctx: production })
@@ -79,8 +97,29 @@ describe('decideConfirmation', () => {
   })
 })
 
-describe('statusForConfirmedSession', () => {
-  it('sends a captured payment straight to the kitchen', () => {
+describe('isAuthorisedSession', () => {
+  it('treats a captured payment as authorised', () => {
+    expect(isAuthorisedSession({ ...session, payment_status: 'paid' })).toBe(true)
+  })
+
+  it('treats a fully discounted session as authorised', () => {
+    expect(isAuthorisedSession({ ...session, payment_status: 'no_payment_required' })).toBe(true)
+  })
+
+  it('treats a manual-capture hold as authorised', () => {
+    expect(isAuthorisedSession({ ...session, payment_intent: { id: 'pi_1', status: 'requires_capture' } })).toBe(true)
+  })
+
+  it('treats an unpaid session with no hold as not authorised', () => {
+    expect(isAuthorisedSession(session)).toBe(false)
+  })
+
+  it('treats a failed intent as not authorised', () => {
+    expect(isAuthorisedSession({ ...session, payment_intent: { id: 'pi_1', status: 'requires_payment_method' } })).toBe(false)
+  })
+})
+
+describe('statusForConfirmedSession', () => {  it('sends a captured payment straight to the kitchen', () => {
     expect(statusForConfirmedSession('paid', realStripe)).toBe('preparing')
   })
 

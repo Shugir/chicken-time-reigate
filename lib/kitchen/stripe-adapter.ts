@@ -58,19 +58,42 @@ export type CheckoutSessionSnapshot = {
 }
 
 /**
- * Re-reads a session straight from Stripe, which is the only trustworthy statement
- * of whether it was paid. Returns null when Stripe is not configured, so the route
- * can answer 503 instead of treating it as "not paid".
+ * Three distinct answers, because the route must report them differently:
+ * - `ok`          Stripe returned the session.
+ * - `not_found`   Stripe returned 404: the id is wrong or the session was deleted.
+ * - `unconfigured` no STRIPE_SECRET_KEY, so nothing could be verified at all.
+ * Any other Stripe failure throws, so a network or auth problem is never
+ * mistaken for a missing session.
  */
-export async function retrieveCheckoutSession(sessionId: string): Promise<CheckoutSessionSnapshot | null> {
-  if (!process.env.STRIPE_SECRET_KEY) return null
-  const session = await clientFor().stripe.checkout.sessions.retrieve(sessionId)
+export type RetrieveSessionResult =
+  | { status: 'ok'; session: CheckoutSessionSnapshot }
+  | { status: 'not_found' }
+  | { status: 'unconfigured' }
+
+export async function retrieveCheckoutSession(sessionId: string): Promise<RetrieveSessionResult> {
+  if (!process.env.STRIPE_SECRET_KEY) return { status: 'unconfigured' }
+
+  let session: Awaited<ReturnType<Stripe['checkout']['sessions']['retrieve']>>
+  try {
+    session = await clientFor().stripe.checkout.sessions.retrieve(sessionId)
+  } catch (err) {
+    // Stripe's own 404 for an unknown id. Anything else (auth, network, rate
+    // limit) is a real failure and propagates.
+    if (err instanceof Stripe.errors.StripeInvalidRequestError && err.statusCode === 404) {
+      return { status: 'not_found' }
+    }
+    throw err
+  }
+
   const raw = session.payment_intent
   return {
-    id: session.id,
-    payment_status: session.payment_status ?? null,
-    metadata: session.metadata ?? null,
-    payment_intent:
-      typeof raw === 'string' ? raw : raw ? { id: raw.id, status: raw.status } : null,
+    status: 'ok',
+    session: {
+      id: session.id,
+      payment_status: session.payment_status ?? null,
+      metadata: session.metadata ?? null,
+      payment_intent:
+        typeof raw === 'string' ? raw : raw ? { id: raw.id, status: raw.status } : null,
+    },
   }
 }

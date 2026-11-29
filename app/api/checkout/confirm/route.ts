@@ -4,8 +4,10 @@ import { applyPaidTransition } from '@/lib/kitchen/webhook-transition'
 import { retrieveCheckoutSession } from '@/lib/kitchen/stripe-adapter'
 import {
   decideConfirmation,
+  isAuthorisedSession,
   statusForConfirmedSession,
   type ConfirmableOrder,
+  type EditablePaidSession,
 } from '@/lib/checkout/confirmation'
 
 export const dynamic = 'force-dynamic'
@@ -36,19 +38,30 @@ export async function POST(request: NextRequest) {
   const nodeEnv = process.env.NODE_ENV
 
   // Without a key there is no real session to verify, which is the one case the
-  // keyless local fallback in lib/checkout/confirmation.ts allows.
-  const session = hasStripeKey
-    ? await retrieveCheckoutSession(sessionId).catch((err) => {
-        console.error('Checkout confirm: could not retrieve session', err)
-        return null
-      })
-    : { id: sessionId, payment_status: 'unpaid', payment_intent: null, metadata: { orderId } }
-
-  if (!session) {
-    return NextResponse.json(
-      { ok: false, reason: 'stripe_unavailable', message: 'Could not read the payment session' },
-      { status: 503 },
-    )
+  // keyless local fallback in lib/checkout/confirmation.ts allows. With a key,
+  // "Stripe says no such session" is a 404 — not the same thing as Stripe being
+  // unavailable, which is the only 503 here.
+  let session: EditablePaidSession | null
+  if (!hasStripeKey) {
+    session = { id: sessionId, payment_status: 'unpaid', payment_intent: null, metadata: { orderId } }
+  } else {
+    const retrieved = await retrieveCheckoutSession(sessionId).catch((err) => {
+      console.error('Checkout confirm: could not retrieve session', err)
+      return null
+    })
+    if (!retrieved) {
+      return NextResponse.json(
+        { ok: false, reason: 'stripe_unavailable', message: 'Could not reach Stripe to read the payment session' },
+        { status: 503 },
+      )
+    }
+    if (retrieved.status === 'unconfigured') {
+      return NextResponse.json(
+        { ok: false, reason: 'stripe_unavailable', message: 'Stripe is not configured' },
+        { status: 503 },
+      )
+    }
+    session = retrieved.status === 'ok' ? retrieved.session : null
   }
 
   const ctx = {
@@ -63,23 +76,22 @@ export async function POST(request: NextRequest) {
     ctx,
   })
   if (!decision.ok) {
-    return NextResponse.json(decision, { status: decision.reason === 'not_found' ? 404 : 409 })
+    const status = decision.reason === 'not_found' || decision.reason === 'session_not_found' ? 404 : 409
+    return NextResponse.json(decision, { status })
   }
 
-  const authorised =
-    typeof session.payment_intent === 'object'
-    && session.payment_intent !== null
-    && session.payment_intent.status === 'requires_capture'
+  // Narrowed by the decision: a non-null session was required to get here.
+  const confirmed = session as EditablePaidSession
 
   await applyPaidTransition(
-    session,
+    confirmed,
     (id, update) => supabaseAdmin.from('orders').update(update).eq('id', id).eq('status', 'pending'),
-    { authorised },
+    { authorised: isAuthorisedSession(confirmed) },
   )
 
   return NextResponse.json({
     ok: true,
     orderId,
-    status: statusForConfirmedSession(session.payment_status ?? 'unpaid', ctx),
+    status: statusForConfirmedSession(confirmed.payment_status ?? 'unpaid', ctx),
   })
 }
