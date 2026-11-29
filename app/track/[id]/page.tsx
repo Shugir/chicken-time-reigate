@@ -48,6 +48,34 @@ export default function TrackOrderPage() {
     }
   }, [])
 
+  // Stripe sends the customer back with ?session_id=… . That is the one moment the
+  // server can confirm the payment itself, which keeps a paid order moving even when
+  // no webhook arrives (local dev, or a dropped delivery in production). The
+  // transition is idempotent, so a webhook that did arrive changes nothing.
+  useEffect(() => {
+    if (!orderId || typeof window === 'undefined') return
+    const sessionId = new URLSearchParams(window.location.search).get('session_id')
+    if (!sessionId) return
+
+    let cancelled = false
+    void fetch('/api/checkout/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, sessionId }),
+    })
+      .catch(() => null)
+      .finally(() => {
+        if (cancelled) return
+        // Drop the id so a reload does not resend it; the order is confirmed either way.
+        window.history.replaceState(null, '', window.location.pathname)
+        void refresh()
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [orderId, refresh])
+
   // Elapsed time only moves on a minute boundary; a clock that never ticks is fine
   // for the first render, so this starts at mount rather than during it.
   const [now, setNow] = useState<Date | null>(null)

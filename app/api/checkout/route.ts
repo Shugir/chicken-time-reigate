@@ -512,7 +512,7 @@ export async function POST(request: NextRequest) {
       ...(stripeCouponId && { discounts: [{ coupon: stripeCouponId }] }),
       ...(manualCapture && { payment_intent_data: { capture_method: 'manual' as const } }),
       metadata: { orderId: order.id, ...(postcode && { postcode }), ...(promo_code && { promo_code }) },
-      success_url: `${origin}/track/${order.id}`,
+      success_url: `${origin}/track/${order.id}?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${origin}/order?canceled=true`,
     })
 
