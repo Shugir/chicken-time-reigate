@@ -3,10 +3,10 @@
 import { CheckCircle2 } from 'lucide-react'
 
 const field =
-  'min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-brand-dark placeholder:text-zinc-500 ' +
-  'focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red dark:bg-black/30 dark:text-white'
-const fieldBorder = 'border-zinc-300 dark:border-white/10'
-const label = 'mb-1.5 block text-xs font-medium text-zinc-500 dark:text-zinc-400'
+  'min-h-[44px] w-full rounded-xl border border-white/10 bg-white/[0.03] px-3.5 text-sm text-white placeholder:text-zinc-500 ' +
+  'border focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red'
+const label = 'mb-1.5 block text-xs font-medium text-zinc-400'
+const fieldBorder = 'border border-white/10'
 
 export interface DetailsValues {
   customerName: string
@@ -31,9 +31,9 @@ export function DetailsForm({
   return (
     <section
       aria-labelledby="details-heading"
-      className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-[#171515]"
+      className="border rounded-2xl p-5 border-white/10 bg-[#171515]"
     >
-      <h2 id="details-heading" className="text-sm font-semibold text-brand-dark dark:text-white">
+      <h2 id="details-heading" className="font-semibold text-white">
         Your details
       </h2>
 
@@ -100,7 +100,7 @@ export function DetailsForm({
                 placeholder="12 Bell Street"
               />
               {values.addressAutoFilled && (
-                <p className="mt-1 flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                <p className="mt-1 flex items-center gap-1 text-emerald-400">
                   <CheckCircle2 size={11} aria-hidden="true" />
                   Filled from your postcode. Check the flat or house number.
                 </p>
