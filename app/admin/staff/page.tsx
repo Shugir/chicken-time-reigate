@@ -24,7 +24,7 @@ const ALL_PERMISSIONS = [
   { key: 'StoreSettings',      label: 'Store Settings',      desc: 'Toggle store open/closed and prep time' },
   { key: 'DeliveryZones',      label: 'Delivery Zones',      desc: 'Manage delivery areas and fees' },
   { key: 'Promotions',         label: 'Promotions',          desc: 'Create and manage discount codes' },
-  { key: 'Deals',              label: 'Deals',                desc: 'Create and manage BOGO, bundle, meal and order-wide deals' },
+  { key: 'Deals',              label: 'Deals',                desc: 'Manage deal sections, categories, deals and checkout rules' },
   { key: 'Fleet',              label: 'Fleet & Drivers',     desc: 'Manage drivers and wages' },
   { key: 'Kitchen',            label: 'Kitchen Display',     desc: 'Access the kitchen order dashboard' },
   { key: 'DispatchController', label: 'Dispatch Controller', desc: 'Manage out-for-delivery orders' },
@@ -66,7 +66,29 @@ export default function StaffPage() {
     setLoading(false)
   }
 
-  useEffect(() => { fetchStaff() }, [q, role])
+  useEffect(() => {
+    // Subscribing to an external system (the API). State is written only from the
+    // async callbacks, and a superseded request cannot overwrite a newer one.
+    let active = true
+    const sp = new URLSearchParams()
+    if (q) sp.set('q', q)
+    if (role) sp.set('role', role)
+
+    fetch(`/api/admin/staff?${sp}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return
+        if (data) setStaff(data)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [q, role])
 
   function openAdd() {
     setEditing(null); setForm(EMPTY_FORM); setSaveError(''); setShowForm(true)
