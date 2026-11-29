@@ -1,8 +1,27 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
+import { countPipeline } from '@/lib/admin/pipeline'
 
 export const dynamic = 'force-dynamic'
+
+type OrderRow = {
+  id: string
+  status: string
+  order_type: string | null
+  total_amount: number
+  driver_id?: string | null
+  created_at?: string
+  order_items?: { item_name: string | null; quantity: number; unit_price: number }[]
+}
+
+function startOfDay(base: Date): Date {
+  const d = new Date(base)
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
+const ACTIVE_STATUSES = new Set(['pending', 'preparing', 'ready', 'dispatched'])
 
 export async function GET() {
   // The menu manager renders the same metric tiles at the top of its page.
@@ -11,36 +30,127 @@ export async function GET() {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const todayStart = new Date()
-  todayStart.setHours(0, 0, 0, 0)
-  const todayIso = todayStart.toISOString()
+  const now = new Date()
+  const todayStart     = startOfDay(now)
+  const yesterdayStart = startOfDay(new Date(todayStart.getTime() - 86_400_000))
+  const weekStart      = startOfDay(new Date(todayStart.getTime() - 6 * 86_400_000))
 
-  const [ordersToday, activePromos, recentOrders] = await Promise.all([
+  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes] = await Promise.all([
+    supabaseAdmin
+      .from('orders')
+      .select('id, status, order_type, total_amount, driver_id, created_at, order_items(item_name, quantity, unit_price)')
+      .gte('created_at', todayStart.toISOString()),
     supabaseAdmin
       .from('orders')
       .select('id, status, total_amount')
-      .gte('created_at', todayIso),
+      .gte('created_at', yesterdayStart.toISOString())
+      .lt('created_at', todayStart.toISOString()),
+    supabaseAdmin
+      .from('orders')
+      .select('id, status, total_amount, created_at')
+      .gte('created_at', weekStart.toISOString()),
     supabaseAdmin
       .from('promotions')
       .select('id', { count: 'exact', head: true })
       .eq('is_active', true),
     supabaseAdmin
+      .from('drivers')
+      .select('id, status, is_active')
+      .eq('is_active', true),
+    supabaseAdmin
       .from('orders')
-      .select('id, status, order_type, total_amount, created_at, order_items(item_name, quantity)')
+      .select('id, status, order_type, total_amount, created_at, customer_name, order_items(item_name, quantity)')
       .order('created_at', { ascending: false })
-      .limit(10),
+      .limit(8),
   ])
 
-  const allToday   = ordersToday.data ?? []
-  const confirmed  = allToday.filter((o) => o.status !== 'pending')
-  const revenueToday  = confirmed.reduce((s, o) => s + Number(o.total_amount), 0)
-  const avgOrderValue = confirmed.length > 0 ? revenueToday / confirmed.length : 0
+  const today     = (todayRes.data ?? []) as OrderRow[]
+  const yesterday = (yesterdayRes.data ?? []) as OrderRow[]
+  const week      = (weekRes.data ?? []) as OrderRow[]
+  const drivers   = driverRes.data ?? []
+
+  // Revenue counts every order that got past checkout (same rule as Analytics).
+  const isConfirmed = (status: string) => status !== 'pending'
+
+  const todayConfirmed     = today.filter((o) => isConfirmed(o.status))
+  const yesterdayConfirmed = yesterday.filter((o) => isConfirmed(o.status))
+
+  const revenueToday     = todayConfirmed.reduce((s, o) => s + Number(o.total_amount), 0)
+  const revenueYesterday = yesterdayConfirmed.reduce((s, o) => s + Number(o.total_amount), 0)
+  const avgOrderValue    = todayConfirmed.length > 0 ? revenueToday / todayConfirmed.length : 0
+
+  // ── Live pipeline (today) ──────────────────────────────────────────────────
+  // Shared with the Kitchen Display: only `pending_approval` is waiting on a human.
+  const pipeline = countPipeline(today)
+
+  // Deliveries that still have no driver assigned and are not finished.
+  const unassignedDeliveries = today.filter(
+    (o) => o.order_type !== 'pickup' && !o.driver_id && ACTIVE_STATUSES.has(o.status),
+  ).length
+
+  // ── Fleet ──────────────────────────────────────────────────────────────────
+  const onShift      = drivers.filter((d) => d.status === 'available' || d.status === 'on_delivery')
+  const availableNow = onShift.filter((d) => d.status === 'available').length
+  const onDelivery   = onShift.length - availableNow
+
+  // ── Last 7 days, zero-filled ───────────────────────────────────────────────
+  const trendMap = new Map<string, { revenue: number; orders: number }>()
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(weekStart)
+    d.setDate(d.getDate() + i)
+    trendMap.set(d.toISOString().slice(0, 10), { revenue: 0, orders: 0 })
+  }
+  for (const o of week) {
+    if (!isConfirmed(o.status) || !o.created_at) continue
+    const bucket = trendMap.get(o.created_at.slice(0, 10))
+    if (!bucket) continue
+    bucket.revenue += Number(o.total_amount)
+    bucket.orders  += 1
+  }
+  const week_trend = Array.from(trendMap.entries()).map(([date, v]) => ({
+    date,
+    revenue: Math.round(v.revenue * 100) / 100,
+    orders:  v.orders,
+  }))
+
+  // ── Top sellers today ──────────────────────────────────────────────────────
+  const itemMap = new Map<string, { quantity: number; revenue: number }>()
+  for (const o of todayConfirmed) {
+    for (const item of o.order_items ?? []) {
+      const name = item.item_name ?? 'Unknown'
+      const rev  = Number(item.unit_price) * item.quantity
+      const cur  = itemMap.get(name)
+      if (cur) {
+        cur.quantity += item.quantity
+        cur.revenue  += rev
+      } else {
+        itemMap.set(name, { quantity: item.quantity, revenue: rev })
+      }
+    }
+  }
+  const top_items_today = Array.from(itemMap.entries())
+    .map(([name, v]) => ({ name, quantity: v.quantity, revenue: Math.round(v.revenue * 100) / 100 }))
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 5)
 
   return NextResponse.json({
-    revenue_today:     revenueToday,
-    orders_today:      allToday.length,
-    avg_order_value:   avgOrderValue,
-    active_promotions: activePromos.count ?? 0,
-    recent_orders:     (recentOrders.data ?? []).map((o) => ({ ...o, order_type: o.order_type ?? 'delivery' })),
+    revenue_today:          Math.round(revenueToday * 100) / 100,
+    revenue_yesterday:      Math.round(revenueYesterday * 100) / 100,
+    orders_today:           today.length,
+    orders_today_confirmed: todayConfirmed.length,
+    orders_yesterday:       yesterdayConfirmed.length,
+    avg_order_value:        Math.round(avgOrderValue * 100) / 100,
+    active_promotions:      promoRes.count ?? 0,
+    pipeline,
+    unassigned_deliveries:  unassignedDeliveries,
+    drivers_online:         onShift.length,
+    drivers_available:      availableNow,
+    drivers_on_delivery:    onDelivery,
+    week_trend,
+    top_items_today,
+    recent_orders: (recentRes.data ?? []).map((o) => ({
+      ...o,
+      order_type: o.order_type ?? 'delivery',
+    })),
   })
 }
