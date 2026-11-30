@@ -19,6 +19,7 @@ import { HistoryList } from '@/components/account/HistoryList'
 import { OffersList } from '@/components/account/OffersList'
 import { RewardsSummary } from '@/components/account/RewardsSummary'
 import { ProfileForm } from '@/components/account/ProfileForm'
+import { AddressBook, type AccountAddress, type AddressDraft } from '@/components/account/AddressBook'
 import { AccountSecurity } from '@/components/account/AccountSecurity'
 import { EmptyState, SectionHeading } from '@/components/account/ui'
 import {
@@ -80,6 +81,12 @@ export default function AccountPage() {
   const [profileSaved, setProfileSaved] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
 
+  // The address book, loaded with the profile: same screen, same customer.
+  const [addresses, setAddresses] = useState<AccountAddress[]>([])
+  const [addressesLoading, setAddressesLoading] = useState(true)
+  const [addressBusyId, setAddressBusyId] = useState<string | null>(null)
+  const [addressError, setAddressError] = useState<string | null>(null)
+
   const [resetSent, setResetSent] = useState(false)
   const [resetLoading, setResetLoading] = useState(false)
   const [closeLoading, setCloseLoading] = useState(false)
@@ -138,6 +145,50 @@ export default function AccountPage() {
     setOffersLoaded(true)
   }, [])
 
+  const fetchAddresses = useCallback(async () => {
+    setAddressesLoading(true)
+    try {
+      const res = await fetch('/api/account/addresses', { cache: 'no-store' })
+      if (!res.ok) { setAddresses([]); return }
+      const data = await res.json()
+      setAddresses((data.addresses ?? []) as AccountAddress[])
+    } catch {
+      setAddresses([])
+    } finally {
+      setAddressesLoading(false)
+    }
+  }, [])
+
+  const addressRequest = useCallback(async (url: string, init?: RequestInit) => {
+    const res = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      setAddressError(body.error ?? 'Could not save that address')
+      return false
+    }
+    setAddressError(null)
+    await fetchAddresses()
+    return true
+  }, [fetchAddresses])
+
+  const addAddress = useCallback((draft: AddressDraft) =>
+    addressRequest('/api/account/addresses', { method: 'POST', body: JSON.stringify(draft) }), [addressRequest])
+
+  const updateAddress = useCallback((id: string, draft: AddressDraft) =>
+    addressRequest(`/api/account/addresses/${id}`, { method: 'PATCH', body: JSON.stringify(draft) }), [addressRequest])
+
+  const setDefaultAddress = useCallback(async (id: string) => {
+    setAddressBusyId(id)
+    await addressRequest(`/api/account/addresses/${id}`, { method: 'PATCH', body: JSON.stringify({ is_default: true }) })
+    setAddressBusyId(null)
+  }, [addressRequest])
+
+  const deleteAddress = useCallback(async (id: string) => {
+    setAddressBusyId(id)
+    await addressRequest(`/api/account/addresses/${id}`, { method: 'DELETE' })
+    setAddressBusyId(null)
+  }, [addressRequest])
+
   const fetchProfile = useCallback(async (userId: string) => {
     setProfileLoading(true)
     // Scope to this user: an unfiltered read can return another row.
@@ -164,12 +215,13 @@ export default function AccountPage() {
       fetchActiveOrders()
       fetchHistory()
       fetchWallet()
+      void fetchAddresses()
       // A deep link (?tab=offers|profile) must not open on an empty panel.
       const initialTab = parseTab(searchParams.get('tab'))
       if (initialTab === 'offers') fetchOffers()
       if (initialTab === 'profile') fetchProfile(u.id)
     })
-  }, [router, fetchActiveOrders, fetchHistory, fetchWallet, fetchOffers, fetchProfile, searchParams])
+  }, [router, fetchActiveOrders, fetchHistory, fetchWallet, fetchOffers, fetchProfile, fetchAddresses, searchParams])
 
   // A minute clock keeps the elapsed labels honest without a per-card timer.
   useEffect(() => {
@@ -529,6 +581,19 @@ export default function AccountPage() {
                 onChange={setProfile}
                 onSave={handleSaveProfile}
               />
+
+              <div className="mt-3">
+                <AddressBook
+                  addresses={addresses}
+                  loading={addressesLoading}
+                  busyId={addressBusyId}
+                  error={addressError}
+                  onAdd={addAddress}
+                  onUpdate={updateAddress}
+                  onSetDefault={setDefaultAddress}
+                  onDelete={deleteAddress}
+                />
+              </div>
             </section>
 
             {/* Account */}

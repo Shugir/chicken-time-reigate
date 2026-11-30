@@ -1,7 +1,8 @@
 'use client'
 
 import { Loader2, MapPin, Search } from 'lucide-react'
-import type { DeliveryZone } from './use-checkout-state'
+import type { DeliveryZone, SavedAddress } from './use-checkout-state'
+import { SavedAddressPills } from './SavedAddressPills'
 
 export function PostcodeCard({
   isPickup,
@@ -12,6 +13,10 @@ export function PostcodeCard({
   zoneLoading,
   onFindAddress,
   addressLookupLoading,
+  savedAddresses = [],
+  selectedAddressId = null,
+  onSelectAddress,
+  onUseDifferentAddress,
 }: {
   isPickup: boolean
   postcode: string
@@ -21,6 +26,11 @@ export function PostcodeCard({
   zoneLoading: boolean
   onFindAddress: () => void
   addressLookupLoading: boolean
+  /** The signed-in customer's saved addresses; empty for a guest, who sees nothing extra. */
+  savedAddresses?: SavedAddress[]
+  selectedAddressId?: string | null
+  onSelectAddress?: (id: string) => void
+  onUseDifferentAddress?: () => void
 }) {
   if (isPickup) {
     return (
@@ -47,6 +57,17 @@ export function PostcodeCard({
       <h2 id="postcode-heading" className="text-sm font-semibold text-brand-dark dark:text-white">
         Where is it going?
       </h2>
+
+      {onSelectAddress && onUseDifferentAddress && (
+        <div className="mt-3">
+          <SavedAddressPills
+            addresses={savedAddresses}
+            selectedId={selectedAddressId}
+            onSelect={onSelectAddress}
+            onUseDifferent={onUseDifferentAddress}
+          />
+        </div>
+      )}
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <div className="flex-1">

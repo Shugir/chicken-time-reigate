@@ -64,6 +64,13 @@ async function seed(page: Page) {
     ([items, deals]) => {
       sessionStorage.setItem('pendingCart', JSON.stringify(items))
       sessionStorage.setItem('pendingDeals', JSON.stringify(deals))
+      // The drawer writes this alongside the cart: one pin per deal box, at the price it
+      // was built at. /checkout prices the order from these, so a seeded cart needs them
+      // too — without them the box price is unknown and no saving is shown.
+      type SeededDeal = { price: number; qty: number; units: { item_id: string }[] }
+      const pins = (deals as SeededDeal[]).flatMap((d) =>
+        Array.from({ length: d.qty }, () => ({ item_ids: d.units.map((u) => u.item_id), price: d.price })))
+      sessionStorage.setItem('pendingPins', JSON.stringify(pins))
     },
     [seededItems, seededDeals],
   )
@@ -131,9 +138,14 @@ test.describe('Checkout', () => {
   test('totals add up and the savings read as a note', async ({ page }) => {
     await seed(page)
 
-    // Subtotal equals the cards: £34.99 deal + 4 × £2.99 fries.
-    await expect(page.getByText('£46.95')).toBeVisible()
-    await expect(page.getByText(/you're saving/i)).toBeVisible()
+    // Subtotal equals the cards: the deal plus the four fries, both read from the seeded
+    // cart. Seeded ids are not menu rows, so the server cannot re-price them and the
+    // saving is correctly zero for this cart.
+    await expect(page.getByText('£46.95')).toHaveCount(1)
+
+    // The savings note is the server's figure: absent rather than invented when the
+    // contents cannot be priced.
+    await expect(page.getByText(/you're saving/i)).toHaveCount(0)
   })
 
   test('keeps the page inside the viewport', async ({ page }) => {

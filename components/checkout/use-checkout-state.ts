@@ -9,6 +9,7 @@ import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
 import { checkoutTotal } from '@/components/checkout/checkout-total'
+import { autofillFields } from '@/components/checkout/autofill'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
 import type { MenuItem } from '@/lib/menu-items'
 import type { SelectedExtra } from '@/lib/order-modifiers'
@@ -26,6 +27,26 @@ export interface CartItem {
   notes?: string
 }
 
+/** One saved address, as /api/account/addresses returns it. */
+export interface SavedAddress {
+  id: string
+  label: string
+  recipient_name: string | null
+  phone: string | null
+  address_line1: string
+  address_line2: string | null
+  city: string
+  county: string | null
+  postcode: string
+  delivery_notes: string | null
+  is_default: boolean
+}
+
+export interface AddressBookResponse {
+  contact: { full_name: string | null; phone: string | null; email: string | null }
+  addresses: SavedAddress[]
+}
+
 export interface DeliveryZone {
   id: string
   postcode_prefix: string
@@ -35,8 +56,7 @@ export interface DeliveryZone {
   is_active: boolean
 }
 
-export interface AppliedPromo {
-  code: string
+export interface AppliedPromo {  code: string
   discount_type: 'flat' | 'percentage'
   discount_value: number
   discount_amount: number
@@ -86,6 +106,16 @@ export function useCheckoutState() {
   const [zone, setZone] = useState<DeliveryZone | null>(null)
   const [zoneError, setZoneError] = useState<string | null>(null)
   const [zoneLoading, setZoneLoading] = useState(false)
+  // The signed-in customer's address book, for the switcher and for autofill.
+  const [signedIn, setSignedIn] = useState(false)
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([])
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null)
+  /**
+   * Whether this order's address joins the book. Defaults on for a signed-in customer
+   * typing a new address; a saved address they picked is already in the book, so the
+   * toggle is not shown. A guest is never asked, and nothing is saved for them.
+   */
+  const [saveAddress, setSaveAddress] = useState(true)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [submitting, setSubmitting] = useState(false)
@@ -123,6 +153,44 @@ export function useCheckoutState() {
   const [businessHours, setBusinessHours] = useState<BusinessHours | null>(null)
   const [storeClosedBanner, setStoreClosedBanner] = useState<string | null>(null)
 
+  // Mirrors of the fields the one-shot autofill reads. The init effect runs once, but it
+  // must see what the customer has typed by the moment the address book arrives.
+  const nameRef = useRef('')
+  const phoneRef = useRef('')
+  const emailRef = useRef('')
+  const postcodeRef = useRef('')
+  const line1Ref = useRef('')
+  const cityRef = useRef('')
+  const countyRef = useRef('')
+  const notesRef = useRef('')
+  // Written in an effect, never during render. It runs on every keystroke, well before the
+  // address-book fetch resolves, so the autofill always sees the latest typed values.
+  useEffect(() => {
+    nameRef.current = customerName
+    phoneRef.current = customerPhone
+    emailRef.current = customerEmail
+    postcodeRef.current = postcode
+    line1Ref.current = addressLine1
+    cityRef.current = city
+    countyRef.current = county
+    notesRef.current = customerNotes
+  }, [customerName, customerPhone, customerEmail, postcode, addressLine1, city, county, customerNotes])
+
+  // Declared before the init effect so the one-shot autofill can check the saved
+  // postcode without a ref. Its dependency list is empty, so the identity is stable.
+  const validatePostcode = useCallback((pc: string) => {
+    if (!pc) { setZone(null); setZoneError(null); return }
+    setZoneLoading(true)
+    fetch(`/api/delivery-zones?postcode=${encodeURIComponent(pc)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.zone) { setZone(data.zone as DeliveryZone); setZoneError(null) }
+        else { setZone(null); setZoneError(data.error ?? 'Sorry, we do not deliver to that postcode.') }
+      })
+      .catch(() => { setZone(null); setZoneError('Could not check that postcode. Please try again.') })
+      .finally(() => setZoneLoading(false))
+  }, [])
+
   // ── Initial load: one pass, all in a promise callback ───────────────────────
   // The cart lives in sessionStorage, which the server render cannot see, so it
   // has to arrive after mount: initial state would mismatch hydration. This is
@@ -157,25 +225,56 @@ export function useCheckoutState() {
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!session || cancelled) return
-      supabase
-        .from('profiles')
-        .select('full_name, phone, address')
-        .eq('id', session.user.id)
-        .maybeSingle()
-        .then(({ data }) => {
+      setSignedIn(true)
+      // One request brings the contact and the whole address book. A guest never makes it
+      // (no 401 noise in the console); a signed-in customer gets the default address
+      // filled in and its postcode checked, so the delivery fee is already known.
+      fetch('/api/account/addresses', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: AddressBookResponse | null) => {
           if (cancelled || !data) return
-          setCustomerName((prev) => prev || data.full_name || '')
-          setCustomerPhone((prev) => prev || data.phone || '')
-          setAddressLine1((prev) => prev || data.address || '')
+          const addresses = data.addresses ?? []
+          setSavedAddresses(addresses)
+          const preferred = addresses.find((a) => a.is_default) ?? addresses[0] ?? null
+          if (preferred) setSelectedAddressId(preferred.id)
+
+          // Only empty fields are written, so anything typed before this lands is kept.
+          // The values are read from the refs below: this effect must not re-run (and
+          // refetch) every time the customer types a character.
+          const patch = autofillFields(
+            {
+              customerName: nameRef.current,
+              customerPhone: phoneRef.current,
+              customerEmail: emailRef.current,
+              postcode: postcodeRef.current,
+              addressLine1: line1Ref.current,
+              city: cityRef.current,
+              county: countyRef.current,
+              customerNotes: notesRef.current,
+            },
+            { contact: data.contact, address: preferred },
+          )
+          if (patch.customerName !== undefined) setCustomerName(patch.customerName)
+          if (patch.customerPhone !== undefined) setCustomerPhone(patch.customerPhone)
+          if (patch.customerEmail !== undefined) setCustomerEmail(patch.customerEmail)
+          if (patch.postcode !== undefined) setPostcode(patch.postcode)
+          if (patch.addressLine1 !== undefined) setAddressLine1(patch.addressLine1)
+          if (patch.city !== undefined) setCity(patch.city)
+          if (patch.county !== undefined) setCounty(patch.county)
+          if (patch.customerNotes !== undefined) setCustomerNotes(patch.customerNotes)
+
+          // Run the delivery check straight away: no extra click for a returning customer.
+          if (patch.postcode) {
+            validatePostcode(patch.postcode.replace(/\s/g, '').toUpperCase())
+          }
         })
-      setCustomerEmail((prev) => prev || session.user.email || '')
+        .catch(() => {})
     })
 
     return () => {
       cancelled = true
     }
-  }, [])
-
+  }, [validatePostcode])
   useEffect(() => {
     fetch('/api/store-settings')
       .then((r) => r.json())
@@ -287,25 +386,46 @@ export function useCheckoutState() {
 
   // ── Actions ─────────────────────────────────────────────────────────────────
 
-  const validatePostcode = useCallback((pc: string) => {
-    if (!pc) { setZone(null); setZoneError(null); return }
-    setZoneLoading(true)
-    fetch(`/api/delivery-zones?postcode=${encodeURIComponent(pc)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.zone) { setZone(data.zone as DeliveryZone); setZoneError(null) }
-        else { setZone(null); setZoneError(data.error ?? 'Sorry, we do not deliver to that postcode.') }
-      })
-      .catch(() => { setZone(null); setZoneError('Could not check that postcode. Please try again.') })
-      .finally(() => setZoneLoading(false))
-  }, [])
-
   function handlePostcodeChange(value: string) {
     setPostcode(value)
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
       validatePostcode(value.trim().replace(/\s/g, '').toUpperCase())
     }, 500)
+  }
+
+  // validatePostcode is declared above the init effect, so the autofill simply calls it.
+
+
+  /**
+   * Switch to one of the saved addresses: fill the fields and re-run the delivery check
+   * straight away, so the fee badge is correct without another click.
+   */
+  function selectAddress(id: string) {
+    const address = savedAddresses.find((a) => a.id === id)
+    if (!address) return
+    setSelectedAddressId(address.id)
+    setPostcode(address.postcode)
+    setAddressLine1(address.address_line1)
+    setCity(address.city)
+    setCounty(address.county ?? '')
+    if (address.delivery_notes) setCustomerNotes(address.delivery_notes)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    validatePostcode(address.postcode.replace(/\s/g, '').toUpperCase())
+  }
+
+  /**
+   * "+ Use a different address": clear the saved address so the customer can type a new
+   * one. Name, phone and email stay — those are the customer, not the address.
+   */
+  function useDifferentAddress() {
+    setSelectedAddressId(null)
+    setPostcode('')
+    setAddressLine1('')
+    setCity('')
+    setCounty('')
+    setZone(null)
+    setZoneError(null)
   }
 
   // One direction only: a reward wins and clears the code, because the API
@@ -419,6 +539,8 @@ export function useCheckoutState() {
       customer_notes: customerNotes.trim() || null,
       order_type: fulfillmentMode,
       scheduled_for: scheduleMode === 'scheduled' ? scheduledFor : null,
+      // Additive: only ever sent false, and only when a signed-in customer unticked it.
+      ...(signedIn && !saveAddress ? { saveAddress: false } : {}),
     }
   }
 
@@ -442,6 +564,8 @@ export function useCheckoutState() {
     // postcode
     postcode, handlePostcodeChange, validatePostcode,
     zone, zoneError, zoneLoading, handleFindAddress,
+    // address book (signed-in only; a guest sees an empty list and the plain fields)
+    signedIn, savedAddresses, selectedAddressId, selectAddress, useDifferentAddress, saveAddress, setSaveAddress,
     addressLookupLoading, addressAutoFilled,
     // details
     customerName, setCustomerName, customerEmail, setCustomerEmail,

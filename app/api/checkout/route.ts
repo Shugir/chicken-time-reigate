@@ -9,6 +9,7 @@ import { matchDeals, pinnedCartDiscount, isDealLive, type Deal, type MenuItemLit
 import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
 import { formatExtra, type SelectedExtra } from '@/lib/order-modifiers'
 import { priceCartLines, deliveryFeeFor, type PricingMenuRow } from '@/lib/checkout-pricing'
+import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2026-05-27.dahlia',
@@ -74,6 +75,8 @@ export async function POST(request: NextRequest) {
         scheduled_for?: string | null
         /** The cart's deal lines, for display and the box price. Never used for pricing. */
         deals?: { deal_id: string; name: string; price: number; qty: number }[]
+        /** Additive: false skips saving this order's address to the customer's book. */
+        saveAddress?: boolean
       }>,
       supabaseAdmin
         .from('store_settings')
@@ -641,6 +644,23 @@ export async function POST(request: NextRequest) {
       'received',
       authUser?.email ?? null,
     )
+
+    // Save the customer's contact and address for next time. Silently skips guests, and
+    // can never fail the checkout: it runs after the Stripe session already exists.
+    // `saveAddress: false` is honoured; absent means save (the pre-feature behaviour).
+    if (bodyRaw.saveAddress !== false) {
+      await saveCheckoutAddressSafely(
+        userId,
+        {
+          order_id:          order.id,
+          order_type:        order_type ?? 'delivery',
+          customer_name:     customer_name  ?? null,
+          customer_phone:    customer_phone ?? null,
+          delivery_address:  delivery_address ?? null,
+          delivery_postcode: delivery_postcode ?? postcode ?? null,
+        },
+      )
+    }
 
     return NextResponse.json({ url: session.url })
   } catch (err) {

@@ -23,10 +23,13 @@ export function DetailsForm({
   values,
   isPickup,
   onChange,
+  saveAddress,
 }: {
   values: DetailsValues
   isPickup: boolean
   onChange: (patch: Partial<DetailsValues>) => void
+  /** Only supplied for a signed-in customer typing a new address; null hides the toggle. */
+  saveAddress?: { checked: boolean; onChange: (next: boolean) => void } | null
 }) {
   return (
     <section
@@ -152,6 +155,24 @@ export function DetailsForm({
             placeholder="Allergy info, doorbell, or anything we should know"
           />
         </div>
+
+        {saveAddress && (
+          <label
+            htmlFor="save-address"
+            className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.03] sm:col-span-2"
+          >
+            <input
+              id="save-address"
+              type="checkbox"
+              checked={saveAddress.checked}
+              onChange={(e) => saveAddress.onChange(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300 text-brand-red focus:ring-2 focus:ring-brand-red dark:border-white/20 dark:bg-black/30"
+            />
+            <span className="text-xs text-zinc-600 dark:text-zinc-300">
+              Save this address to my account for next time
+            </span>
+          </label>
+        )}
       </div>
     </section>
   )

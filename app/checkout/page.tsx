@@ -101,10 +101,19 @@ export default function CheckoutPage() {
               zoneLoading={s.zoneLoading}
               onFindAddress={s.handleFindAddress}
               addressLookupLoading={s.addressLookupLoading}
+              savedAddresses={s.savedAddresses}
+              selectedAddressId={s.selectedAddressId}
+              onSelectAddress={s.selectAddress}
+              onUseDifferentAddress={s.useDifferentAddress}
             />
 
             <DetailsForm
               isPickup={s.isPickup}
+              saveAddress={
+                s.signedIn && !s.isPickup && s.selectedAddressId === null
+                  ? { checked: s.saveAddress, onChange: s.setSaveAddress }
+                  : null
+              }
               values={{
                 customerName: s.customerName,
                 customerEmail: s.customerEmail,
