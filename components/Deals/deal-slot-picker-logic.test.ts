@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { countedQty, defaultQty, isSelectionComplete, preselectQty, setItemQty, slotQty, stepperState, unitNumbers, upgradesTotal } from './deal-slot-picker-logic'
+import { countedQty, defaultQty, isSelectionComplete, preselectQty, selectableOptions, setItemQty, slotQty, stepperState, unitNumbers, upgradesTotal } from './deal-slot-picker-logic'
 
 describe('slotQty', () => {
   it('sums qty across picks', () => {
@@ -104,8 +104,44 @@ describe('Reset all restoring the standard fill', () => {
   })
 })
 
-describe('countedQty', () => {
-  it('counts every slot when none are included as standard', () => {
+describe('slot options and completion', () => {
+  // The defect: an unavailable product still counted as a slot option, so a slot offering
+  // five bottles where only two are sellable looked like a choice and stopped the CTA.
+  const bottle = (id: string, available = true) => ({ id, is_available: available })
+
+  it('counts only options in stock, so a hidden product cannot make a slot look like a choice', () => {
+    const options = [bottle('cola'), bottle('tango', false), bottle('pepsi', false)]
+    expect(selectableOptions(options).map((o) => o.id)).toEqual(['cola'])
+  })
+
+  it('preselects the only sellable option and completes the deal', () => {
+    const groups = [{ min_qty: 1, max_qty: 1 }]
+    const options = [bottle('cola'), bottle('tango', false)]
+    const qty = preselectQty(selectableOptions(options).length, 1, 1)
+    expect(qty).toBe(1)
+    expect(isSelectionComplete(groups, { 0: [{ item_id: 'cola', qty }] })).toBe(true)
+  })
+
+  it('offers every product the slot renders, and each one unlocks the CTA on its own', () => {
+    const rendered = ['cola', 'tango', 'pepsi', 'diet', 'max'].map((id) => bottle(id))
+    const options = selectableOptions(rendered)
+    expect(options).toHaveLength(5)
+    // Every rendered product satisfies a min 1 / max 1 slot when it is the pick.
+    for (const option of options) {
+      expect(isSelectionComplete([{ min_qty: 1, max_qty: 1 }], { 0: [{ item_id: option.id, qty: 1 }] })).toBe(true)
+    }
+  })
+
+  it('treats a slot whose only named product is unavailable as having nothing to offer', () => {
+    const options = selectableOptions([bottle('diet', false)])
+    expect(options).toHaveLength(0)
+    // Nothing sellable means nothing to preselect: the CTA correctly stays shut rather
+    // than the slot being silently auto-filled with a product that cannot be sold.
+    expect(preselectQty(options.length, 1, 1)).toBe(0)
+  })
+})
+
+describe('countedQty', () => {  it('counts every slot when none are included as standard', () => {
     const groups = [{ min_qty: 1, max_qty: 1 }, { min_qty: 1, max_qty: 2 }]
     const picks = { 0: [{ item_id: 'a', qty: 1 }], 1: [{ item_id: 'b', qty: 2 }] }
     expect(countedQty(picks, groups)).toBe(3)

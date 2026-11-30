@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 import { EMPTY_SELECTION, type ModifierSelection } from '@/components/Menu/ModifierForm'
 import { GroupHeader, ItemOptionSections } from '@/components/Menu/GroupedCustomizer'
 import QtyStepper from '@/components/Menu/QtyStepper'
-import { countedQty, isSelectionComplete, preselectQty, setItemQty, stepperState, unitNumbers, upgradesTotal } from '@/components/Deals/deal-slot-picker-logic'
+import { countedQty, isSelectionComplete, preselectQty, setItemQty, slotOptionCount, stepperState, unitNumbers, upgradesTotal } from '@/components/Deals/deal-slot-picker-logic'
 import { canToggleSlot, defaultOpenSlots, slotExtrasLabel } from '@/components/Deals/receipt-slot-logic'
 import { customizerLayout, groupSelectedCount, receiptLines } from '@/lib/customizer-layout'
 import type { Deal } from '@/lib/deal-engine'
@@ -267,8 +267,10 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
     groups.forEach((g, gi) => {
       if (locked && gi === lockedIndex) return
       if (next[gi]?.length) return
+      // Only in-stock products are candidates: an unavailable one is never rendered, so it
+      // can neither make a slot look like a free choice nor be auto-filled into one.
       const only = slotItems(deal, gi, available)
-      const qty = preselectQty(only.length, g.min_qty, g.max_qty)
+      const qty = preselectQty(slotOptionCount(only), g.min_qty, g.max_qty)
       if (qty === 0) return
       next[gi] = Array.from({ length: qty }, (_, k) => ({
         // Stable per slot and position, so a reset from the same deal reuses the same keys
@@ -310,7 +312,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
     groups.forEach((g, gi) => {
       if (locked && gi === lockedIndex) return
       const only = slotItems(deal, gi, available)
-      const qty = preselectQty(only.length, g.min_qty, g.max_qty)
+      const qty = preselectQty(slotOptionCount(only), g.min_qty, g.max_qty)
       if (qty === 0) return
       const mine = picks[gi] ?? []
       if (mine.length === qty && mine.every((u) => u.item_id === only[0].id)) set.add(gi)
@@ -318,8 +320,9 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
     return set
   }, [picks, groups, available, deal, locked, lockedIndex])
   const upgradeItems = (deal.config.upgrades?.item_ids ?? [])
+    .filter((id) => itemsById.get(id)?.is_available !== false)
     .map((id) => itemsById.get(id))
-    .filter((i): i is MenuItem => i != null && i.is_available !== false)
+    .filter((i): i is MenuItem => i != null)
 
   // Locked slot first, then the others in their configured order
   const order = lockedIndex >= 0 ? [lockedIndex, ...groups.map((_, i) => i).filter((i) => i !== lockedIndex)] : groups.map((_, i) => i)

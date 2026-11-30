@@ -1,6 +1,20 @@
 export interface SlotPick { item_id: string; qty: number }
 export interface SlotGroup { min_qty: number; max_qty: number }
 
+/**
+ * The products a slot actually offers: everything in stock. Mirrors lib/deal-page.ts
+ * slotItems(), which is what the builder renders — an unavailable product is neither
+ * shown nor selectable, so it must never be counted as a choice or auto-filled.
+ */
+export function selectableOptions<T extends { is_available?: boolean }>(items: T[]): T[] {
+  return items.filter((i) => i.is_available !== false)
+}
+
+/** What the customer could ever put in this slot: its in-stock options, counted. */
+export function slotOptionCount(items: { is_available?: boolean }[]): number {
+  return selectableOptions(items).length
+}
+
 export function slotQty(picks: SlotPick[]): number {
   return picks.reduce((s, p) => s + p.qty, 0)
 }
