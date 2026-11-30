@@ -259,15 +259,17 @@ export default function StaffPage() {
 
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) setShowForm(false) }}>
-          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-6">
+          {/* Constrained to the viewport: a long invite form scrolls inside the panel with
+              Cancel / Send Invite pinned in a sticky footer, so they are always reachable. */}
+          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-lg shadow-2xl mx-3 sm:mx-auto flex flex-col max-h-[calc(100dvh-1.5rem)]">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-zinc-800 shrink-0">
               <h2 className="text-lg font-bold text-white">{editing ? 'Edit Staff Member' : 'Add Staff Member'}</h2>
-              <button onClick={() => setShowForm(false)} className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors">
+              <button onClick={() => setShowForm(false)} aria-label="Close" className="h-11 w-11 shrink-0 flex items-center justify-center rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-4 px-5 py-4 overflow-y-auto min-h-0 flex-1">
               <div>
                 <label className="block text-sm font-medium text-zinc-400 mb-1.5">Email address *</label>
                 <input
@@ -331,16 +333,16 @@ export default function StaffPage() {
               )}
 
               {saveError && <p className="text-sm text-red-400">{saveError}</p>}
+            </div>
 
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setShowForm(false)} className="flex-1 px-4 py-2.5 rounded-lg border border-zinc-700 text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
-                  Cancel
-                </button>
-                <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-2.5 rounded-lg bg-brand-red hover:bg-red-600 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                  {editing ? 'Save Changes' : 'Send Invite'}
-                </button>
-              </div>
+            <div className="flex gap-3 px-5 py-4 border-t border-zinc-800 shrink-0">
+              <button onClick={() => setShowForm(false)} className="flex-1 px-4 py-3 min-h-11 rounded-lg border border-zinc-700 text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
+                Cancel
+              </button>
+              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 min-h-11 rounded-lg bg-brand-red hover:bg-red-600 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                {editing ? 'Save Changes' : 'Send Invite'}
+              </button>
             </div>
           </div>
         </div>

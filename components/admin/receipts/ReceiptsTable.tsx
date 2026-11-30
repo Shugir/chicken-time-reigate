@@ -41,8 +41,10 @@ export function ReceiptsTable({ orders, onRowClick, onPrint, onCopyLink }: Props
               </span>
             </div>
 
-            {/* Table */}
-            <table className="w-full">
+            {/* Table — scrolls sideways inside its own card on narrow screens, so every
+                column (amount, status, actions) stays reachable on a phone. */}
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px]">
               <thead>
                 <tr className="border-b border-zinc-800">
                   {['#', 'Time', 'Customer', 'Collected by', 'Type', 'Address', 'Post', 'Amount', 'Status', ''].map((h) => (
@@ -124,6 +126,7 @@ export function ReceiptsTable({ orders, onRowClick, onPrint, onCopyLink }: Props
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )
       })}

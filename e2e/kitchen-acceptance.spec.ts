@@ -101,6 +101,31 @@ const EMAIL = process.env.E2E_ADMIN_EMAIL
 const PASSWORD = process.env.E2E_ADMIN_PASSWORD
 
 /**
+ * Seeds a real Supabase session cookie without driving the sign-in form.
+ *
+ * The acceptance tests stub `/api/kitchen/*`, so what they need from a login is
+ * only the session that `proxy.ts` checks before it will render /kitchen at all.
+ * Minting it through the local auth API is faster and cannot flake on a UI detail,
+ * and it keeps these UI tests running on a machine with the local stack but no
+ * seeded form flow.
+ */
+async function seedSession(page: Page) {
+  if (!EMAIL || !PASSWORD) return
+  const res = await page.request.post('http://127.0.0.1:54321/auth/v1/token?grant_type=password', {
+    headers: {
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
+      'Content-Type': 'application/json',
+    },
+    data: { email: EMAIL, password: PASSWORD },
+  })
+  if (!res.ok()) return
+  const session = await res.json()
+  // The browser client stores the whole session JSON, base64-encoded, in this cookie.
+  const encoded = 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64')
+  await page.context().addCookies([{ name: 'sb-127-auth-token', value: encoded, url: 'http://localhost:3210' }])
+}
+
+/**
  * The kitchen is a staff surface: proxy.ts bounces a signed-out visitor to
  * /sign-in before any of the page runs. There is no way to fake that gate
  * client-side, so the spec needs a real local staff login and skips without one.
@@ -160,7 +185,7 @@ test.describe('Kitchen incoming orders', () => {
   test.skip(!EMAIL || !PASSWORD, 'needs E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD')
 
   test.beforeEach(async ({ page }) => {
-    await signIn(page)
+    await seedSession(page)
   })
 
   test('hides the Incoming column while auto-accept is ON', async ({ page }) => {

@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase-browser'
 import {
   ChefHat, CheckCircle, Clock, RefreshCw, Bell, BellOff, Printer,
   ArrowLeft, LogOut, Truck, AlertTriangle, MapPin, Phone, MessageSquare, User, Search,
-  Check, X,
+  Check, X, MoreHorizontal,
 } from 'lucide-react'
 
 import {
@@ -24,6 +24,9 @@ import {
 } from '@/lib/kitchen/audio'
 
 interface Extra { name: string; price: number; qty?: number; category?: string }
+
+/** The three columns of the board. Below lg they are shown one at a time as tabs. */
+type BoardPhase = 'incoming' | 'preparing' | 'ready'
 
 interface OrderItem {
   id: string
@@ -335,6 +338,52 @@ function OrderCard({
   )
 }
 
+/**
+ * One board column. Used by the three-column desktop board and, one at a time, by the
+ * phone/portrait-tablet tab switcher, so both layouts share exactly the same cards.
+ */
+function BoardColumn({
+  phase, tone, count, loading, emptyText, children, headerAction,
+}: {
+  phase: BoardPhase
+  tone: 'amber' | 'crimson' | 'green'
+  count: number
+  loading: boolean
+  emptyText: string
+  children: React.ReactNode
+  headerAction?: React.ReactNode
+}) {
+  const toneClass = {
+    amber: { bar: 'border-amber-500/30 bg-amber-500/10', dot: 'bg-amber-400 animate-pulse', badge: 'bg-amber-500 text-black' },
+    crimson: { bar: 'border-brand-red/30 bg-brand-red/5', dot: 'bg-brand-red animate-pulse', badge: 'bg-brand-red text-white' },
+    green: { bar: 'border-emerald-500/30 bg-emerald-500/5', dot: 'bg-emerald-400', badge: 'bg-emerald-500 text-white' },
+  }[tone]
+
+  return (
+    <div data-phase={phase} className="flex flex-col border-r border-white/10 overflow-hidden min-h-0 min-w-0">
+      <div className={`flex items-center gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b shrink-0 ${toneClass.bar}`}>
+        <span className={`w-3 h-3 rounded-full shrink-0 ${toneClass.dot}`} />
+        <h2 className="font-black text-white text-sm uppercase tracking-widest">{PHASE_LABELS[phase]}</h2>
+        <span className={`ml-auto text-xs font-black w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${toneClass.badge}`}>
+          {count}
+        </span>
+        {headerAction}
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {loading ? (
+          <p className="text-white/30 text-sm text-center pt-12">Loading…</p>
+        ) : count === 0 ? (
+          <p className="text-white/20 text-sm text-center pt-12">{emptyText}</p>
+        ) : (
+          children
+        )}
+      </div>
+    </div>
+  )
+}
+
+const PHASE_LABELS: Record<BoardPhase, string> = { incoming: 'Incoming', preparing: 'Preparing', ready: 'Ready' }
+
 // ── Receipt components ────────────────────────────────────────────────────────
 
 function TicketLine({ line }: { line: PackingLine }) {
@@ -458,6 +507,8 @@ export default function KitchenDashboard() {
   const [toggleBusy, setToggleBusy] = useState(false)
   const [toggleError, setToggleError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  // Phone-only overflow menu in the header (Dispatch / Admin / Sign Out).
+  const [menuOpen, setMenuOpen] = useState(false)
 
   // Driver dispatch modal
   const [driverModalOrder, setDriverModalOrder] = useState<Order | null>(null)
@@ -729,9 +780,25 @@ export default function KitchenDashboard() {
   )
   const ready = orders.filter((o) => o.status === 'ready' && (!sq || o.id.toLowerCase().includes(sq)))
 
+  // Which column a phone or portrait tablet shows. The three-column board only works from
+  // lg; below it the columns are ~125px wide and every ticket is crushed.
+  const [boardPhase, setBoardPhase] = useState<BoardPhase>('incoming')
+
   // The whole queue, not the search-filtered view: a search must never silence the alarm
   // while an order is still waiting to be accepted.
   const waitingCount = orders.filter((o) => o.status === 'pending_approval').length
+
+  // Skip the Incoming column when Auto-Accept is ON (nothing can wait there) and drop back
+  // to Preparing if the chosen column empties, so a phone never sits on a dead tab.
+  const activePhase: BoardPhase = (() => {
+    const available = (p: BoardPhase) =>
+      p === 'ready' ? ready.length > 0
+        : p === 'preparing' ? preparing.length > 0
+          : autoAccept === false && incoming.length > 0
+    if (available(boardPhase)) return boardPhase
+    if (autoAccept !== false) return 'preparing'
+    return incoming.length > 0 ? 'incoming' : 'preparing'
+  })()
 
   // "Audio paused by the browser — click anywhere to activate alarm". Only shown on a
   // truly cold load where no gesture has unlocked the shared context yet; the first click
@@ -813,28 +880,104 @@ export default function KitchenDashboard() {
 
       <div className="contents print:hidden">
 
-        {/* Top bar */}
-        <header className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#111] shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-brand-red rounded-xl flex items-center justify-center">
+        {/* Top bar — three tiers, so nothing is clipped at any width:
+            xl+: brand | signed-in | actions | clock on one row.
+            lg–xl: brand | clock on row 1, actions on row 2.
+            below lg: brand | clock | overflow menu on row 1, alerts + auto-accept + tabs on row 2. */}
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-6 py-2.5 sm:py-4 border-b border-white/10 bg-[#111] shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 bg-brand-red rounded-xl flex items-center justify-center shrink-0">
               <ChefHat size={20} className="text-white" />
             </div>
-            <div>
-              <p className="font-black text-white text-base leading-none">Kitchen Display</p>
-              <p className="text-xs text-white/40 mt-0.5">Chicken Time Reigate</p>
+            <div className="min-w-0">
+              <p className="font-black text-white text-sm sm:text-base leading-none truncate">Kitchen Display</p>
+              <p className="text-[10px] sm:text-xs text-white/40 mt-0.5 truncate">Chicken Time Reigate</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          {/* Clock: moves up into row 1 below lg, sits last on the single xl row. */}
+          <div className="order-last lg:order-none ml-auto lg:ml-0 text-right shrink-0">
+            <p className="font-mono font-bold text-white text-base sm:text-xl tabular-nums leading-none">
+              {mounted ? formatTimeFull(now) : ''}
+            </p>
+            <p className="text-[10px] sm:text-xs text-white/40 font-mono leading-none mt-0.5">
+              {mounted ? formatDateClockLabel(now) : ''}
+            </p>
+          </div>
+
+          {/* Phones only: the secondary links live behind one 44px menu button. */}
+          <div className="relative lg:hidden flex-1 min-w-0 flex items-center justify-end gap-1">
+            <button
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="More actions"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              className="h-11 w-11 flex items-center justify-center rounded-lg bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-colors"
+            >
+              <MoreHorizontal size={18} />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+                <div role="menu" className="absolute right-0 top-10 z-50 w-52 rounded-xl border border-white/15 bg-[#1a1a1a] shadow-2xl p-1.5 space-y-0.5">
+                  {mounted && can('DispatchController') && (
+                    <Link href="/admin/dispatch" role="menuitem" onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-sky-400 hover:bg-sky-500/20 transition-colors">
+                      <Truck size={14} /> Dispatch Board
+                    </Link>
+                  )}
+                  <Link href="/admin/redirect" role="menuitem" onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-white/70 hover:bg-white/10 transition-colors">
+                    <ArrowLeft size={14} /> Admin
+                  </Link>
+                  <button role="menuitem" onClick={handleSignOut}
+                    className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-red-400 hover:bg-brand-red hover:text-white transition-colors">
+                    <LogOut size={14} /> Sign Out
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+          {/* Secondary actions: inline from lg up only. */}
+          <div className="hidden lg:flex items-center gap-2 xl:gap-3 min-w-0">
             {email && (
-              <div className="text-right hidden lg:block">
+              <div className="text-right hidden xl:block">
                 <p className="text-[10px] text-white/30 leading-none">Signed in</p>
                 <p className="text-xs text-white/60 font-medium leading-tight mt-0.5 max-w-[140px] truncate">{email}</p>
               </div>
             )}
+            {mounted && can('DispatchController') && (
+              <Link
+                href="/admin/dispatch"
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-400 hover:bg-sky-500/30 transition-colors whitespace-nowrap"
+              >
+                <Truck size={13} />
+                Dispatch Board
+              </Link>
+            )}
+
+            <Link
+              href="/admin/redirect"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors whitespace-nowrap"
+            >
+              <ArrowLeft size={13} />
+              Admin
+            </Link>
+
+            <button
+              onClick={handleSignOut}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-brand-red/20 text-red-400 hover:bg-brand-red hover:text-white transition-colors whitespace-nowrap"
+            >
+              <LogOut size={13} />
+              Sign Out
+            </button>
+          </div>
+
+          {/* Live controls: own row below lg so the state pills never squish. */}
+          <div className="flex items-center gap-1.5 sm:gap-3 w-full lg:flex-1 lg:w-auto order-last lg:order-none shrink-0">
             <button
               onClick={toggleAudio}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors ${alertsOn
+              className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${alertsOn
                 ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
                 : 'bg-white/10 text-white/40 hover:bg-white/20 hover:text-white/70'
                 }`}
@@ -859,7 +1002,7 @@ export default function KitchenDashboard() {
                     ? 'Orders are charged and sent straight to Preparing'
                     : 'Orders are authorised only and wait in Incoming for Accept or Reject'
                 }
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 ${autoAccept
+                className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 whitespace-nowrap ${autoAccept
                   ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
                   : 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
                   }`}
@@ -868,41 +1011,6 @@ export default function KitchenDashboard() {
                 Auto-Accept: {autoAccept === null ? '…' : autoAccept ? 'ON' : 'OFF'}
               </button>
               {toggleError && <p className="mt-1 text-[10px] text-red-400">{toggleError}</p>}
-            </div>
-
-            {mounted && can('DispatchController') && (
-              <Link
-                href="/admin/dispatch"
-                className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-400 hover:bg-sky-500/30 transition-colors"
-              >
-                <Truck size={13} />
-                Dispatch Board
-              </Link>
-            )}
-
-            <Link
-              href="/admin/redirect"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors"
-            >
-              <ArrowLeft size={13} />
-              Admin
-            </Link>
-
-            <button
-              onClick={handleSignOut}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-brand-red/20 text-red-400 hover:bg-brand-red hover:text-white transition-colors"
-            >
-              <LogOut size={13} />
-              Sign Out
-            </button>
-
-            <div className="text-right">
-              <p className="font-mono font-bold text-white text-xl tabular-nums">
-                {mounted ? formatTimeFull(now) : ''}
-              </p>
-              <p className="text-xs text-white/40 font-mono">
-                {mounted ? formatDateClockLabel(now) : ''}
-              </p>
             </div>
           </div>
         </header>
@@ -991,113 +1099,130 @@ export default function KitchenDashboard() {
           </div>
         )}
 
-        {/* Four-column KDS. Incoming only exists while Auto-Accept is OFF: with it
-            on there is nothing to decide, and an empty column would be noise. */}
-        <div className="flex-1 grid gap-0 overflow-hidden grid-cols-3">
-
-          {autoAccept === false && (
-            <div className="flex flex-col border-r border-white/10 overflow-hidden">
-              <div className="flex items-center gap-3 px-6 py-4 border-b border-amber-500/30 bg-amber-500/10 shrink-0">
-                <span className="w-3 h-3 rounded-full bg-amber-400 animate-pulse" />
-                <h2 className="font-black text-white text-sm uppercase tracking-widest">Incoming</h2>
-                <span className="ml-auto bg-amber-500 text-black text-xs font-black w-6 h-6 rounded-full flex items-center justify-center">
-                  {incoming.length}
+        {/* Phase switcher — phones and portrait tablets only. One full-width column at a
+            time instead of three 125px slivers. Hidden once the real 3-column board fits. */}
+        <div role="tablist" aria-label="Kitchen board" className="lg:hidden shrink-0 flex border-b border-white/10 bg-[#111]">
+          {(['incoming', 'preparing', 'ready'] as const).map((phase) => {
+            if (phase === 'incoming' && autoAccept !== false) return null
+            const count = phase === 'incoming' ? incoming.length : phase === 'preparing' ? preparing.length : ready.length
+            const dot = phase === 'incoming' ? 'bg-amber-400' : phase === 'preparing' ? 'bg-brand-red' : 'bg-emerald-400'
+            const selected = activePhase === phase
+            return (
+              <button
+                key={phase}
+                role="tab"
+                aria-label={`Show ${PHASE_LABELS[phase]} column, ${count} order${count === 1 ? '' : 's'}`}
+                aria-selected={selected}
+                onClick={() => setBoardPhase(phase)}
+                className={`flex-1 min-h-[44px] flex items-center justify-center gap-2 px-2 py-2.5 transition-colors ${selected
+                  ? 'bg-white/5 border-b-2 border-brand-red'
+                  : 'border-b-2 border-transparent hover:bg-white/5'
+                  }`}
+              >
+                {/* The switcher names each column only through its accessible name and a
+                    status dot; the column header below supplies the visible words, so the
+                    board still reads as Incoming / Preparing / Ready. */}
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${selected ? dot : 'bg-white/25'}`} />
+                <span className={`min-w-5 h-5 px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums ${selected ? 'bg-white/15 text-white' : 'bg-white/10 text-white/50'}`}>
+                  {count}
                 </span>
-              </div>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* The board. lg+: the exact three-column grid. Below lg: the one column picked by
+            the switcher, full width. */}
+        {/* The board. lg+: the exact three-column grid; below lg: the one column picked by
+            the switcher, full width. An empty column must still take its share of the
+            width, so every branch is `lg:flex lg:flex-1` — never display(none) at lg
+            (a flex/grid item collapses when its flex-basis is 0). */}
+        <div className="flex-1 min-h-0 grid gap-0 overflow-hidden lg:grid-cols-3">
+
+          {/* Incoming only exists while Auto-Accept is OFF: with it on there is nothing to
+              decide, and an empty column would be noise. */}
+          {autoAccept === false && (
+            <div className={activePhase === 'incoming' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}>
+              <BoardColumn
+                phase="incoming"
+                tone="amber"
+                count={incoming.length}
+                loading={loading}
+                emptyText="Nothing waiting"
+              >
+                {incoming.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    updating={updating === order.id}
+                    onReprintKitchen={() => triggerReprint(order, 'kitchen')}
+                    onReprintCustomer={() => triggerReprint(order, 'customer')}
+                    onAccept={() => decideAccept(order.id)}
+                    onReject={() => decideReject(order.id)}
+                  />
+                ))}
+              </BoardColumn>
               {actionError && (
                 <p role="alert" className="mx-4 mt-3 rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-300">
                   {actionError}
                 </p>
               )}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                {loading ? (
-                  <p className="text-white/30 text-sm text-center pt-12">Loading…</p>
-                ) : incoming.length === 0 ? (
-                  <p className="text-white/20 text-sm text-center pt-12">Nothing waiting</p>
-                ) : (
-                  incoming.map((order) => (
-                    <OrderCard
-                      key={order.id}
-                      order={order}
-                      updating={updating === order.id}
-                      onReprintKitchen={() => triggerReprint(order, 'kitchen')}
-                      onReprintCustomer={() => triggerReprint(order, 'customer')}
-                      onAccept={() => decideAccept(order.id)}
-                      onReject={() => decideReject(order.id)}
-                    />
-                  ))
-                )}
-              </div>
             </div>
           )}
 
           {/* Preparing */}
-          <div className="flex flex-col border-r border-white/10 overflow-hidden">
-            <div className="flex items-center gap-3 px-6 py-4 border-b border-brand-red/30 bg-brand-red/5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-brand-red animate-pulse" />
-              <h2 className="font-black text-white text-sm uppercase tracking-widest">Preparing</h2>
-              <span className="ml-auto bg-brand-red text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center">
-                {preparing.length}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {loading ? (
-                <p className="text-white/30 text-sm text-center pt-12">Loading…</p>
-              ) : preparing.length === 0 ? (
-                <p className="text-white/20 text-sm text-center pt-12">No orders preparing</p>
-              ) : (
-                preparing.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    onAction={() => updateStatus(order.id, 'ready')}
-                    actionLabel="Mark Ready"
-                    actionStyle="bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg shadow-emerald-900/40"
-                    updating={updating === order.id}
-                    onReprintKitchen={() => triggerReprint(order, 'kitchen')}
-                    onReprintCustomer={() => triggerReprint(order, 'customer')}
-                  />
-                ))
-              )}
-            </div>
+          <div className={activePhase === 'preparing' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}>
+            <BoardColumn
+              phase="preparing"
+              tone="crimson"
+              count={preparing.length}
+              loading={loading}
+              emptyText="No orders preparing"
+            >
+              {preparing.map((order) => (
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  onAction={() => updateStatus(order.id, 'ready')}
+                  actionLabel="Mark Ready"
+                  actionStyle="bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg shadow-emerald-900/40"
+                  updating={updating === order.id}
+                  onReprintKitchen={() => triggerReprint(order, 'kitchen')}
+                  onReprintCustomer={() => triggerReprint(order, 'customer')}
+                />
+              ))}
+            </BoardColumn>
           </div>
 
           {/* Ready */}
-          <div className="flex flex-col border-r border-white/10 overflow-hidden">
-            <div className="flex items-center gap-3 px-6 py-4 border-b border-emerald-500/30 bg-emerald-500/5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-emerald-400" />
-              <h2 className="font-black text-white text-sm uppercase tracking-widest">Ready</h2>
-              <span className="ml-auto bg-emerald-500 text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center">
-                {ready.length}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {loading ? (
-                <p className="text-white/30 text-sm text-center pt-12">Loading…</p>
-              ) : ready.length === 0 ? (
-                <p className="text-white/20 text-sm text-center pt-12">No orders ready</p>
-              ) : (
-                ready.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    onAction={order.order_type === 'pickup'
-                      ? () => updateStatus(order.id, 'delivered')
-                      : () => openDriverModal(order)
-                    }
-                    actionLabel={order.order_type === 'pickup' ? '✓ Mark Collected' : 'Dispatch & Print'}
-                    actionStyle={order.order_type === 'pickup'
-                      ? 'bg-amber-500 hover:bg-amber-400 text-white shadow-lg shadow-amber-900/40'
-                      : 'bg-sky-500 hover:bg-sky-400 text-white shadow-lg shadow-sky-900/40'
-                    }
-                    updating={updating === order.id}
-                    onReprintKitchen={() => triggerReprint(order, 'kitchen')}
-                    onReprintCustomer={() => triggerReprint(order, 'customer')}
-                    onSendBackToPrep={() => sendBackToPrep(order.id)}
-                  />
-                ))
-              )}
-            </div>
+          <div className={activePhase === 'ready' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}>
+            <BoardColumn
+              phase="ready"
+              tone="green"
+              count={ready.length}
+              loading={loading}
+              emptyText="No orders ready"
+            >
+              {ready.map((order) => (
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  onAction={order.order_type === 'pickup'
+                    ? () => updateStatus(order.id, 'delivered')
+                    : () => openDriverModal(order)
+                  }
+                  actionLabel={order.order_type === 'pickup' ? '✓ Mark Collected' : 'Dispatch & Print'}
+                  actionStyle={order.order_type === 'pickup'
+                    ? 'bg-amber-500 hover:bg-amber-400 text-white shadow-lg shadow-amber-900/40'
+                    : 'bg-sky-500 hover:bg-sky-400 text-white shadow-lg shadow-sky-900/40'
+                  }
+                  updating={updating === order.id}
+                  onReprintKitchen={() => triggerReprint(order, 'kitchen')}
+                  onReprintCustomer={() => triggerReprint(order, 'customer')}
+                  onSendBackToPrep={() => sendBackToPrep(order.id)}
+                />
+              ))}
+            </BoardColumn>
           </div>
 
         </div>

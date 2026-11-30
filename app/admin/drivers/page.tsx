@@ -364,7 +364,8 @@ export default function DriversPage() {
                 Inactive Drivers ({inactive.length})
               </h2>
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden opacity-60">
-                <table className="w-full text-sm">
+                <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[560px]">
                   <thead>
                     <tr className="border-b border-zinc-800/60">
                       <th className="px-5 py-3 text-left text-xs font-semibold text-zinc-600 uppercase tracking-wide">Name</th>
@@ -395,6 +396,7 @@ export default function DriversPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             </section>
           )}
