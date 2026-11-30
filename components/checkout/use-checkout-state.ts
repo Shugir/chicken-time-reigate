@@ -10,6 +10,7 @@ import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
 import { checkoutTotal } from '@/components/checkout/checkout-total'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
+import type { MenuItem } from '@/lib/menu-items'
 import type { SelectedExtra } from '@/lib/order-modifiers'
 
 export interface CartItem {
@@ -44,11 +45,15 @@ export interface AppliedPromo {
 export interface DealsQuote {
   applied: { deal_id: string; name: string; savings: number }[]
   totalDiscount: number
+  /** The menu rows behind those totals, so the saving can be reached without a second call. */
+  menu?: MenuItem[]
 }
 
 /** What the page hands to /api/checkout. Unchanged from the pre-redesign build. */
 export interface CheckoutSubmission {
   items: CartItem[]
+  /** Additive, display-only: the cart's deal lines, so the order can print its saving. */
+  deals?: { deal_id: string; name: string; price: number; qty: number }[]
   delivery_fee: number
   postcode: string | undefined
   promo_code: string | null
@@ -195,11 +200,12 @@ export function useCheckoutState() {
   // What the customer is shown: deal cards plus merged rows.
   const summary = useMemo(() => buildSummary(cartItems, deals), [cartItems, deals])
 
-  // Deals are priced by the server against the raw rows, and the displayed subtotal is
-  // already net of that discount. The saving is therefore a note, shown exactly as the
-  // server computed it: scaling it to the displayed subtotal was needed only when it
-  // was subtracted from that subtotal, which is what double-discounted the total.
+  // Deals are priced by the server against the deal boxes the cart named, and the
+  // displayed subtotal is already net of that discount. The saving is therefore a note,
+  // shown exactly as the server computed it — the same figure the drawer shows, and the
+  // one the order is actually charged against.
   const dealsDiscount = Math.min(dealsQuote.totalDiscount, summary.rowsSubtotal)
+  const displayedDealSaving = dealsDiscount
 
   const dealsBlocked = dealsQuote.totalDiscount > 0
   const activeReward = dealsBlocked ? null : selectedReward
@@ -243,10 +249,21 @@ export function useCheckoutState() {
 
   useEffect(() => {
     if (cartItems.length === 0) return
+    let pins: { item_ids: string[]; price: number }[] = []
+    try {
+      pins = JSON.parse(sessionStorage.getItem('pendingPins') ?? '[]')
+    } catch {
+      // A cart handed over without pins is priced the old way by the server.
+    }
     fetch('/api/deals/quote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: cartItems.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })) }),
+      // The pins are what make this quote match the drawer: the same boxes, at the same
+      // prices. Without them the server re-matches the flat units and can find extra deals.
+      body: JSON.stringify({
+        items: cartItems.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
+        pins,
+      }),
     })
       .then((r) => r.json())
       .then((data) => setDealsQuote(data as DealsQuote))
@@ -386,6 +403,9 @@ export function useCheckoutState() {
 
     return {
       items: cartItems,
+      // Display-only companion (additive): names and the per-box price of each deal, so the
+      // stored order can print its own saving. /api/checkout still prices every row.
+      deals: deals.map((d) => ({ deal_id: d.deal_id, name: d.name, price: d.price, qty: d.qty })),
       delivery_fee: deliveryFee,
       postcode: isPickup ? undefined : postcode.trim().toUpperCase(),
       promo_code: promoApplied?.code ?? null,
@@ -413,7 +433,7 @@ export function useCheckoutState() {
     subtotal, displaySubtotal: summary.displaySubtotal, total,
     promoApplied, promoDiscount, autoPromo, autoDiscount,
     dealSaving: summary.dealSaving, dealsQuote, dealsBlocked,
-    activeReward, rewardDiscount, dealsDiscount,
+    activeReward, rewardDiscount, dealsDiscount, displayedDealSaving,
     deliveryFee, baseDeliveryFee, freeDeliveryApplied,
     // fulfillment
     isPickup, fulfillmentMode, setFulfillmentMode,

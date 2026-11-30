@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase-browser'
 import { usePermissions } from '@/components/admin/permissions-provider'
@@ -16,10 +16,8 @@ import {
 } from '@/lib/utils/format-date'
 import { orderUrgency } from '@/lib/utils/order-urgency'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
-import { formatExtra } from '@/lib/order-modifiers'
-import { buildPackingView } from '@/lib/orders/packing-view'
-
-const ALERT_URL = '/KitchenAlert.mp3'
+import { buildTicket, dealPricesOf } from '@/lib/orders/ticket-model'
+import { attachGestureUnlock, fireCue, unlockAudio } from '@/lib/kitchen/audio'
 
 interface OrderItem {
   id: string
@@ -201,9 +199,14 @@ function OrderCard({
         />
       </div>
 
-      {/* Order items — what goes in the bag: each deal box counted, then standalone items */}
+      {/* Order items — what goes in the bag: each deal box counted, then standalone items.
+          Same model as the printed slips, so a legacy order's unit rows collapse into
+          "7× Chicken Meal" here instead of a wall of 1× lines. */}
       {order.order_items && order.order_items.length > 0 && (() => {
-        const view = buildPackingView(order.order_items, { customerNotes: order.customer_notes })
+        const view = buildTicket(order.order_items, {
+          customerNotes: order.customer_notes,
+          dealPrices: dealPricesOf(order.order_items),
+        })
         return (
           <div className="px-4 py-2 border-t border-zinc-800 space-y-1.5">
             {(view.packs.length > 0 || view.individuals.lines.length > 0) && (
@@ -216,14 +219,19 @@ function OrderCard({
             {view.packs.map((pack) => (
               <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="rounded-md border border-brand-red/40 bg-brand-red/5 px-2 py-1">
                 <p className="text-[10px] font-black uppercase tracking-widest text-brand-red">
-                  Deal · {pack.quantity}× pack
+                  {pack.name} · {pack.quantity}×
                 </p>
                 <ul className="mt-0.5 space-y-0.5">
                   {pack.lines.map((line) => (
                     <li key={line.key} className="text-[11px] text-zinc-300 leading-snug">
                       <span className="text-brand-red font-black tabular-nums">{line.quantity}×</span> {line.name}
-                      {line.customisations.length > 0 && (
-                        <span className="block pl-3 text-[10px] font-semibold text-emerald-400">{line.customisations.join(' · ')}</span>
+                      {line.removals.length > 0 && (
+                        <span className="block pl-3 text-[10px] font-black uppercase text-red-400">{line.removals.join(' · ')}</span>
+                      )}
+                      {line.customisations.filter((c) => !c.startsWith('NO ')).length > 0 && (
+                        <span className="block pl-3 text-[10px] font-semibold text-emerald-400">
+                          {line.customisations.filter((c) => !c.startsWith('NO ')).join(' · ')}
+                        </span>
                       )}
                       {line.notes && <span className="block pl-3 text-[10px] font-bold text-yellow-400">{line.notes}</span>}
                     </li>
@@ -238,8 +246,13 @@ function OrderCard({
                   {view.individuals.lines.map((line) => (
                     <li key={line.key} className="text-[11px] text-zinc-300 leading-snug">
                       <span className="text-brand-red font-black tabular-nums">{line.quantity}×</span> {line.name}
-                      {line.customisations.length > 0 && (
-                        <span className="block pl-3 text-[10px] font-semibold text-emerald-400">{line.customisations.join(' · ')}</span>
+                      {line.removals.length > 0 && (
+                        <span className="block pl-3 text-[10px] font-black uppercase text-red-400">{line.removals.join(' · ')}</span>
+                      )}
+                      {line.customisations.filter((c) => !c.startsWith('NO ')).length > 0 && (
+                        <span className="block pl-3 text-[10px] font-semibold text-emerald-400">
+                          {line.customisations.filter((c) => !c.startsWith('NO ')).join(' · ')}
+                        </span>
                       )}
                       {line.notes && <span className="block pl-3 text-[10px] font-bold text-yellow-400">{line.notes}</span>}
                     </li>
@@ -473,16 +486,24 @@ export default function DispatchPage() {
 
   const [now, setNow] = useState(new Date())
   const [mounted, setMounted] = useState(false)
-  const audioUnlockedRef = useRef(false)
 
   const [printOrder, setPrintOrder] = useState<DispatchOrder | null>(null)
 
+  // A "ready" order rings the preparing chime through the same shared AudioContext the
+  // kitchen board uses, so moving between the two screens never strands the sound.
   function playAlert() {
-    if (!audioUnlockedRef.current) return
-    try { new Audio(ALERT_URL).play() } catch { /* ignore */ }
+    unlockAudio()
+    fireCue('preparing')
   }
 
+  // Any click, key or touch keeps the shared context running — including following the
+  // "Back to Kitchen" link — so the kitchen alarm rings on arrival.
+  useEffect(() => attachGestureUnlock(), [])
+
   useEffect(() => {
+    // The clock is the one place a state write on mount is intended: the server has no
+    // clock to render, so the label appears once the client has hydrated.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydration guard, renders nothing on the server
     setMounted(true)
     const t = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(t)
@@ -511,13 +532,16 @@ export default function DispatchPage() {
   }, [])
 
   useEffect(() => {
-    fetchBoard()
+    // The initial fetch is async: its setState calls land after the await, never in the
+    // effect body. The channel's setState calls only ever run from its callbacks.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch, not a synchronous setState
+    void fetchBoard()
     const channel = supabase
       .channel('dispatch-board')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
         const updated = payload.new as { status?: string }
         if (updated.status === 'ready') playAlert()
-        fetchBoard()
+        void fetchBoard()
       })
       .subscribe()
     return () => { supabase.removeChannel(channel) }
@@ -869,7 +893,7 @@ export default function DispatchPage() {
                             <p className="text-xs text-zinc-500">{order.customer_phone}</p>
                           )}
                           {order.order_items && order.order_items.length > 0 && (() => {
-                            const v = buildPackingView(order.order_items)
+                            const v = buildTicket(order.order_items)
                             return (
                               <div className="text-[11px] text-zinc-500 space-y-0.5">
                                 {v.packs.map((pack) => (

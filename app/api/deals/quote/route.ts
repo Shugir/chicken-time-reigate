@@ -1,26 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { matchDeals, isDealLive, type Deal, type DealCartItem, type MenuItemLite } from '@/lib/deal-engine'
+import { pinnedCartDiscount, type MenuItemLite } from '@/lib/deal-engine'
+import { dbToMenuItem, type DbMenuItem } from '@/lib/menu-items'
 
 export const dynamic = 'force-dynamic'
 
+interface PinnedLine {
+  /** Every unit the cart line expanded into. */
+  item_ids: string[]
+  /** What the customer agreed to pay for the line. */
+  price: number
+}
+
 export async function POST(request: NextRequest) {
-  const { items } = (await request.json()) as { items: DealCartItem[] }
+  const { items, pins } = (await request.json()) as { items: { menu_item_id?: string; quantity: number }[]; pins?: PinnedLine[] }
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ applied: [], totalDiscount: 0 })
   }
 
   const itemIds = items.map((i) => i.menu_item_id).filter((id): id is string => Boolean(id))
-  const [{ data: deals }, { data: menuItems }] = await Promise.all([
-    supabaseAdmin.from('deals').select('id, type, name, config, is_active, available_from, available_until').eq('is_active', true),
-    supabaseAdmin.from('menu_items').select('id, price, category, is_available').in('id', itemIds),
-  ])
+  const { data: menuItems } = await supabaseAdmin.from('menu_items').select('*').in('id', itemIds)
 
   const menuItemsById = new Map<string, MenuItemLite>(
     (menuItems ?? []).map((m) => [m.id, { id: m.id, price: Number(m.price), category: m.category, is_available: m.is_available }]),
   )
 
-  const liveDeals = (deals ?? []).filter((d) => isDealLive(d)) as Deal[]
-  const result = matchDeals(items, liveDeals, menuItemsById)
-  return NextResponse.json(result)
+  // A cart that names what each deal line costs is priced from those lines alone. Without
+  // pins this is the old greedy pass over the flat list, which is what a menu cart wants.
+  const discount = pinnedCartDiscount(items, Array.isArray(pins) ? pins : [], menuItemsById)
+  const menu = ((menuItems ?? []) as DbMenuItem[]).map(dbToMenuItem)
+  return NextResponse.json({ applied: [], totalDiscount: discount, menu })
 }

@@ -52,8 +52,7 @@ function DealCard({ deal }: { deal: Summary['deals'][number] }) {
 }
 
 export function OrderSummary({
-  summary,
-  deliveryLabel,
+  summary,  deliveryLabel,
   deliveryFee,
   baseDeliveryFee,
   freeDeliveryApplied,
@@ -65,7 +64,7 @@ export function OrderSummary({
   autoDiscount,
   activeReward,
   rewardDiscount,
-  dealsDiscount,
+  dealSaving,
   total,
   confirmDetails,
   confirmDetailsError,
@@ -88,7 +87,8 @@ export function OrderSummary({
   autoDiscount: number
   activeReward: { title: string; points_cost: number; benefit: string } | null
   rewardDiscount: number
-  dealsDiscount: number
+  /** The one canonical saving, the same figure the cart drawer shows. */
+  dealSaving: number
   total: number
   confirmDetails: boolean
   confirmDetailsError: boolean
@@ -132,10 +132,10 @@ export function OrderSummary({
           ))}
         </ul>
 
-        {summary.dealSaving > 0 && (
+        {dealSaving > 0 && (
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
             <Sparkles size={11} aria-hidden="true" />
-            You&apos;re saving {money(summary.dealSaving)} with deals
+            You&apos;re saving {money(dealSaving)} with deals
           </p>
         )}
       </div>
@@ -172,14 +172,15 @@ export function OrderSummary({
           </div>
         )}
 
-        {dealsDiscount > 0 && (
+        {dealSaving > 0 && (
           // Already reflected in the deal card's own price above, so this is a note,
           // not a deduction: showing "−" here next to the real discounts implies a
-          // subtraction that the total does not make.
+          // subtraction that the total does not make. Same figure as the pill above
+          // and the cart drawer.
           <div className="flex items-center justify-between gap-2 text-sm text-emerald-600 dark:text-emerald-400">
             <span>You&apos;re saving with deals</span>
             <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold tabular-nums dark:bg-emerald-500/10">
-              {money(dealsDiscount)}
+              {money(dealSaving)}
             </span>
           </div>
         )}

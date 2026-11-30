@@ -156,7 +156,7 @@ export default function CheckoutPage() {
               autoDiscount={s.autoDiscount}
               activeReward={s.activeReward}
               rewardDiscount={s.rewardDiscount}
-              dealsDiscount={s.dealsDiscount}
+              dealSaving={s.displayedDealSaving}
               total={s.total}
               confirmDetails={s.confirmDetails}
               confirmDetailsError={s.confirmDetailsError}

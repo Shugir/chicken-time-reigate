@@ -6,9 +6,10 @@ import { itemIdOfKey } from '@/lib/cart-lines'
 import type { Deal } from '@/lib/deal-engine'
 import { lineUnitPrice, type MenuItem } from '@/lib/menu-items'
 import { formatExtra } from '@/lib/order-modifiers'
+import { dealSaving } from '@/lib/pricing/cart-totals'
 import { cartLinePrice, cartPricing } from './totals'
-import { useDealQuote } from './useDealQuote'
-import { unitCounts } from './deal-lines'
+import { cartPins } from './cart-pins'
+import { dealContents } from './deal-contents'
 import { buildCheckoutPayload } from './checkout-payload'
 import { PENDING_DEALS_KEY } from '@/lib/use-cart'
 import type { Cart, CartEntry } from './types'
@@ -38,10 +39,11 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
       return item ? [{ key, entry, item }] : []
     })
 
-  const dealSaving = useDealQuote(cart)
   // One rule, shared with /checkout: a deal line already sits at its deal price, so the
-  // saving is a note and never subtracted again. Delivery is priced at checkout.
-  const pricing = cartPricing(cart, menuItems, dealSaving)
+  // saving is a note and never subtracted again. The saving itself comes from the one
+  // canonical calculation, so this drawer, checkout's pill and its summary row all
+  // print the same figure. Delivery is priced at checkout.
+  const pricing = cartPricing(cart, menuItems, dealSaving(cart, menuItems))
 
   function handleCheckout() {
     // Checkout prices per menu item, so a deal goes in as its units; matchDeals then finds the bundle.
@@ -51,6 +53,8 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
     const { items, deals } = buildCheckoutPayload(cart, menuItems)
     sessionStorage.setItem('pendingCart', JSON.stringify(items))
     sessionStorage.setItem(PENDING_DEALS_KEY, JSON.stringify(deals))
+    // What each box cost, so checkout asks the server for the same figure this drawer shows.
+    sessionStorage.setItem('pendingPins', JSON.stringify(cartPins(cart)))
     sessionStorage.setItem('fulfillment_mode', fulfillmentMode)
     router.push('/checkout')
   }
@@ -89,11 +93,28 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
                     £{(deal.price * entry.qty).toFixed(2)}
                   </p>
                 </div>
-                {/* What the deal includes, counted, in the order it was built */}
-                <ul className="mt-1.5 space-y-0.5 border-l-2 border-zinc-100 pl-2">
-                  {unitCounts(deal.units, menuItems).map(([name, n]) => (
-                    <li key={name} className="text-xs text-zinc-500">
-                      {name} x {n * entry.qty}
+                {/* What the deal includes, counted, in the order it was built. A unit
+                    the customer customised is split out of its identical siblings and
+                    carries the same red/green chips a standalone item does. */}
+                <ul className="mt-1.5 space-y-1 border-l-2 border-zinc-100 pl-2">
+                  {dealContents(deal.units, menuItems, entry.qty).map((row) => (
+                    <li key={row.key} className="text-xs text-zinc-500">
+                      <span className="tabular-nums">{row.quantity}×</span> {row.name}
+                      {(row.removals.length > 0 || row.additions.length > 0) && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {row.removals.map((r) => (
+                            <span key={r} className="text-[10px] font-medium border border-red-200 text-red-600 px-1.5 py-0.5 rounded">NO {r}</span>
+                          ))}
+                          {row.additions.map((a) => (
+                            <span key={a} className="text-[10px] font-medium border border-green-200 text-green-700 px-1.5 py-0.5 rounded">+ {a}</span>
+                          ))}
+                        </div>
+                      )}
+                      {row.notes && (
+                        <p className="mt-1 text-[10px] italic text-amber-700 bg-amber-50 rounded px-1.5 py-0.5">
+                          {row.notes}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -200,9 +221,11 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
               <span>Subtotal</span><span className="font-semibold text-zinc-900 tabular-nums">£{pricing.total.toFixed(2)}</span>
             </div>
             {pricing.saving > 0 && (
+              // Subtotal above is already net of the deal prices, so this is the one number
+              // that says so. Printing the pre-discount total beside it read as if the
+              // saving had then been charged on top.
               <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
                 <span>You&apos;re saving <span className="tabular-nums">£{pricing.saving.toFixed(2)}</span> with deals</span>
-                <span className="tabular-nums opacity-70">{pricing.itemsValue > 0 ? `£${pricing.itemsValue.toFixed(2)}` : ''}</span>
               </div>
             )}
             <div className="flex justify-between border-t border-zinc-200/80 pt-3 text-sm font-bold text-zinc-900">

@@ -196,10 +196,75 @@ function evaluateItemDeal(deal: Deal, available: Unit[]): { savings: number; con
   return null
 }
 
+/** The order a cart line should be charged at: its built deal if it has one. */
+export interface PinnedPrice {
+  /** Every unit row the line expanded into, so the engine only sees those. */
+  item_ids: string[]
+  /** What the customer agreed to pay for this line. */
+  price: number
+}
+
+/**
+ * The discount to charge when the cart names what each deal line costs.
+ *
+ * The matcher is greedy across the whole flat unit list, which is right for a menu but
+ * wrong for a cart: it will find any deal the units complete — a 57-wing basket earns
+ * "60 WINGS" and two wraps earn a burger combo the customer never chose. Those deals are
+ * already in the catalog's price, so charging them on top is a double discount, and it
+ * comes out as an arbitrarily different bill (one £85 cart quoted £114.57 of discounts,
+ * then charged £114.57).
+ *
+ * So when the cart says what each deal line costs, that is the only discount to apply:
+ * the worth of the line's own units minus the price it was built at. A cart that names
+ * no deal has no pins and is priced by the menu, exactly as before — a cart of loose
+ * wings that completes a deal still gets it.
+ */
+export function pinnedCartDiscount(
+  cartItems: { menu_item_id?: string; quantity: number }[],
+  pins: (PinnedPrice | null | undefined)[],
+  menuItemsById: Map<string, MenuItemLite>,
+  activeDeals: Deal[] = [],
+): number {
+  const pinned = pins.filter((p): p is PinnedPrice => Boolean(p && p.item_ids.length > 0))
+  if (pinned.length === 0) {
+    return matchDeals(cartItems, activeDeals, menuItemsById).totalDiscount
+  }
+
+  // A menu item can sit inside more than one box (a side of fries in two different deals),
+  // and the flat unit rows cannot say which box consumes which portion. Budget the units
+  // across the whole cart so the same portion is never discounted twice; on every real
+  // cart this is at least the sum of the pins, so nothing is lost from the figures below.
+  const remaining = new Map<string, number>()
+  for (const item of cartItems) {
+    if (!item.menu_item_id) continue
+    remaining.set(item.menu_item_id, (remaining.get(item.menu_item_id) ?? 0) + Math.max(0, Math.floor(item.quantity) || 0))
+  }
+
+  let discount = 0
+  for (const pin of pinned) {
+    let worth = 0
+    for (const id of pin.item_ids) {
+      const item = menuItemsById.get(id)
+      if (!item || !item.is_available) continue
+      // The cart's own unit count is the authority: a pin naming a unit the cart does not
+      // hold cannot be worth anything.
+      const left = remaining.get(id) ?? 0
+      if (left <= 0) continue
+      worth += item.price
+      remaining.set(id, left - 1)
+    }
+    discount += Math.max(0, worth - pin.price)
+  }
+  return round2(discount)
+}
+
 /**
  * Pure matching engine. Runs item-consuming deals (bogo/bundle) greedily
  * by best marginal savings first, then applies the single best
  * order_discount deal (if any) against whatever subtotal remains.
+ *
+ * For a cart that names its own deal lines use `pinnedCartDiscount` above: this greedy
+ * pass will happily find a different (often bigger) deal the units happen to complete.
  *
  * ponytail: greedy best-marginal-savings, not an exhaustive search over all
  * deal combinations — correct/tied-optimal at realistic scale (a handful of
