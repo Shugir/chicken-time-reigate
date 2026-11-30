@@ -399,21 +399,25 @@ export default function SettingsPage() {
                 {DAYS.map(day => {
                   const h = hours[day]
                   return (
-                    <div key={day} className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors ${h.enabled ? 'bg-zinc-800/50 border-zinc-700/50' : 'bg-zinc-900 border-zinc-800/30 opacity-60'}`}>
+                    <div key={day} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 rounded-xl border transition-colors ${h.enabled ? 'bg-zinc-800/50 border-zinc-700/50' : 'bg-zinc-900 border-zinc-800/30 opacity-60'}`}>
                       <button
                         onClick={() => updateDay(day, 'enabled', !h.enabled)}
+                        aria-pressed={h.enabled}
+                        aria-label={`${DAY_LABELS[day]} open`}
                         className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${h.enabled ? 'bg-violet-600 border-violet-600' : 'border-zinc-600'}`}
                       >
                         {h.enabled && <Check className="w-3 h-3 text-white" />}
                       </button>
                       <span className="text-sm font-medium text-white w-24 shrink-0">{DAY_LABELS[day]}</span>
                       {h.enabled ? (
-                        <div className="flex items-center gap-2 ml-auto">
+                        <div className="flex items-center gap-2 ml-auto min-w-0">
                           <input type="time" value={h.open} onChange={e => updateDay(day, 'open', e.target.value)}
-                            className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500" />
-                          <span className="text-zinc-500 text-sm">–</span>
+                            aria-label={`${DAY_LABELS[day]} opening time`}
+                            className="min-w-0 bg-zinc-800 border border-zinc-700 rounded-lg px-2 sm:px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500" />
+                          <span className="text-zinc-500 text-sm shrink-0">–</span>
                           <input type="time" value={h.close} onChange={e => updateDay(day, 'close', e.target.value)}
-                            className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500" />
+                            aria-label={`${DAY_LABELS[day]} closing time`}
+                            className="min-w-0 bg-zinc-800 border border-zinc-700 rounded-lg px-2 sm:px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500" />
                         </div>
                       ) : (
                         <span className="ml-auto text-xs text-zinc-600 italic">Closed</span>

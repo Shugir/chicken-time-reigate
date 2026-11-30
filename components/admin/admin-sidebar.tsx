@@ -59,6 +59,17 @@ export default function AdminSidebar() {
   const { can, email } = usePermissions()
   const [open, setOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Narrow screens get the drawer; lg+ keeps the persistent sidebar. `hidden` (not
+  // `inert`) is what actually removes the off-canvas links from the focus order below
+  // lg, so this one value drives layout and the conditional `inert`.
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023.98px)')
+    const sync = () => setNarrow(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
 
   // Phone drawer: Escape closes it, focus moves into it, and the page behind stops scrolling
   useEffect(() => {
@@ -87,42 +98,52 @@ export default function AdminSidebar() {
 
   return (
     <>
-      {/* Phone/tablet top bar (the admin layout pads content by its height, pt-14) */}
-      <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 flex items-center gap-3 px-3 bg-zinc-950/95 backdrop-blur border-b border-zinc-800/60">
+      {/* Phone/tablet top bar — shown below lg, where the sidebar becomes a drawer.
+          The admin layout pads content by its height (pt-14). */}
+      <div className="lg:hidden fixed top-0 inset-x-0 z-30 h-14 flex items-center gap-2 px-3 bg-zinc-950/95 backdrop-blur border-b border-zinc-800/60">
         <button
           onClick={() => setOpen(true)}
           aria-label="Open navigation"
           aria-expanded={open}
           aria-controls="admin-nav"
-          className="h-11 px-3 inline-flex items-center gap-2 rounded-xl text-sm font-semibold text-white bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+          className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-white bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
         >
           <Menu size={18} aria-hidden="true" />
-          Menu
         </button>
-        <p className="min-w-0 truncate text-sm font-bold text-white">{current}</p>
+        <p className="min-w-0 flex-1 truncate text-sm font-bold text-white">{current}</p>
+        <Link
+          href="/kitchen"
+          aria-label="Open the Kitchen Display"
+          className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+        >
+          <UtensilsCrossed size={18} aria-hidden="true" />
+        </Link>
+        <SignOutButton compact />
       </div>
 
       {/* Mobile overlay */}
       {open && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
           onClick={() => setOpen(false)}
         />
       )}
 
-    {/* Closed on phones it is also invisible, so keyboard focus never lands on off-screen links.
-        Visibility flips at once on open (so the close button can take focus) and after the slide on close. */}
+    {/* Closed on phones it slides fully off-canvas (invisible to the eye and to aria),
+        rather than display:none, so its links stay in the DOM and open in place when the
+        drawer does. The close button flips visibility at once so it can take focus. */}
     <aside
       id="admin-nav"
       aria-label="Admin navigation"
-      className={`w-60 max-w-[85vw] fixed left-0 top-0 h-full bg-zinc-950 border-r border-zinc-800/60 flex flex-col overflow-y-auto overscroll-contain z-50 duration-300 ease-in-out [scrollbar-width:thin] [scrollbar-color:var(--color-zinc-700)_transparent] ${open ? 'transition-[translate] translate-x-0 visible' : 'transition-[translate,visibility] -translate-x-full invisible'} md:translate-x-0 md:visible`}
+      {...(narrow && !open ? { inert: true } : {})}
+      className={`w-60 max-w-[85vw] fixed left-0 top-0 h-full bg-zinc-950 border-r border-zinc-800/60 flex-col overflow-y-auto overscroll-contain z-50 duration-300 ease-in-out [scrollbar-width:thin] [scrollbar-color:var(--color-zinc-700)_transparent] ${narrow ? 'flex' : 'hidden lg:flex'} ${narrow && !open ? 'transition-[translate] -translate-x-full' : 'transition-[translate] translate-x-0'}`}
     >
       {/* Mobile close button */}
       <button
         ref={closeRef}
         onClick={() => setOpen(false)}
         aria-label="Close navigation"
-        className="md:hidden absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+        className="lg:hidden absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
       >
         <X size={18} />
       </button>

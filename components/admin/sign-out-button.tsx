@@ -4,13 +4,30 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase-browser'
 import { LogOut } from 'lucide-react'
 
-export default function SignOutButton() {
+/**
+ * `compact` renders the icon-only 44px target used by the phone/tablet admin top
+ * bar; the sidebar keeps the full labelled button.
+ */
+export default function SignOutButton({ compact = false }: { compact?: boolean }) {
   const router = useRouter()
 
   async function handleSignOut() {
     await supabase.auth.signOut()
     router.push('/')
     router.refresh()
+  }
+
+  if (compact) {
+    return (
+      <button
+        onClick={handleSignOut}
+        aria-label="Sign out"
+        title="Sign out"
+        className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+      >
+        <LogOut className="w-4 h-4" aria-hidden="true" />
+      </button>
+    )
   }
 
   return (
