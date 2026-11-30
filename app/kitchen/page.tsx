@@ -17,7 +17,11 @@ import {
 import { isInFutureQueue } from '@/lib/utils/schedule-utils'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import { buildPackingView, type PackingLine } from '@/lib/orders/packing-view'
-import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, playCue, type AlertCue } from '@/lib/kitchen/alerts'
+import { buildTicket, dealPricesOf } from '@/lib/orders/ticket-model'
+import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, type AlertCue } from '@/lib/kitchen/alerts'
+import {
+  attachGestureUnlock, audioBannerVisible, fireCue, getAudioContext, unlockAudio,
+} from '@/lib/kitchen/audio'
 
 interface Extra { name: string; price: number; qty?: number; category?: string }
 
@@ -130,7 +134,11 @@ function OrderCard({
   }, [])
 
   // Deal packs vs standalone items, grouped the same way everywhere this order is shown.
-  const view = buildPackingView(order.order_items, { customerNotes: order.customer_notes })
+  // The box price, when the order recorded it, tells the packer how many boxes there are.
+  const view = buildPackingView(order.order_items, {
+    customerNotes: order.customer_notes,
+    dealPrices: dealPricesOf(order.order_items),
+  })
 
   return (
     <div className="bg-[#1a1a1a] rounded-2xl border border-white/10 p-5 flex flex-col gap-4">
@@ -336,10 +344,13 @@ function TicketLine({ line }: { line: PackingLine }) {
         <span>{line.quantity}x {line.name}</span>
         <span>£{line.lineTotal.toFixed(2)}</span>
       </div>
-      {line.customisations.map((c) => (
-        <div key={c} className={`text-xs ${c.startsWith('NO ') ? 'font-black uppercase tracking-wide' : 'font-semibold'}`}>
-          {c.startsWith('NO ') ? `*** ${c}` : c}
-        </div>
+      {/* Every removal printed as its own bold tag, every addition as its own line: a
+          customised unit inside a deal is easy to miss on a busy pass. */}
+      {line.removals.map((r) => (
+        <div key={r} className="text-xs font-black uppercase tracking-wide">*** {r}</div>
+      ))}
+      {line.customisations.filter((c) => !c.startsWith('NO ')).map((c) => (
+        <div key={c} className="text-xs font-semibold">{c}</div>
       ))}
       {line.notes && (
         <div className="text-xs font-black uppercase tracking-wide border border-black px-1 mt-0.5">
@@ -351,9 +362,12 @@ function TicketLine({ line }: { line: PackingLine }) {
 }
 
 function KitchenTicket({ order }: { order: Order }) {
-  // Same structure as the screen: each deal box, then standalone items, so the printed
-  // slip guides the cook and the packer in the order they see above.
-  const view = buildPackingView(order.order_items, { customerNotes: order.customer_notes })
+  // The same model the customer receipt prints from: each deal box with its contents and
+  // customisations, then standalone items with identical rows merged.
+  const view = buildTicket(order.order_items, {
+    customerNotes: order.customer_notes,
+    dealPrices: dealPricesOf(order.order_items),
+  })
   return (
     <div className="receipt-print hidden print:block w-[80mm] text-black bg-white font-mono text-sm p-2">
       <div className="text-center font-black text-base tracking-widest uppercase border-b border-black pb-2 mb-2">
@@ -393,8 +407,8 @@ function KitchenTicket({ order }: { order: Order }) {
         {view.packs.map((pack) => (
           <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="border-2 border-black p-1.5 mb-2">
             <div className="flex justify-between font-black text-xs uppercase tracking-widest">
-              <span>[DEAL] {pack.quantity}x pack</span>
-              <span>{pack.itemCount} items</span>
+              <span>[DEAL] {pack.quantity}x {pack.name}</span>
+              <span className="tabular-nums">{pack.itemCount} items</span>
             </div>
             <div className="border-t border-dashed border-black mt-1 pt-1">
               {pack.lines.map((line) => <TicketLine key={line.key} line={line} />)}
@@ -454,12 +468,11 @@ export default function KitchenDashboard() {
   const [now, setNow] = useState(new Date())
   const [mounted, setMounted] = useState(false)
   // Alerts default ON. Browsers refuse to play audio until a gesture, so the pill shows
-  // "Alerts On" from the start and the AudioContext is unlocked by the first pointer or
-  // key interaction anywhere on the page.
+  // "Alerts On" from the start and the shared AudioContext is unlocked by the first
+  // pointer or key interaction anywhere on the page.
   const [alertsOn, setAlertsOn] = useState(true)
   const [printOrder, setPrintOrder] = useState<Order | null>(null)
   const [printMode, setPrintMode] = useState<'kitchen' | 'customer' | null>(null)
-  const audioUnlockedRef = useRef(false)
   const alertsOnRef = useRef(true)
 
   async function handleSignOut() {
@@ -467,52 +480,26 @@ export default function KitchenDashboard() {
     router.push('/')
   }
 
-  // One AudioContext for the page's life. Browsers keep it suspended until a gesture, so
-  // the first pointer or key press anywhere unlocks it; every later cue reuses it.
-  const audioCtxRef = useRef<AudioContext | null>(null)
+  // The shared, module-level AudioContext — not one per mount. Coming back from the
+  // dispatch board reuses the context that is already running there, so the alarm rings
+  // on arrival instead of waiting for an Alerts Off/On toggle. The global listeners keep
+  // it unlocked from any click, key or touch, and nudge it back when the tab is shown.
+  useEffect(() => attachGestureUnlock(), [])
+
   const loopTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const incomingLoopingRef = useRef(false)
-
-  useEffect(() => {
-    function unlock() {
-      if (audioCtxRef.current) {
-        if (audioCtxRef.current.state === 'suspended') void audioCtxRef.current.resume()
-        return
-      }
-      try {
-        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-        if (!Ctor) return
-        const ctx = new Ctor()
-        audioCtxRef.current = ctx
-        void ctx.resume()
-        audioUnlockedRef.current = true
-      } catch { /* audio unavailable: alerts stay silent, the board still works */ }
-    }
-    window.addEventListener('pointerdown', unlock, { capture: true })
-    window.addEventListener('keydown', unlock, { capture: true })
-    return () => {
-      window.removeEventListener('pointerdown', unlock, { capture: true })
-      window.removeEventListener('keydown', unlock, { capture: true })
-    }
-  }, [])
 
   function toggleAudio() {
     const next = !alertsOnRef.current
     alertsOnRef.current = next
     setAlertsOn(next)
+    // Turning alerts back on is a gesture: use it to make sure the shared context runs.
+    if (next) unlockAudio()
   }
 
-  // Fires a cue now, through the shared context. Returns false when audio is not ready.
+  // Fires a cue now, through the shared context. False when audio cannot play.
   function fire(cue: AlertCue): boolean {
-    const ctx = audioCtxRef.current
-    if (!ctx || !audioUnlockedRef.current) return false
-    if (ctx.state === 'suspended') void ctx.resume()
-    try {
-      playCue(ctx, cue)
-      return true
-    } catch {
-      return false
-    }
+    return fireCue(cue)
   }
 
   // The repeating INCOMING alarm: starts when the first order is waiting, keeps ringing
@@ -746,10 +733,25 @@ export default function KitchenDashboard() {
   // while an order is still waiting to be accepted.
   const waitingCount = orders.filter((o) => o.status === 'pending_approval').length
 
-  // Keeps the repeating incoming alarm in step with the queue and the mute toggle.
+  // "Audio paused by the browser — click anywhere to activate alarm". Only shown on a
+  // truly cold load where no gesture has unlocked the shared context yet; the first click
+  // anywhere dismisses it and the alarm rings on that click.
+  const [audioBlocked, setAudioBlocked] = useState(false)
+  useEffect(() => {
+    if (!mounted) return
+    // Read once per mount/queue change; not a render-time side effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the live AudioContext state
+    setAudioBlocked(audioBannerVisible(alertsOn) && waitingCount > 0)
+  }, [mounted, alertsOn, waitingCount])
+
+  // Keeps the repeating incoming alarm in step with the queue and the mute toggle, and
+  // re-arms it on every mount (which includes navigating back from the dispatch board).
   // Starting rings at once then every repeatMs; stopping clears the interval immediately,
   // so accepting or rejecting the last order silences the room on the next tick.
   useEffect(() => {
+    // A returning operator already has a running context: use it now, so the first ring
+    // is heard on arrival rather than after the next interval.
+    if (waitingCount > 0 && alertsOn) unlockAudio()
     const action = incomingLoopAction({
       ordersWaiting: waitingCount,
       alertsOn,
@@ -759,7 +761,11 @@ export default function KitchenDashboard() {
       stopIncomingLoop()
       return
     }
-    if (action !== 'start') return
+    if (action !== 'start') {
+      // Already looping on a fresh mount: ring immediately so a return is audible.
+      if (action === 'keep' && getAudioContext()?.state === 'running') fire('incoming')
+      return
+    }
     const ring = () => {
       // Audio can stay locked until a gesture; keep the loop scheduled so the first
       // time it can play, it does, without the cadence drifting.
@@ -769,6 +775,38 @@ export default function KitchenDashboard() {
     incomingLoopingRef.current = true
     loopTimerRef.current = setInterval(ring, ALARM_PROFILES.incoming.repeatMs ?? 4500)
   }, [waitingCount, alertsOn, stopIncomingLoop])
+
+  // Coming back to the tab: the browser may have suspended the context while hidden.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return
+      unlockAudio()
+      setAudioBlocked(audioBannerVisible(alertsOnRef.current) && waitingCount > 0)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [waitingCount])
+
+  // The banner is cleared by the very click it invites, and that click is also the
+  // gesture that unlocks audio. resume() resolves a tick later, so re-read the state
+  // after it rather than in the click handler itself.
+  useEffect(() => {
+    if (!audioBlocked) return
+    function clear() {
+      unlockAudio()
+      window.setTimeout(() => setAudioBlocked(audioBannerVisible(alertsOnRef.current) && waitingCount > 0), 120)
+    }
+    window.addEventListener('pointerdown', clear, { capture: true, once: true })
+    window.addEventListener('keydown', clear, { capture: true, once: true })
+    return () => {
+      window.removeEventListener('pointerdown', clear, { capture: true })
+      window.removeEventListener('keydown', clear, { capture: true })
+    }
+  }, [audioBlocked, waitingCount])
 
   return (
     <div className="fixed inset-0 z-[200] bg-[#0d0d0d] overflow-hidden flex flex-col">
@@ -868,6 +906,17 @@ export default function KitchenDashboard() {
             </div>
           </div>
         </header>
+
+        {/* Cold-load only: the browser is holding audio suspended, so say so and let the
+            first click anywhere start the alarm. It is not the operator's fault and it is
+            not the mute toggle, so it must not look like one. */}
+        {audioBlocked && (
+          <div className="px-6 py-2 border-b border-amber-400/30 bg-amber-400/10 shrink-0">
+            <p className="text-xs font-bold text-amber-200">
+              🔊 Audio paused by the browser — click anywhere to activate the alarm
+            </p>
+          </div>
+        )}
 
         {/* Search bar */}
         <div className="px-6 py-2.5 border-b border-white/10 bg-[#111] shrink-0 flex items-center gap-3">
