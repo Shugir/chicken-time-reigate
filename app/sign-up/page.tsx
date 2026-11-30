@@ -5,16 +5,28 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { withNext } from '@/lib/safe-next'
 import { supabase } from '@/lib/supabase-browser'
-import { Mail, Lock, Eye, EyeOff, User, ChevronRight, ArrowLeft, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Mail, Lock, Eye, EyeOff, User, Phone, MapPin, Search, ChevronRight, ArrowLeft, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import Image from 'next/image'
 import toast from 'react-hot-toast'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { buildSignUpMetadata, validateSignUpDetails } from '@/lib/account/sign-up'
+import { normalizePostcode } from '@/lib/account/address-book'
 
 export default function SignUpPage() {
   const router = useRouter()
   const [showPassword, setShowPassword]           = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [name, setName]                           = useState('')
+  const [phone, setPhone]                         = useState('')
+  // The delivery address is optional here: it makes the first checkout instant, and a
+  // customer without it can add one from /account later.
+  const [addressLine1, setAddressLine1]           = useState('')
+  const [city, setCity]                           = useState('')
+  const [county, setCounty]                       = useState('')
+  const [postcode, setPostcode]                   = useState('')
+  const [label, setLabel]                         = useState('Home')
+  const [lookupLoading, setLookupLoading]         = useState(false)
+  const [showAddress, setShowAddress]             = useState(false)
   const [email, setEmail]                         = useState('')
   const [password, setPassword]                   = useState('')
   const [confirmPassword, setConfirmPassword]     = useState('')
@@ -30,6 +42,23 @@ export default function SignUpPage() {
       setError('Passwords do not match.')
       return
     }
+
+    // The same rules the trigger and checkout rely on, checked before the account exists.
+    const details = validateSignUpDetails({
+      fullName: name,
+      phone,
+      addressLine1: showAddress ? addressLine1 : null,
+      city: showAddress ? city : null,
+      county: showAddress ? county : null,
+      postcode: showAddress ? postcode : null,
+      label,
+    })
+    if (!details.ok) {
+      setError(details.error)
+      toast.error(details.error)
+      return
+    }
+
     setLoading(true)
     // When sign-up started from a page like the customizer, the confirmation email
     // lands on sign-in with that page as `next`. Without one, Supabase's Site URL applies as before.
@@ -38,7 +67,10 @@ export default function SignUpPage() {
       email,
       password,
       options: {
-        data: { full_name: name.trim() || null },
+        // Read by the handle_new_user trigger, which creates the profile and the first
+        // saved address. Both flows (instant login and email confirmation) land the same
+        // rows because the write happens on the user row, not in this page.
+        data: buildSignUpMetadata(details.value),
         ...(signInAfter !== '/sign-in' && { emailRedirectTo: `${window.location.origin}${signInAfter}` }),
       },
     })
@@ -59,6 +91,28 @@ export default function SignUpPage() {
       provider,
       options: { redirectTo: `${window.location.origin}${withNext('/auth/callback', window.location.search)}` },
     })
+  }
+
+  /**
+   * Postcode lookup, the same public service checkout uses: fills town and county so the
+   * customer only has to type the house number. Manual entry always stays available.
+   */
+  async function handlePostcodeLookup() {
+    const pc = normalizePostcode(postcode).replace(/\s/g, '')
+    if (!pc) { toast.error('Enter a postcode first'); return }
+    setLookupLoading(true)
+    try {
+      const res = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(pc)}`)
+      const data = await res.json()
+      if (data.status !== 200) { toast.error('Could not find that postcode - please check it'); return }
+      const r = data.result
+      setCity((prev) => prev || r.parish || r.admin_ward || r.admin_district || '')
+      setCounty((prev) => prev || r.admin_county || '')
+    } catch {
+      toast.error('Could not look up that postcode - please type the address')
+    } finally {
+      setLookupLoading(false)
+    }
   }
 
   if (success) {
@@ -230,9 +284,32 @@ export default function SignUpPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Your name"
+                  autoComplete="name"
+                  required
                   className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="phone" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+                Phone number
+              </label>
+              <div className="relative">
+                <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-zinc-500 pointer-events-none" />
+                <input
+                  id="phone"
+                  type="tel"
+                  inputMode="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="07700 900000"
+                  autoComplete="tel"
+                  required
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
+                />
+              </div>
+              <p className="text-[11px] text-gray-400 dark:text-zinc-500">The driver calls this if they cannot find you.</p>
             </div>
 
             <div className="space-y-1.5">
@@ -304,6 +381,116 @@ export default function SignUpPage() {
                   {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+            </div>
+
+            {/* Optional: the address that fills the first checkout by itself. */}
+            <div className="rounded-xl border border-gray-200 dark:border-zinc-700 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowAddress((v) => !v)}
+                aria-expanded={showAddress}
+                aria-controls="signup-address"
+                className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left text-xs font-bold uppercase tracking-wider text-gray-700 transition-colors hover:bg-gray-50 dark:text-zinc-400 dark:hover:bg-zinc-900"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <MapPin size={14} className="text-brand-red" aria-hidden="true" />
+                  Delivery address <span className="font-medium normal-case tracking-normal text-gray-400">(optional)</span>
+                </span>
+                <ChevronRight size={14} className={`transition-transform ${showAddress ? 'rotate-90' : ''}`} aria-hidden="true" />
+              </button>
+
+              {showAddress && (
+                <div id="signup-address" className="space-y-3 border-t border-gray-100 px-3.5 py-3.5 dark:border-zinc-800">
+                  <div className="space-y-1.5">
+                    <label htmlFor="signup-postcode" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+                      Postcode
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="signup-postcode"
+                        type="text"
+                        inputMode="text"
+                        autoComplete="postal-code"
+                        value={postcode}
+                        onChange={(e) => setPostcode(e.target.value.toUpperCase())}
+                        placeholder="RH2 9AE"
+                        className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm uppercase text-brand-dark placeholder:normal-case placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={handlePostcodeLookup}
+                        disabled={lookupLoading}
+                        className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-black disabled:opacity-60 dark:bg-white dark:text-brand-dark dark:hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+                      >
+                        {lookupLoading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Search size={13} aria-hidden="true" />}
+                        Look up
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="signup-address1" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+                      Address
+                    </label>
+                    <input
+                      id="signup-address1"
+                      type="text"
+                      autoComplete="address-line1"
+                      value={addressLine1}
+                      onChange={(e) => setAddressLine1(e.target.value)}
+                      placeholder="12 Bell Street"
+                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
+                    />
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="signup-city" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+                        Town / City
+                      </label>
+                      <input
+                        id="signup-city"
+                        type="text"
+                        autoComplete="address-level2"
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        placeholder="Reigate"
+                        className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="signup-county" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+                        County
+                      </label>
+                      <input
+                        id="signup-county"
+                        type="text"
+                        autoComplete="address-level1"
+                        value={county}
+                        onChange={(e) => setCounty(e.target.value)}
+                        placeholder="Surrey"
+                        className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="signup-label" className="text-xs font-bold text-gray-700 dark:text-zinc-400 uppercase tracking-wider">
+                      Address label
+                    </label>
+                    <select
+                      id="signup-label"
+                      value={label}
+                      onChange={(e) => setLabel(e.target.value)}
+                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-brand-dark focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white"
+                    >
+                      <option value="Home">Home</option>
+                      <option value="Work">Work</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
+              )}
             </div>
 
             {error && (
