@@ -31,8 +31,15 @@ export async function POST(request: NextRequest) {
 
   await ensureBucket()
 
+  // Sections, categories and deals each get their own folder so the bucket
+  // stays browsable; anything unrecognised falls back to the item folder.
+  const rawPrefix = String(form.get('folder') ?? 'menu-items')
+  const folder = ['menu-items', 'deal-sections', 'deal-categories', 'deals'].includes(rawPrefix)
+    ? rawPrefix
+    : 'menu-items'
+
   const ext  = file.name.split('.').pop() || 'jpg'
-  const path = `menu-items/${Date.now()}.${ext}`
+  const path = `${folder}/${Date.now()}.${ext}`
 
   const { error: uploadErr } = await supabaseAdmin.storage
     .from(BUCKET)

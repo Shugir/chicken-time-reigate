@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
   const ctx = {
     nodeEnv,
     hasStripeKey,
-    autoAccept: settingsRes.data?.auto_accept_orders ?? true,
+    autoAccept: settingsRes.data?.auto_accept_orders ?? false,
   }
 
   const decision = decideConfirmation({

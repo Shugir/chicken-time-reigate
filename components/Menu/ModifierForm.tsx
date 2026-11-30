@@ -128,16 +128,16 @@ export default function ModifierForm({ config, value, onChange, soldOut, numbere
               ))}
             </div>
           ) : (
-            <div className="divide-zinc-50">
+            <div className="divide-y divide-zinc-50">
               {cat.options.map((opt) => (
                 <div key={opt.name} className="flex items-center justify-between gap-3 py-1.5">
                   <div className="min-w-0">
-                    <p className={`flex items-center gap-1.5 text-sm font-semibold ${isSoldOut(opt.name) ? 'text-zinc-500 line-through' : 'text-white'}`}>
+                    <p className={`flex items-center gap-1.5 text-sm font-semibold ${isSoldOut(opt.name) ? 'text-zinc-400' : 'text-zinc-800'}`}>
                       {opt.name}
                       {opt.badge && <OptionBadge text={opt.badge} />}
                     </p>
-                    {opt.description && <p className="text-zinc-500">{opt.description}</p>}
-                    <p className="text-zinc-400">{isSoldOut(opt.name) ? 'Sold out' : priceHint(opt.price)}</p>
+                    {opt.description && <p className="text-xs text-zinc-500">{opt.description}</p>}
+                    <p className="text-xs text-zinc-400">{isSoldOut(opt.name) ? 'Sold out' : priceHint(opt.price)}</p>
                   </div>
                   <QtyStepper
                     value={qtyOf(cat.key, opt.name)}

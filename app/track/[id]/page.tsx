@@ -15,7 +15,7 @@ import { CART_KEY } from '@/lib/use-cart'
 /** A quiet frame for loading and not-found, in the same dark surface as the rest. */
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-[70vh] bg-[#0f0d0d] text-white">
+    <div className="min-h-[70vh] bg-white text-brand-dark dark:bg-[#0f0d0d] dark:text-white">
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</div>
     </div>
   )
@@ -23,11 +23,11 @@ function Shell({ children }: { children: ReactNode }) {
 
 function CardSkeleton() {
   return (
-    <div className="border animate-pulse rounded-2xl p-5 border-white/10 bg-zinc-900/60 sm:p-6">
-      <div className="h-4 w-28 rounded bg-white/[0.06]" />
+    <div className="animate-pulse rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900/60 sm:p-6">
+      <div className="h-4 w-28 rounded bg-zinc-200 dark:bg-white/[0.06]" />
       <div className="mt-5 space-y-3">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-8 rounded-lg bg-white/[0.04]" />
+          <div key={i} className="h-8 rounded-lg bg-zinc-100 dark:bg-white/[0.04]" />
         ))}
       </div>
     </div>
@@ -91,7 +91,7 @@ export default function TrackOrderPage() {
       <Shell>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
           <div className="space-y-3.5">
-            <div className="border h-36 animate-pulse rounded-3xl border-white/10 bg-[#171515]" />
+            <div className="h-36 animate-pulse rounded-3xl border border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-[#171515]" />
             <CardSkeleton />
           </div>
           <div className="space-y-3.5">
@@ -109,14 +109,14 @@ export default function TrackOrderPage() {
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-500/10 text-red-500">
             <AlertCircle size={24} aria-hidden="true" />
           </div>
-          <h1 className="font-bold tracking-tight text-white">Order not found</h1>
-          <p className="mt-1.5 max-w-xs text-zinc-400">
+          <h1 className="text-xl font-bold tracking-tight text-brand-dark dark:text-white">Order not found</h1>
+          <p className="mt-1.5 max-w-xs text-sm text-pretty text-zinc-500 dark:text-zinc-400">
             This link may be invalid, or the order no longer exists. If you have your confirmation email, you can look
             it up by order ID.
           </p>
           <Link
             href="/track"
-            className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-brand-red px-5 font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-brand-red"
+            className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-brand-red px-5 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
           >
             Look up an order
           </Link>
@@ -130,12 +130,12 @@ export default function TrackOrderPage() {
   const clock = now ?? started
 
   return (
-    <div className="min-h-[70vh] bg-[#0f0d0d] text-white">
+    <div className="min-h-[70vh] bg-white text-brand-dark dark:bg-[#0f0d0d] dark:text-white">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="mb-4">
           <Link
             href="/order"
-            className="rounded transition-colors focus-visible:outline-none focus-visible:ring-brand-red text-zinc-400 hover:text-white"
+            className="rounded text-xs text-zinc-500 transition-colors hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red dark:text-zinc-400 dark:hover:text-white"
           >
             ← Back to menu
           </Link>

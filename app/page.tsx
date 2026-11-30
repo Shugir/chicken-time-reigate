@@ -24,7 +24,7 @@ const POPULAR = [
     desc: 'Gochujang & honey glaze · toasted sesame · spring onion',
     price: '£10.99',
     tag: 'POPULAR',
-    tagColor: 'bg-white/15',
+    tagColor: 'bg-amber-500',
   },
   {
     image: 'https://images.unsplash.com/photo-1553979459-d2229ba7433b?w=600&q=85',
@@ -40,7 +40,7 @@ const POPULAR = [
     desc: 'Crinkle fries · cheese sauce · bacon bits · spring onion',
     price: '£5.49',
     tag: 'POPULAR',
-    tagColor: 'bg-white/15',
+    tagColor: 'bg-amber-500',
   },
   {
     image: 'https://images.unsplash.com/photo-1567620832903-9fc6debc209f?w=600&q=85',
@@ -85,7 +85,12 @@ export default function LandingPage() {
           0%, 100% { box-shadow: 0 0 0 0 rgba(228,0,43,0.7), 0 0 30px rgba(228,0,43,0.15); }
           50%       { box-shadow: 0 0 0 16px rgba(228,0,43,0), 0 0 60px rgba(228,0,43,0.35); }
         }
+        @keyframes marquee-scroll {
+          from { transform: translateX(0); }
+          to   { transform: translateX(-50%); }
+        }
         .pulse-btn      { animation: pulse-glow 2.6s ease-in-out infinite; }
+        .marquee-track  { animation: marquee-scroll 24s linear infinite; }
       `}</style>
 
       {/* ── HERO ─────────────────────────────────────────────────────── */}
@@ -116,6 +121,11 @@ export default function LandingPage() {
         {/* Main content */}
         <div className="relative z-10 max-w-5xl mx-auto px-6 text-center">
 
+          {/* Overline */}
+          <p className="text-brand-red text-[11px] font-bold tracking-[0.55em] uppercase mb-5">
+            Reigate · Est. 2018 · Open Now
+          </p>
+
           {/* Main headline */}
           <h1
             className="text-white"
@@ -136,7 +146,7 @@ export default function LandingPage() {
           <div className="w-16 h-[3px] bg-brand-red mx-auto mt-6 mb-5" />
 
           {/* Subtitle */}
-          <p className="text-lg md:text-xl max-w-md mx-auto leading-relaxed">
+          <p className="text-white/70 text-lg md:text-xl max-w-md mx-auto leading-relaxed">
             Fresh birds. Secret coating. Cooked the moment you order.
           </p>
 
@@ -152,7 +162,7 @@ export default function LandingPage() {
             </Link>
             <Link
               href="/about"
-              className="hover:text-white text-xs font-bold uppercase tracking-[0.25em] hover:underline underline-offset-4 transition-colors"
+              className="text-white/50 hover:text-white text-xs font-bold uppercase tracking-[0.25em] hover:underline underline-offset-4 transition-colors"
             >
               Our Story →
             </Link>
@@ -167,12 +177,12 @@ export default function LandingPage() {
             ].map(({ val, label }) => (
               <div key={label} className="text-center">
                 <div
-                  className="text-white tabular-nums"
+                  className="text-brand-yellow"
                   style={{ fontFamily: 'var(--font-oswald)', fontSize: '30px', fontWeight: 700, lineHeight: 1 }}
                 >
                   {val}
                 </div>
-                <p className="text-[10px] uppercase tracking-[0.3em] font-bold mt-1.5">{label}</p>
+                <p className="text-white/40 text-[10px] uppercase tracking-[0.3em] font-bold mt-1.5">{label}</p>
               </div>
             ))}
           </div>
@@ -185,16 +195,20 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── SERVICE BAR ──────────────────────────────────────────────── */}
-      <div className="border-y border-white/[0.08] bg-[#171515]" aria-hidden>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-2 px-6 py-3.5">
-          {['FRESH DAILY', 'COOKED TO ORDER', 'FREE DELIVERY OVER £20', 'CRISPY EVERY TIME'].map((text) => (
-            <span
-              key={text}
-              className="text-sm font-black text-white/80"
-              style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.14em' }}
-            >
-              {text}
+      {/* ── MARQUEE ─────────────────────────────────────────────────── */}
+      <div className="bg-brand-red py-3.5 overflow-hidden" aria-hidden>
+        <div className="marquee-track flex whitespace-nowrap select-none">
+          {[0, 1].map((i) => (
+            <span key={i} className="flex shrink-0 items-center">
+              {['FRESH DAILY', '·', 'COOKED TO ORDER', '·', 'FREE DELIVERY OVER £20', '·', "REIGATE'S FINEST", '·', 'EST. 2018', '·', 'CRISPY EVERY TIME', '·'].map((text, j) => (
+                <span
+                  key={j}
+                  className={`px-5 text-sm font-black ${text === '·' ? 'text-red-300/60' : 'text-white'}`}
+                  style={{ fontFamily: 'var(--font-oswald)', letterSpacing: text === '·' ? '0' : '0.14em' }}
+                >
+                  {text}
+                </span>
+              ))}
             </span>
           ))}
         </div>
@@ -205,6 +219,7 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto">
 
           <div className="mb-16">
+            <p className="text-brand-red text-[10px] font-bold tracking-[0.55em] uppercase mb-6">Why Choose Us</p>
             <h2
               className="text-white"
               style={{
@@ -224,13 +239,21 @@ export default function LandingPage() {
             {REASONS.map(({ Icon, number, title, body }, i) => (
               <div
                 key={number}
-                className={`border relative p-10 group hover:bg-white/[0.025] transition-colors duration-300 ${ i < 2 ? 'border-b md:border-b-0 md:border-r border-white/[0.08]' : '' }`}
+                className={`relative p-10 group hover:bg-white/[0.025] transition-colors duration-300 ${
+                  i < 2 ? 'border-b md:border-b-0 md:border-r border-white/[0.08]' : ''
+                }`}
               >
                 <div className="absolute bottom-0 left-0 right-0 h-px bg-brand-red/0 group-hover:bg-brand-red/40 transition-colors duration-300" />
                 <div className="flex items-start justify-between mb-8">
                   <div className="w-11 h-11 rounded-xl bg-brand-red/10 flex items-center justify-center">
                     <Icon size={20} className="text-brand-red" />
                   </div>
+                  <span
+                    className="text-white/[0.06] select-none leading-none"
+                    style={{ fontFamily: 'var(--font-oswald)', fontSize: '56px', fontWeight: 700 }}
+                  >
+                    {number}
+                  </span>
                 </div>
                 <h3
                   className="text-white mb-4"
@@ -238,7 +261,7 @@ export default function LandingPage() {
                 >
                   {title}
                 </h3>
-                <p className="text-sm leading-relaxed">{body}</p>
+                <p className="text-gray-500 text-sm leading-relaxed">{body}</p>
               </div>
             ))}
           </div>
@@ -246,13 +269,14 @@ export default function LandingPage() {
       </section>
 
       {/* ── POPULAR ITEMS ────────────────────────────────────────────── */}
-      <section className="bg-white/[0.03] py-28 px-6">
+      <section className="bg-gray-50 py-28 px-6">
         <div className="max-w-6xl mx-auto">
 
           <div className="flex items-end justify-between gap-4 mb-14">
             <div>
+              <p className="text-brand-red text-[10px] font-bold tracking-[0.55em] uppercase mb-6">Fan Favourites</p>
               <h2
-                className="text-white"
+                className="text-brand-dark"
                 style={{
                   fontFamily: 'var(--font-oswald)',
                   fontSize: 'clamp(38px, 7vw, 80px)',
@@ -267,7 +291,7 @@ export default function LandingPage() {
             </div>
             <Link
               href="/order"
-              className="border hidden md:flex shrink-0 items-center gap-2 border-brand-dark/20 hover:border-brand-red hover:text-brand-red text-xs font-black px-5 py-3 rounded-xl transition-all duration-200"
+              className="hidden md:flex shrink-0 items-center gap-2 border-2 border-brand-dark/20 hover:border-brand-red text-gray-500 hover:text-brand-red text-xs font-black px-5 py-3 rounded-xl transition-all duration-200"
               style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.1em' }}
             >
               FULL MENU <ChevronRight size={15} />
@@ -280,10 +304,10 @@ export default function LandingPage() {
               <Link
                 key={item.name}
                 href="/order"
-                className="border snap-start shrink-0 w-[280px] md:w-72 bg-[#171515] border-white/8 hover:border-brand-red/30 rounded-2xl overflow-hidden group transition-all duration-300 hover:-translate-y-2 hover:shadow-gray-300/60 shadow-md"
+                className="snap-start shrink-0 w-[280px] md:w-72 bg-white border border-gray-100 hover:border-brand-red/30 rounded-2xl overflow-hidden group transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-gray-300/60 shadow-md"
               >
                 {/* Food photo */}
-                <div className="relative h-52 overflow-hidden bg-white/[0.06]">
+                <div className="relative h-52 overflow-hidden bg-gray-100">
                   <Image
                     src={item.image}
                     alt={item.name}
@@ -294,7 +318,7 @@ export default function LandingPage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
                   {item.tag && (
                     <span
-                      className={`absolute top-3 left-3 ${item.tagColor} text-[10px] font-black px-2.5 py-1 rounded-full z-10`}
+                      className={`absolute top-3 left-3 ${item.tagColor} text-white text-[10px] font-black px-2.5 py-1 rounded-full z-10`}
                       style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.12em' }}
                     >
                       {item.tag}
@@ -305,21 +329,21 @@ export default function LandingPage() {
                 {/* Info */}
                 <div className="p-5">
                   <h3
-                    className="text-white mb-2"
+                    className="text-brand-dark mb-2"
                     style={{ fontFamily: 'var(--font-oswald)', fontSize: '18px', fontWeight: 700, letterSpacing: '0.02em' }}
                   >
                     {item.name}
                   </h3>
-                  <p className="text-xs leading-relaxed mb-5">{item.desc}</p>
+                  <p className="text-gray-400 text-xs leading-relaxed mb-5">{item.desc}</p>
                   <div className="flex items-center justify-between">
                     <span
-                      className="text-white tabular-nums"
+                      className="text-brand-dark"
                       style={{ fontFamily: 'var(--font-oswald)', fontSize: '24px', fontWeight: 700 }}
                     >
                       {item.price}
                     </span>
                     <span
-                      className="flex items-center gap-1 text-[11px] font-black group-hover:gap-2 transition-all"
+                      className="flex items-center gap-1 text-brand-red text-[11px] font-black group-hover:gap-2 transition-all"
                       style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.1em' }}
                     >
                       ORDER <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
@@ -333,7 +357,7 @@ export default function LandingPage() {
           <div className="mt-8 flex md:hidden justify-center">
             <Link
               href="/order"
-              className="border flex items-center gap-2 border-gray-300 hover:border-brand-red hover:text-brand-red text-xs font-black px-6 py-3 rounded-xl transition-all"
+              className="flex items-center gap-2 border-2 border-gray-300 hover:border-brand-red text-gray-500 hover:text-brand-red text-xs font-black px-6 py-3 rounded-xl transition-all"
               style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.1em' }}
             >
               SEE FULL MENU <ChevronRight size={15} />
@@ -378,17 +402,17 @@ export default function LandingPage() {
           >
             HUNGRY?
           </h2>
-          <p className="text-lg mt-5 mb-12">
+          <p className="text-white/65 text-lg mt-5 mb-12">
             Order online. Collect or delivered. Always fresh, always crispy.
           </p>
           <Link
             href="/order"
-            className="inline-flex items-center gap-3 bg-[#171515] hover:bg-white/[0.06] active:bg-gray-200 text-brand-red font-black px-14 py-5 rounded-xl transition-colors shadow-red-900/40"
+            className="inline-flex items-center gap-3 bg-white hover:bg-gray-100 active:bg-gray-200 text-brand-red font-black px-14 py-5 rounded-xl transition-colors shadow-2xl shadow-red-900/40"
             style={{ fontFamily: 'var(--font-oswald)', fontSize: '22px', letterSpacing: '0.1em' }}
           >
             ORDER NOW <ChevronRight size={22} />
           </Link>
-          <p className="text-[10px] uppercase tracking-[0.4em] mt-8 font-bold">
+          <p className="text-white/40 text-[10px] uppercase tracking-[0.4em] mt-8 font-bold">
             Free delivery over £20 · Est. 25–35 min · Reigate
           </p>
         </div>

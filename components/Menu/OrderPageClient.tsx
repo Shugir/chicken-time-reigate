@@ -80,55 +80,58 @@ function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, 
 
   return (
     <div
-      className={`border group bg-[#171515] border-white/8 rounded-2xl overflow-hidden hover:shadow-[0_8px_40px_rgba(0,0,0,0.10)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col ${isSoldOut ? 'opacity-50 grayscale pointer-events-none cursor-default' : 'cursor-pointer'}`}
+      className={`group bg-white border border-zinc-200/80 rounded-2xl overflow-hidden hover:shadow-[0_12px_40px_rgba(24,20,16,0.10)] hover:border-zinc-300 hover:-translate-y-0.5 transition-all duration-300 flex flex-col ${isSoldOut ? 'opacity-50 grayscale pointer-events-none cursor-default' : 'cursor-pointer'}`}
       onClick={isSoldOut ? undefined : onOpenDrawer}
     >
-      {/* Image — edge-to-edge with hover zoom */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-white/[0.06] shrink-0">
-        <Image
-          src={item.image}
-          alt={item.name}
-          fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
-        />
+      {/* Image — edge-to-edge with hover zoom. No image means no frame at all:
+          a blank grey box is worse than a text-first card. */}
+      {item.image && (
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-white shrink-0">
+          <Image
+            src={item.image}
+            alt={item.name}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-105"
+          />
 
-        {/* OFFER badge — vibrant, corner-pinned */}
-        {isOffer && (
-          <div className="absolute top-0 right-0 bg-[#0f0d0d]/90 text-[11px] font-black px-3 py-2 rounded-bl-2xl flex items-center gap-1 ring-1 ring-inset ring-white/15 z-10">
-            <Tag size={12} className="text-brand-red" aria-hidden="true" /> OFFER
-          </div>
-        )}
+          {/* OFFER badge — vibrant, corner-pinned */}
+          {isOffer && (
+            <div className="absolute top-0 right-0 bg-white/95 text-[11px] font-black text-zinc-900 px-3 py-2 rounded-bl-2xl flex items-center gap-1 ring-1 ring-inset ring-zinc-200 z-10">
+              <Tag size={12} className="text-brand-red" aria-hidden="true" /> OFFER
+            </div>
+          )}
 
-        {/* Regular badge */}
-        {item.badge && !isOffer && (
-          <span className="absolute top-3 left-3 z-10 font-bold px-2.5 py-1 rounded-full bg-zinc-900/80 text-white backdrop-blur-sm tracking-wide">
-            {item.badge}
-          </span>
-        )}
+          {/* Regular badge */}
+          {item.badge && !isOffer && (
+            <span className="absolute top-3 left-3 z-10 font-bold px-2.5 py-1 rounded-full bg-white/95 text-zinc-900 ring-1 ring-inset ring-zinc-200 backdrop-blur-sm tracking-wide">
+              {item.badge}
+            </span>
+          )}
 
-        {/* DEAL badge — only when no other badge already occupies a corner */}
-        {hasDeal && !isOffer && !item.badge && (
-          <span className="absolute top-3 left-3 z-10 font-bold px-2.5 py-1 rounded-full bg-brand-red text-white backdrop-blur-sm tracking-wide">
-            DEAL
-          </span>
-        )}
+          {/* DEAL badge — only when no other badge already occupies a corner */}
+          {hasDeal && !isOffer && !item.badge && (
+            <span className="absolute top-3 left-3 z-10 font-bold px-2.5 py-1 rounded-full bg-brand-red text-white backdrop-blur-sm tracking-wide">
+              DEAL
+            </span>
+          )}
 
-        {/* Allergen indicator */}
-        {item.allergens && item.allergens.length > 0 && (
-          <span className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-full bg-[#0f0d0d]/90 text-white ring-1 ring-inset ring-white/15">
-            <AlertTriangle size={11} className="text-brand-red" aria-hidden="true" /> Allergens
-          </span>
-        )}
-      </div>
+          {/* Allergen indicator */}
+          {item.allergens && item.allergens.length > 0 && (
+            <span className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-full bg-white/95 text-zinc-900 ring-1 ring-inset ring-zinc-200">
+              <AlertTriangle size={11} className="text-brand-red" aria-hidden="true" /> Allergens
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Content */}
       <div className="flex flex-col flex-1 p-4 gap-3">
         <div className="flex-1">
-          <h3 className="font-heading font-bold text-white leading-snug">
+          <h3 className="font-heading font-bold text-zinc-900 leading-snug">
             {item.name}
           </h3>
-          <p className="text-zinc-400 mt-1.5 leading-relaxed line-clamp-2">
+          <p className="text-zinc-500 mt-1.5 leading-relaxed line-clamp-2">
             {item.description}
           </p>
           {bogoText && (
@@ -144,11 +147,11 @@ function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, 
             <button
               onClick={onOpenDrawer}
               aria-label={`Add ${item.name} (single)`}
-              className="flex items-center justify-between bg-white/[0.03] rounded-xl px-3 py-2.5 hover:bg-white/[0.06] transition-colors"
+              className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2.5 hover:bg-zinc-100 transition-colors"
             >
               <span className="font-bold text-zinc-500 tracking-wide">SINGLE</span>
               <span className="flex items-center gap-2.5">
-                <span className="font-heading font-black text-white">£{item.price.toFixed(2)}</span>
+                <span className="font-heading font-black text-zinc-900 tabular-nums">£{item.price.toFixed(2)}</span>
                 <span className="w-7 h-7 rounded-full bg-brand-red text-white flex items-center justify-center shrink-0">
                   <Plus size={13} />
                 </span>
@@ -157,11 +160,11 @@ function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, 
             <button
               onClick={onOpenDealPicker}
               aria-label={`Add ${item.name} (${dealRow.label.toLowerCase()})`}
-              className="flex items-center justify-between bg-white/[0.03] rounded-xl px-3 py-2.5 hover:bg-white/[0.06] transition-colors"
+              className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2.5 hover:bg-zinc-100 transition-colors"
             >
               <span className="font-bold text-zinc-500 tracking-wide">{dealRow.label}</span>
               <span className="flex items-center gap-2.5">
-                <span className="font-heading font-black text-brand-red">{dealRow.price}</span>
+                <span className="font-heading font-black text-brand-red tabular-nums">{dealRow.price}</span>
                 <span className="w-7 h-7 rounded-full bg-brand-red text-white flex items-center justify-center shrink-0">
                   <Plus size={13} />
                 </span>
@@ -183,7 +186,7 @@ function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, 
               </span>
             </div>
           ) : (
-            <span className="font-heading font-black text-white">
+            <span className="font-heading font-black text-zinc-900 tabular-nums">
               £{item.price.toFixed(2)}
             </span>
           )}
@@ -195,12 +198,12 @@ function MenuCard({ item, qty, onOpenDrawer, onOpenDealPicker, onAdd, onRemove, 
                 <div className="flex items-center gap-2">
                   <button
                     onClick={onRemove}
-                    className="border w-7 h-7 rounded-full border-white/10 text-zinc-500 hover:bg-white/[0.06] flex items-center justify-center transition-colors"
+                    className="w-7 h-7 rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-100 flex items-center justify-center transition-colors"
                     aria-label="Remove one"
                   >
                     <Minus size={12} />
                   </button>
-                  <span className="w-5 font-bold text-white">{qty}</span>
+                  <span className="w-5 text-center font-bold text-zinc-900 tabular-nums">{qty}</span>
                   <button
                     onClick={onAdd}
                     className="w-7 h-7 rounded-full bg-zinc-900 text-white hover:bg-zinc-700 flex items-center justify-center transition-colors"
@@ -261,7 +264,7 @@ function FiltersPopover({
   return (
     <div
       ref={ref}
-      className="border absolute right-0 top-full mt-2 z-50 w-64 bg-[#171515] rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.10)] border-white/8 p-5 space-y-5"
+      className="absolute right-0 top-full mt-2 z-50 w-64 bg-white rounded-2xl shadow-[0_8px_32px_rgba(24,20,16,0.12)] border border-zinc-200/80 p-5 space-y-5"
     >
       <div>
         <label className="flex items-center gap-2.5 cursor-pointer group">
@@ -271,7 +274,7 @@ function FiltersPopover({
             onChange={() => onOffersChange(!showOffersOnly)}
             className="w-4 h-4 accent-red-600 rounded"
           />
-          <span className="font-semibold text-zinc-700 group-hover:text-white transition-colors">🔥 Offers only</span>
+          <span className="font-semibold text-zinc-700 group-hover:text-zinc-900 transition-colors">Offers only</span>
         </label>
       </div>
 
@@ -291,7 +294,7 @@ function FiltersPopover({
                   )}
                   className="w-4 h-4 accent-zinc-900 rounded"
                 />
-                <span className="text-zinc-600 group-hover:text-white transition-colors">{flag}</span>
+                <span className="text-zinc-600 group-hover:text-zinc-900 transition-colors">{flag}</span>
               </label>
             ))}
           </div>
@@ -299,7 +302,7 @@ function FiltersPopover({
       )}
 
       {availableAllergens.length > 0 && (
-        <div className={availableDietaryFlags.length > 0 ? 'border-t border-white/8 pt-5' : ''}>
+        <div className={availableDietaryFlags.length > 0 ? 'border-t border-zinc-200/80 pt-5' : ''}>
           <p className="font-semibold text-zinc-400 uppercase tracking-[0.12em] mb-3">Exclude Allergens</p>
           <div className="space-y-2">
             {availableAllergens.map((allergen) => (
@@ -314,14 +317,14 @@ function FiltersPopover({
                   )}
                   className="w-4 h-4 accent-amber-600 rounded"
                 />
-                <span className="text-zinc-600 group-hover:text-white transition-colors">{allergen}</span>
+                <span className="text-zinc-600 group-hover:text-zinc-900 transition-colors">{allergen}</span>
               </label>
             ))}
           </div>
         </div>
       )}
 
-      <div className="border border-white/8 pt-5">
+      <div className="border-t border-zinc-200/80 pt-5">
         <p className="font-semibold text-zinc-400 uppercase tracking-[0.12em] mb-3">Sort By</p>
         <div className="space-y-2">
           {([
@@ -337,7 +340,7 @@ function FiltersPopover({
                 onChange={() => onSortChange(val)}
                 className="w-4 h-4 accent-zinc-900"
               />
-              <span className="text-zinc-600 group-hover:text-white transition-colors">{label}</span>
+              <span className="text-zinc-600 group-hover:text-zinc-900 transition-colors">{label}</span>
             </label>
           ))}
         </div>
@@ -346,7 +349,7 @@ function FiltersPopover({
       {hasFilters && (
         <button
           onClick={() => { onFlagsChange([]); onExcludedAllergensChange([]); onSortChange('default'); onOffersChange(false) }}
-          className="w-full text-zinc-400 hover:text-white font-medium transition-colors underline underline-offset-2"
+          className="w-full text-zinc-500 hover:text-zinc-900 font-medium transition-colors underline underline-offset-2"
         >
           Clear all
         </button>
@@ -526,7 +529,7 @@ export default function OrderPageClient() {
   // The deal page, with this item locked in its slot of the first deal that has it; other deals are tabs
   function openDealPage(item: MenuItem) {
     const deal = dealsForItem(activeDeals, item)[0]
-    if (deal) router.push(`/order/deal/${deal.id}?item=${item.id}`)
+    if (deal) router.push(`/deals/${deal.id}?item=${item.id}`)
   }
 
   // Card plus/minus act on the item's plain line; the drawer acts on a specific line key.
@@ -570,13 +573,14 @@ export default function OrderPageClient() {
   const activeFilterCount = selectedFlags.length + excludedAllergens.length + (sortBy !== 'default' ? 1 : 0) + (showOffersOnly ? 1 : 0)
 
   return (
-    <div className="bg-[#171515] min-h-screen">
+    <div className="bg-[#FAFAFA] min-h-screen">
 
-      {/* Closed banner */}
+      {/* Closed banner — repeats the store-closed state inline, in the light palette */}
       {!storeOpen && (
-        <div className="bg-zinc-900 py-3.5 text-xs font-medium tracking-wide space-y-0.5">
-          <p>⚠️ {closedReason || 'We are currently not accepting orders.'}</p>
-          {closedUntil && <p className="opacity-75">{closedUntil}</p>}
+        <div className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+          <AlertTriangle size={15} aria-hidden="true" className="shrink-0 text-amber-600" />
+          <span>{closedReason || 'We are currently not accepting orders.'}</span>
+          {closedUntil && <span className="text-amber-700 tabular-nums">{closedUntil}</span>}
         </div>
       )}
 
@@ -588,17 +592,17 @@ export default function OrderPageClient() {
       )}
 
       {/* Fulfillment mode toggle */}
-      <div className="border flex justify-center py-3 px-4 bg-[#171515] border-white/8">
-        <div className="flex items-center bg-white/[0.06] rounded-full p-1 gap-1">
+      <div className="border-b border-zinc-200/80 bg-white py-3 px-4">
+        <div className="mx-auto flex w-fit items-center gap-1 rounded-full bg-zinc-100 p-1">
           <button
             onClick={() => setFulfillmentMode('delivery')}
-            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold transition-all duration-200 ${fulfillmentMode === 'delivery' ? 'bg-[#171515] text-white ring-1 ring-inset ring-white/10' : 'text-zinc-500 hover:text-white' }`}
+            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold transition-all duration-200 ${fulfillmentMode === 'delivery' ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-900' }`}
           >
             <Bike size={16} aria-hidden="true" /> Delivery
           </button>
           <button
             onClick={() => setFulfillmentMode('pickup')}
-            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold transition-all duration-200 ${fulfillmentMode === 'pickup' ? 'bg-[#171515] text-white ring-1 ring-inset ring-white/10' : 'text-zinc-500 hover:text-white' }`}
+            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold transition-all duration-200 ${fulfillmentMode === 'pickup' ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-900' }`}
           >
             <ShoppingBag size={16} aria-hidden="true" /> Pickup
           </button>
@@ -607,7 +611,7 @@ export default function OrderPageClient() {
 
       {/* Pickup info banner */}
       {fulfillmentMode === 'pickup' && (
-        <div className="flex items-center justify-center gap-2 border-y border-white/[0.08] bg-white/[0.04] py-2.5 px-4 font-medium text-zinc-200 tabular-nums">
+        <div className="flex items-center justify-center gap-2 border-b border-zinc-200/80 bg-zinc-50 py-2.5 px-4 font-medium text-zinc-700 tabular-nums">
           <ShoppingBag size={14} aria-hidden="true" />
           <span>Collect in store &nbsp;·&nbsp;</span>
           {storeAddress ? <span>{storeAddress} &nbsp;·&nbsp;</span> : null}
@@ -616,36 +620,36 @@ export default function OrderPageClient() {
       )}
 
       {/* ── STICKY SCROLL-SPY CATEGORY NAV ── */}
-      <nav className="sticky top-16 z-40 backdrop-blur-md bg-[#0f0d0d]/95 border-b border-white/[0.08]">
+      <nav className="sticky top-16 z-40 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
         <div className="relative">
-          {/* Left fade + arrow */}
-          <div className={`absolute left-0 top-0 bottom-0 w-14 bg-gradient-to-r from-[#0f0d0d] to-transparent pointer-events-none z-10 transition-opacity duration-200 ${canScrollLeft ? 'opacity-100' : 'opacity-0'}`} />
+          {/* Left fade + arrow: only while the row actually overflows (narrow screens) */}
+          <div className={`absolute left-0 top-0 bottom-0 w-14 bg-gradient-to-r from-white to-transparent pointer-events-none z-10 transition-opacity duration-200 ${canScrollLeft ? 'opacity-100' : 'opacity-0'}`} />
           {canScrollLeft && (
             <button
               onClick={() => { navScrollRef.current?.scrollBy({ left: -200, behavior: 'smooth' }) }}
               aria-label="Scroll categories left"
-              className="border absolute left-2 top-1/2 -translate-y-1/2 z-20 w-7 h-7 bg-[#171515] border-white/10 rounded-full shadow-sm flex items-center justify-center hover:bg-white/[0.03] transition-colors"
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full border border-zinc-200 bg-white shadow-sm flex items-center justify-center hover:bg-zinc-50 transition-colors"
             >
               <ChevronLeft size={14} className="text-zinc-700" />
             </button>
           )}
 
-          {/* Scrollable pills */}
+          {/* Pills: centred on desktop, a smooth horizontal scroller on narrow screens */}
           <div
             ref={navScrollRef}
             onScroll={checkNavScroll}
-            className="flex flex-nowrap items-center gap-1 overflow-x-auto py-2.5 px-4 sm:px-6 lg:px-8 [&::-webkit-scrollbar]:hidden scroll-smooth snap-x snap-mandatory"
+            className="flex flex-nowrap items-center gap-1 overflow-x-auto px-4 py-2.5 sm:px-6 lg:justify-center lg:overflow-visible lg:px-8 [&::-webkit-scrollbar]:hidden scroll-smooth snap-x snap-mandatory"
           >
             {categories.map(({ slug, name, image_url }) => (
               <button
                 key={slug}
                 onClick={() => scrollTo(slug)}
-                className={`flex-none shrink-0 snap-start flex items-center gap-2 px-4 py-2 font-semibold whitespace-nowrap rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red ${activeCategory === slug ? 'bg-white/[0.08] text-white ring-1 ring-inset ring-white/12' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white' }`}
+                className={`flex-none shrink-0 snap-start flex items-center gap-2 px-4 py-2 font-semibold whitespace-nowrap rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red ${activeCategory === slug ? 'bg-[#171515] text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900' }`}
               >
                 {image_url && (
                   <Image
                     src={image_url}
-                    alt={name}
+                    alt=""
                     width={20}
                     height={20}
                     className="w-5 h-5 rounded-full object-cover shrink-0"
@@ -662,7 +666,7 @@ export default function OrderPageClient() {
             <button
               onClick={() => { navScrollRef.current?.scrollBy({ left: 200, behavior: 'smooth' }) }}
               aria-label="Scroll categories right"
-              className="border absolute right-2 top-1/2 -translate-y-1/2 z-20 w-7 h-7 bg-[#171515] border-white/10 rounded-full shadow-sm flex items-center justify-center hover:bg-white/[0.03] transition-colors"
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full border border-zinc-200 bg-white shadow-sm flex items-center justify-center hover:bg-zinc-50 transition-colors"
             >
               <ChevronRight size={14} className="text-zinc-700" />
             </button>
@@ -682,14 +686,14 @@ export default function OrderPageClient() {
               placeholder="Search menu…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#171515] border border-white/10 rounded-full pl-10 pr-4 py-2.5 text-white placeholder-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
+              className="w-full bg-white border border-zinc-200 rounded-full pl-10 pr-4 py-2.5 text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
             />
           </div>
 
           <div className="relative">
             <button
               onClick={() => setFiltersOpen((v) => !v)}
-              className={`border flex items-center gap-2 px-4 py-2.5 rounded-full font-semibold transition-all duration-200 ${activeFilterCount > 0 ? 'bg-zinc-900' : 'bg-[#171515] text-zinc-600 border-white/10 hover:border-zinc-400 hover:text-white' }`}
+              className={`border flex items-center gap-2 px-4 py-2.5 rounded-full font-semibold transition-all duration-200 ${activeFilterCount > 0 ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400 hover:text-zinc-900' }`}
             >
               <SlidersHorizontal size={14} />
               Filters
@@ -729,7 +733,7 @@ export default function OrderPageClient() {
               </span>
             )}
             {selectedFlags.map((f) => (
-              <span key={f} className="border flex items-center gap-1.5 border-white/10 text-xs font-medium px-3 py-1 rounded-full">
+              <span key={f} className="border flex items-center gap-1.5 border-zinc-200 bg-white text-zinc-700 text-xs font-medium px-3 py-1 rounded-full">
                 {f}
                 <button onClick={() => setSelectedFlags((prev) => prev.filter((x) => x !== f))} className="text-zinc-400 hover:text-zinc-700 transition-colors">
                   <X size={11} />
@@ -745,7 +749,7 @@ export default function OrderPageClient() {
               </span>
             ))}
             {sortBy !== 'default' && (
-              <span className="border flex items-center gap-1.5 border-white/10 text-xs font-medium px-3 py-1 rounded-full">
+              <span className="border flex items-center gap-1.5 border-zinc-200 bg-white text-zinc-700 text-xs font-medium px-3 py-1 rounded-full">
                 {sortBy === 'price-asc' ? 'Price: Low → High' : 'Price: High → Low'}
                 <button onClick={() => setSortBy('default')} className="text-zinc-400 hover:text-zinc-700 transition-colors">
                   <X size={11} />
@@ -760,7 +764,7 @@ export default function OrderPageClient() {
           {menuStatus === 'loading' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5" role="status" aria-label="Loading menu">
               {Array.from({ length: 8 }, (_, i) => (
-                <div key={i} className="border rounded-2xl border-white/8 overflow-hidden animate-pulse">
+                <div key={i} className="rounded-2xl border border-zinc-200/80 bg-white overflow-hidden animate-pulse">
                   <div className="aspect-[4/3] bg-white/[0.06]" />
                   <div className="p-4 space-y-2">
                     <div className="h-4 w-2/3 bg-white/[0.06] rounded" />
@@ -789,7 +793,7 @@ export default function OrderPageClient() {
                 <p className="text-zinc-300 mt-1">Try adjusting your search or filters.</p>
                 <button
                   onClick={() => { setSearchQuery(''); setSelectedFlags([]); setExcludedAllergens([]); setSortBy('default'); setShowOffersOnly(false) }}
-                  className="mt-5 text-zinc-500 font-medium underline underline-offset-2 hover:text-white transition-colors"
+                  className="mt-5 text-zinc-500 font-medium underline underline-offset-2 hover:text-zinc-900 transition-colors"
                 >
                   Clear all filters
                 </button>
@@ -823,7 +827,7 @@ export default function OrderPageClient() {
                   >
                     {/* Section header. No category image means no image box at all:
                         a "most wanted" heading reads better than a broken placeholder. */}
-                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/8">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-zinc-200/80">
                       {image_url && (
                         <Image
                           src={image_url}
@@ -834,7 +838,7 @@ export default function OrderPageClient() {
                         />
                       )}
                       <div>
-                        <h2 className="font-heading font-black text-white leading-none">{name}</h2>
+                          <h2 className="font-heading font-black text-zinc-900 leading-none">{name}</h2>
                         <p className="text-zinc-400 mt-0.5 tabular-nums">{items.length} items</p>
                       </div>
                     </div>

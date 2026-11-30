@@ -11,16 +11,15 @@ export function CartPill({ count, total, onClick, lifted = false }: {
   lifted?: boolean
 }) {
   return (
-    <div className={`fixed left-1/2 -translate-x-1/2 z-40 ${lifted ? 'bottom-[calc(7rem+env(safe-area-inset-bottom))] lg:bottom-6' : 'bottom-6'}`}>
-      <button
+    <div className={`fixed left-1/2 z-40 -translate-x-1/2 ${lifted ? 'bottom-[calc(7rem+env(safe-area-inset-bottom))] lg:bottom-5' : 'bottom-5'}`}>      <button
         onClick={onClick}
         aria-label={count === 0 ? 'Open cart' : `Open cart, ${count} item${count > 1 ? 's' : ''}`}
-        className="border cart-pill-animate flex items-center gap-3 bg-brand-red font-semibold px-6 py-3.5 rounded-full shadow-xl hover:bg-red-700 transition-colors text-sm border-black focus-visible:outline-none focus-visible:ring-white/70"
+        className="cart-pill-animate flex items-center gap-3 rounded-full bg-brand-red px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-red-900/25 transition-all duration-200 hover:scale-[1.03] hover:bg-red-700 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
-        <div className="relative">
+        <div className="relative cart-icon">
           <ShoppingCart size={19} aria-hidden="true" />
           {count > 0 && (
-            <span className="absolute -top-2 -right-2 bg-black text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+            <span className="absolute -top-2 -right-2 bg-black text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
               {count}
             </span>
           )}

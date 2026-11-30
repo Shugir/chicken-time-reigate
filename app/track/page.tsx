@@ -85,12 +85,12 @@ export default function TrackPage() {
   }
 
   return (
-    <div className="min-h-[70vh] bg-[#0f0d0d] text-white">
+    <div className="min-h-[70vh] bg-white text-brand-dark dark:bg-[#0f0d0d] dark:text-white">
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <div className="mb-5">
           <Link
             href="/order"
-            className="rounded transition-colors focus-visible:outline-none focus-visible:ring-brand-red text-zinc-400 hover:text-white"
+            className="rounded text-xs text-zinc-500 transition-colors hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red dark:text-zinc-400 dark:hover:text-white"
           >
             ← Back to menu
           </Link>
@@ -128,10 +128,10 @@ export default function TrackPage() {
             {order ? (
               <>
                 <OrderReceiptCard items={order.order_items} totalAmount={order.total_amount} />
-                <section className="border rounded-2xl p-5 border-white/10 bg-zinc-900/60">
+                <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900/60">
                   <Link
                     href={`/track/${order.id}`}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-brand-red px-4 font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-offset-zinc-900"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-brand-red px-4 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900"
                   >
                     Open the live tracker
                   </Link>
@@ -142,19 +142,19 @@ export default function TrackPage() {
                       setAutoDismissed(true)
                       setError(null)
                     }}
-                    className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center rounded-lg font-medium transition-colors text-zinc-500 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-brand-red"
+                    className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center rounded-lg text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-brand-dark dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
                   >
                     Look up a different order
                   </button>
                 </section>
               </>
             ) : (
-              <section className="border rounded-2xl p-5 border-white/10 bg-zinc-900/60">
-                <p className="flex items-center gap-2 font-semibold text-white">
+              <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900/60">
+                <p className="flex items-center gap-2 text-sm font-semibold text-brand-dark dark:text-white">
                   <AlertCircle size={15} aria-hidden="true" className="text-zinc-400" />
                   Where is my order?
                 </p>
-                <p className="mt-1.5 leading-relaxed text-zinc-400">
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
                   Your order ID and the email you used at checkout both appear in your confirmation email. With them,
                   the live tracker shows each step as it happens.
                 </p>

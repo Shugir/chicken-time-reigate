@@ -54,7 +54,24 @@ export function statusLabel(order: TrackableOrder): string {
   if (order.status === 'ready') return 'Ready'
   if (order.status === 'preparing') return 'Preparing'
   if (order.status === 'pending_approval') return 'Awaiting acceptance'
+  // `pending` is a checkout whose Stripe session never completed: the card was never
+  // authorised, so nobody is cooking it. Calling it "Pending" implied the shop had it.
+  if (order.status === 'pending') return 'Abandoned'
   return 'Pending'
+}
+
+/**
+ * How long an abandoned checkout stays in the customer's Active Orders. A customer who
+ * has just been bounced back from Stripe should still see their order for a moment,
+ * but a never-paid row must not linger among live orders for days.
+ */
+export const ABANDONED_VISIBLE_MS = 60 * 60 * 1000
+
+/** True when a `pending` row is an abandoned checkout old enough to leave Active Orders. */
+export function isStaleAbandoned(order: TrackableOrder & { created_at?: string }, now: Date = new Date()): boolean {
+  if (order.status !== 'pending' || !order.created_at) return false
+  const age = now.getTime() - new Date(order.created_at).getTime()
+  return Number.isFinite(age) && age > ABANDONED_VISIBLE_MS
 }
 
 export function statusTone(order: TrackableOrder): StatusTone {

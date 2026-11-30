@@ -422,24 +422,47 @@ export default function KitchenDashboard() {
   // Print
   const [now, setNow] = useState(new Date())
   const [mounted, setMounted] = useState(false)
-  const [audioUnlocked, setAudioUnlocked] = useState(false)
+  // Alerts default ON. Browsers refuse to play audio until a gesture, so the pill shows
+  // "Alerts On" from the start and the AudioContext is unlocked by the first pointer or
+  // key interaction anywhere on the page.
+  const [alertsOn, setAlertsOn] = useState(true)
   const [printOrder, setPrintOrder] = useState<Order | null>(null)
   const [printMode, setPrintMode] = useState<'kitchen' | 'customer' | null>(null)
   const audioUnlockedRef = useRef(false)
+  const alertsOnRef = useRef(true)
 
   async function handleSignOut() {
     await supabase.auth.signOut()
     router.push('/')
   }
 
+  useEffect(() => {
+    function unlock() {
+      if (audioUnlockedRef.current) return
+      audioUnlockedRef.current = true
+      // A silent, inaudible play warms the media element so the next alert is instant.
+      try {
+        const probe = new Audio(ALERT_URL)
+        probe.volume = 0
+        void probe.play().then(() => probe.pause()).catch(() => {})
+      } catch { /* ignore */ }
+    }
+    window.addEventListener('pointerdown', unlock, { once: true, capture: true })
+    window.addEventListener('keydown', unlock, { once: true, capture: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true })
+      window.removeEventListener('keydown', unlock, { capture: true })
+    }
+  }, [])
+
   function toggleAudio() {
-    const next = !audioUnlockedRef.current
-    audioUnlockedRef.current = next
-    setAudioUnlocked(next)
+    const next = !alertsOnRef.current
+    alertsOnRef.current = next
+    setAlertsOn(next)
   }
 
   function playAlert() {
-    if (!audioUnlockedRef.current) return
+    if (!alertsOnRef.current || !audioUnlockedRef.current) return
     try { new Audio(ALERT_URL).play() } catch { /* ignore */ }
   }
 
@@ -688,14 +711,15 @@ export default function KitchenDashboard() {
             )}
             <button
               onClick={toggleAudio}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors ${audioUnlocked
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors ${alertsOn
                 ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
                 : 'bg-white/10 text-white/40 hover:bg-white/20 hover:text-white/70'
                 }`}
-              title={audioUnlocked ? 'Mute alerts' : 'Unmute alerts'}
+              title={alertsOn ? 'Mute alerts' : 'Turn alerts on'}
+              aria-pressed={alertsOn}
             >
-              {audioUnlocked ? <Bell size={14} /> : <BellOff size={14} />}
-              {audioUnlocked ? 'Alerts On' : 'Unmute Alerts'}
+              {alertsOn ? <Bell size={14} /> : <BellOff size={14} />}
+              {alertsOn ? 'Alerts On' : 'Alerts Off'}
             </button>
 
             {/* Auto-accept: ON captures at checkout and orders arrive in Preparing.

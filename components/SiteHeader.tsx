@@ -4,7 +4,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect } from 'react'
-import { Menu, X, Sparkles } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase-browser'
 
 const NAV_LINKS = [
@@ -53,7 +53,7 @@ export function SiteHeader() {
   }, [])
 
   return (
-    <header className="border sticky top-0 z-50 bg-brand-dark border-white/10 shadow-black/30">
+    <header className="sticky top-0 z-50 bg-brand-dark border-b border-white/10 shadow-lg shadow-black/30">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1 flex items-center justify-between gap-6">
 
         {/* Logo */}
@@ -77,7 +77,11 @@ export function SiteHeader() {
             <Link
               key={href}
               href={href}
-              className={`px-3 py-2 rounded-lg font-semibold transition-colors lg:px-4 ${ pathname === href ? 'bg-white/10 text-white' : 'text-white/70 hover:text-white hover:bg-white/[0.08]' }`}
+              className={`px-3 py-2 rounded-lg text-sm font-semibold transition-colors lg:px-4 ${
+                pathname === href
+                  ? 'bg-white/10 text-white'
+                  : 'text-white/70 hover:text-white hover:bg-white/[0.08]'
+              }`}
             >
               {label}
             </Link>
@@ -89,15 +93,15 @@ export function SiteHeader() {
           {isLoggedIn && loyaltyPoints !== null && (
             <Link
               href="/account"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-yellow/15 text-brand-yellow text-xs font-bold tabular-nums hover:bg-brand-yellow/25 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-400 text-xs font-bold hover:bg-amber-500/30 transition-colors"
             >
-              <Sparkles size={13} aria-hidden="true" /> {loyaltyPoints.toLocaleString()} pts
+              <span aria-hidden="true">🎖️</span> {loyaltyPoints.toLocaleString()} pts
             </Link>
           )}
           {isLoggedIn ? (
             <Link
               href="/account"
-              className="px-4 py-2 font-semibold text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/[0.08]"
+              className="px-4 py-2 text-sm font-semibold text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/[0.08]"
             >
               My Account
             </Link>
@@ -105,13 +109,13 @@ export function SiteHeader() {
             <>
               <Link
                 href="/sign-in"
-                className="px-4 py-2 font-semibold text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/[0.08]"
+                className="px-4 py-2 text-sm font-semibold text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/[0.08]"
               >
                 Sign In
               </Link>
               <Link
                 href="/sign-up"
-                className="px-4 py-2 font-bold bg-brand-red hover:bg-red-700 active:bg-red-800 text-white rounded-lg transition-colors shadow-red-900/40"
+                className="px-4 py-2 text-sm font-bold bg-brand-red hover:bg-red-700 active:bg-red-800 text-white rounded-lg transition-colors shadow-md shadow-red-900/40"
               >
                 Sign Up
               </Link>
@@ -132,27 +136,31 @@ export function SiteHeader() {
 
       {/* Mobile drawer */}
       {open && (
-        <div className="border lg:hidden border-white/10 bg-brand-dark px-4 pt-3 pb-5 space-y-1">
+        <div className="lg:hidden border-t border-white/10 bg-brand-dark px-4 pt-3 pb-5 space-y-1">
           {NAV_LINKS.map(({ label, href }) => (
             <Link
               key={href}
               href={href}
               onClick={() => setOpen(false)}
-              className={`block px-4 py-3 rounded-lg font-semibold transition-colors ${ pathname === href ? 'bg-white/10 text-white' : 'text-white/70 hover:text-white hover:bg-white/[0.08]' }`}
+              className={`block px-4 py-3 rounded-lg text-sm font-semibold transition-colors ${
+                pathname === href
+                  ? 'bg-white/10 text-white'
+                  : 'text-white/70 hover:text-white hover:bg-white/[0.08]'
+              }`}
             >
               {label}
             </Link>
           ))}
-          <div className="border flex gap-2 pt-3 border-white/10 mt-3">
+          <div className="flex gap-2 pt-3 border-t border-white/10 mt-3">
             {isLoggedIn ? (
               <Link
                 href="/account"
                 onClick={() => setOpen(false)}
-                className="border flex-1 px-4 py-2.5 font-semibold text-white border-white/20 rounded-lg hover:bg-white/[0.08] transition-colors"
+                className="flex-1 text-center px-4 py-2.5 text-sm font-semibold text-white border border-white/20 rounded-lg hover:bg-white/[0.08] transition-colors"
               >
                 {loyaltyPoints !== null ? (
                   <>
-                    <Sparkles size={13} className="inline-block align-[-2px]" aria-hidden="true" /> {loyaltyPoints.toLocaleString()} pts · My Account
+                    <span aria-hidden="true">🎖️</span> {loyaltyPoints.toLocaleString()} pts · My Account
                   </>
                 ) : (
                   'My Account'
@@ -163,14 +171,14 @@ export function SiteHeader() {
                 <Link
                   href="/sign-in"
                   onClick={() => setOpen(false)}
-                  className="border flex-1 px-4 py-2.5 font-semibold text-white border-white/20 rounded-lg hover:bg-white/[0.08] transition-colors"
+                  className="flex-1 text-center px-4 py-2.5 text-sm font-semibold text-white border border-white/20 rounded-lg hover:bg-white/[0.08] transition-colors"
                 >
                   Sign In
                 </Link>
                 <Link
                   href="/sign-up"
                   onClick={() => setOpen(false)}
-                  className="flex-1 px-4 py-2.5 font-bold bg-brand-red hover:bg-red-700 text-white rounded-lg transition-colors"
+                  className="flex-1 text-center px-4 py-2.5 text-sm font-bold bg-brand-red hover:bg-red-700 text-white rounded-lg transition-colors"
                 >
                   Sign Up
                 </Link>

@@ -42,36 +42,36 @@ export default function SelectionReceipt({
   const totals = receiptTotals(basePrice, unit, qty)
 
   return (
-    <aside aria-label="Your selection" className="border bg-[#171515] rounded-2xl border-white/8 shadow-sm">
+    <aside aria-label="Your selection" className="bg-white rounded-2xl border border-zinc-100 shadow-sm">
       <div className="flex items-start justify-between gap-3 bg-brand-dark rounded-t-2xl px-5 py-4">
         <div className="flex items-start gap-3">
           <span
             aria-hidden="true"
-            className="w-8 h-8 shrink-0 rounded-full bg-brand-red text-xs font-bold flex items-center justify-center tabular-nums"
+            className="w-8 h-8 shrink-0 rounded-full bg-brand-red text-white text-xs font-bold flex items-center justify-center tabular-nums"
           >
             {number}
           </span>
           <div className="min-w-0">
             <h2 className="font-heading font-bold text-white">Your Selection</h2>
-            <p className="text-white/70">Comprehensive meal build</p>
+            <p className="text-sm text-white/70">Comprehensive meal build</p>
           </div>
         </div>
         <div className="text-right shrink-0">
-          <p className="font-bold uppercase tracking-wide text-white/70">Live total</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-white/70">Live total</p>
           {/* white, not brand red: red on #1A1A1A is 3.6:1, under 4.5:1 for 16px text */}
           <p className="text-white font-black tabular-nums">{money(totals.subtotal)}</p>
         </div>
       </div>
 
       <div className="p-5 space-y-4">
-        <div className="border flex items-center justify-between gap-3 pb-3 border-white/8">
-          <span className="font-semibold text-white">{itemName}</span>
-          <span className="tabular-nums text-white">{money(basePrice)}</span>
+        <div className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-100">
+          <span className="font-semibold text-brand-dark">{itemName}</span>
+          <span className="tabular-nums text-brand-dark">{money(basePrice)}</span>
         </div>
 
         <div className="space-y-1.5">
           {lines.length === 0 ? (
-            <p className="text-zinc-400">No changes, served as described.</p>
+            <p className="text-sm text-zinc-400">No changes, served as described.</p>
           ) : (
             lines.map((line, i) => (
               <div key={i} className="flex items-start justify-between gap-3 text-sm">
@@ -87,12 +87,12 @@ export default function SelectionReceipt({
           )}
         </div>
 
-        <div className="border flex items-center justify-between gap-3 pt-3 border-white/8">
-          <span className="font-semibold text-white">Quantity</span>
+        <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-100">
+          <span className="text-sm font-semibold text-brand-dark">Quantity</span>
           <QtyStepper value={qty} onChange={onQtyChange} label={itemName} min={1} max={99} />
         </div>
 
-        <div className="border space-y-1.5 pt-3 border-white/8 text-sm">
+        <div className="space-y-1.5 pt-3 border-t border-zinc-100 text-sm">
           <div className="flex items-center justify-between">
             <span className="text-zinc-500">Base Meal</span>
             <span className="tabular-nums text-zinc-700">{money(totals.base)}</span>
@@ -107,12 +107,12 @@ export default function SelectionReceipt({
               <span className="tabular-nums text-zinc-700">&times; {qty}</span>
             </div>
           )}
-          <div className="border flex items-center justify-between pt-1.5 border-white/8 font-bold text-white">
+          <div className="flex items-center justify-between pt-1.5 border-t border-zinc-100 font-bold text-brand-dark">
             <span>Order Subtotal</span>
             <span className="tabular-nums">{money(totals.subtotal)}</span>
           </div>
           {vat && (
-            <div className="flex items-center justify-between text-zinc-500">
+            <div className="flex items-center justify-between text-xs text-zinc-500">
               {/* Number() drops trailing zeros: 20 -> "20", 12.5 -> "12.5" */}
               <span>UK VAT included ({Number(vat.rate.toFixed(2))}%)</span>
               <span className="tabular-nums">{money(vat.amount)}</span>
@@ -146,7 +146,7 @@ export default function SelectionReceipt({
           </div>
         )}
 
-        {presetControl && <div className={showActions ? '' : 'pt-3 border-t border-white/8'}>{presetControl}</div>}
+        {presetControl && <div className={showActions ? '' : 'pt-3 border-t border-zinc-100'}>{presetControl}</div>}
       </div>
     </aside>
   )

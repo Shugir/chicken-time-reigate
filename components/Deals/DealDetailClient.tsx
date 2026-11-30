@@ -22,6 +22,7 @@ import { CartPill } from '@/components/Cart/CartPill'
 import { CartDrawer } from '@/components/Cart/CartDrawer'
 import { cartCount, cartTotal } from '@/components/Cart/totals'
 import { unitsFromPicks } from '@/components/Cart/deal-lines'
+import { isPrivateImageUrl } from '@/lib/image-url'
 import type { CartEntry } from '@/components/Cart/types'
 
 /** One picked unit. Each tap adds its own entry so units can carry different options. */
@@ -51,13 +52,13 @@ function summarise(u: PickUnit): string {
 function Skeleton() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 animate-pulse" role="status" aria-busy="true" aria-label="Loading deal">
-      <div className="h-5 w-32 bg-white/[0.06] rounded mb-6" />
+      <div className="h-5 w-32 bg-zinc-200 rounded mb-6" />
       <div className="grid lg:grid-cols-12 gap-8">
         <div className="lg:col-span-8 space-y-4">
-          <div className="h-64 bg-white/[0.06] rounded-3xl" />
-          <div className="h-40 bg-white/[0.06] rounded-2xl" />
+          <div className="h-64 bg-zinc-200 rounded-3xl" />
+          <div className="h-40 bg-zinc-200 rounded-2xl" />
         </div>
-        <div className="lg:col-span-4 h-72 bg-white/[0.06] rounded-2xl" />
+        <div className="lg:col-span-4 h-72 bg-zinc-200 rounded-2xl" />
       </div>
     </div>
   )
@@ -111,7 +112,7 @@ function DealPageContent() {
     : !deal
       ? '/order'
       : tapped && !locked && containing.length > 0
-        ? `/order/deal/${containing[0].id}?item=${tapped.id}`
+        ? `/deals/${containing[0].id}?item=${tapped.id}`
         : null
 
   useEffect(() => {
@@ -126,7 +127,7 @@ function DealPageContent() {
 
   const tabs = locked && containing.length >= 2 ? containing : []
   const switchTo = (id: string) => {
-    if (id !== deal.id) router.replace(`/order/deal/${id}?item=${locked!.id}`)
+    if (id !== deal.id) router.replace(`/deals/${id}?item=${locked!.id}`)
   }
   const onTabKey = (e: KeyboardEvent, i: number) => {
     const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]
@@ -142,11 +143,11 @@ function DealPageContent() {
   }
 
   return (
-    <div className="bg-[#171515] min-h-screen">
+    <div className="min-h-screen bg-[#FAFAFA]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-32 lg:pb-12">
         <button
           onClick={goBack}
-          className="min-h-[44px] inline-flex items-center gap-2 font-medium text-zinc-500 hover:text-white transition-colors mb-4"
+          className="min-h-[44px] inline-flex items-center gap-2 font-medium text-zinc-500 hover:text-zinc-900 transition-colors mb-4"
         >
           <ArrowLeft size={16} /> Back to menu
         </button>
@@ -173,7 +174,7 @@ function DealPageContent() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => switchTo(t.id)}
                   onKeyDown={(e) => onTabKey(e, i)}
-                  className={`border min-h-[44px] rounded-xl px-4 font-bold transition-colors ${ selected ? 'bg-brand-dark' : 'bg-[#171515] text-zinc-700 border-white/10 hover:border-zinc-400' }`}
+                  className={`border min-h-[44px] rounded-xl px-4 font-bold transition-colors ${ selected ? 'bg-[#171515] text-white border-[#171515]' : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400' }`}
                 >
                   {t.name}
                   {/* Bundles show their price; a BOGO's name already says the offer */}
@@ -441,7 +442,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
     // Matches the row's aria-controls ("unit-panel-<uid>"), so the button points at this panel
     const panelId = `unit-panel-${unit.uid}`
     return (
-      <div id={panelId} className="border rounded-xl border-white/10 bg-zinc-50/60 p-3 sm:p-4 space-y-4">
+      <div id={panelId} className="border rounded-xl border-zinc-200 bg-zinc-50 p-3 sm:p-4 space-y-4">
         <ItemOptionSections
           layout={panelLayout}
           config={itemConfig(item)}
@@ -462,7 +463,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
               onChange={(e) => updatePick(gi, unit.uid, { notes: e.target.value })}
               placeholder="No onions"
               maxLength={UNIT_NOTES_MAX}
-              className="border w-full border-white/10 rounded-xl px-3 py-2.5 min-h-[44px] sm:text-sm text-white placeholder-zinc-400 bg-[#171515] focus:outline-none focus:border-brand-red"
+              className="border w-full border-zinc-200 rounded-xl px-3 py-2.5 min-h-[44px] sm:text-sm text-zinc-900 placeholder-zinc-400 bg-white focus:outline-none focus:border-brand-red"
             />
           </div>
         )}
@@ -487,10 +488,10 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
           // A panel opened over the cards is closed with Escape, back to the Customise button
           if (e.key === 'Escape') { setDrawer(null); setExpanded(null) }
         }}
-        className="border rounded-2xl border-brand-red/25 bg-[#171515] p-3 sm:p-4 space-y-3"
+        className="border rounded-2xl border-brand-red/25 bg-white p-3 sm:p-4 space-y-3"
       >
         <div className="flex items-center justify-between gap-3">
-          <h4 id={headingId} className="font-bold text-white">
+          <h4 id={headingId} className="font-bold text-zinc-900">
             Customise {itemName}
             <span className="ml-1.5 font-normal text-zinc-500 tabular-nums">({entries.length} {entries.length === 1 ? 'unit' : 'units'})</span>
           </h4>
@@ -498,7 +499,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
             type="button"
             onClick={() => { setDrawer(null); setExpanded(null) }}
             aria-label={`Close ${itemName} customisation`}
-            className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-white/[0.03] transition-colors"
+            className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-zinc-500 hover:text-brand-red hover:bg-zinc-100 transition-colors"
           >
             <X size={16} />
           </button>
@@ -512,7 +513,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
             // An item with no optional groups has nothing to open, so its row is a plain label
             const rowId = canOpen ? `unit-panel-${unit.uid}` : undefined
             return (
-              <li key={unit.uid} className="border rounded-xl border-white/10 overflow-hidden">
+              <li key={unit.uid} className="border rounded-xl border-zinc-200 overflow-hidden bg-white">
                 <div className="flex items-center gap-2 px-3 py-2">
                   <button
                     type="button"
@@ -521,9 +522,9 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                     disabled={!canOpen}
                     className="min-w-0 flex-1 min-h-[44px] flex items-center gap-2 text-left disabled:cursor-default"
                   >
-                    <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-1 font-bold text-zinc-600 tabular-nums">#{n}</span>
+                    <span className="shrink-0 rounded-md bg-zinc-100 px-1.5 py-1 font-bold text-zinc-600 tabular-nums">#{n}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block font-semibold text-white truncate">{itemName}</span>
+                      <span className="block font-semibold text-zinc-900 truncate">{itemName}</span>
                       {summary && <span className="block text-zinc-500 truncate">{summary}</span>}
                     </span>
                     {canOpen && <ChevronDown size={14} aria-hidden="true" className={`shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />}
@@ -540,7 +541,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                         removeUnit(gi, unit.uid, next && open ? next.unit.uid : undefined)
                       }}
                       aria-label={`Remove ${itemName} #${n}`}
-                      className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-white/[0.03] transition-colors"
+                      className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-zinc-500 hover:text-brand-red hover:bg-zinc-100 transition-colors"
                     >
                       <X size={15} />
                     </button>
@@ -556,27 +557,27 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
   }
 
   const receipt = (showActions: boolean) => (
-    <aside aria-label="Your selection" className="border bg-[#171515] rounded-2xl border-white/8 shadow-sm">
-      <div className="flex items-start justify-between gap-3 bg-brand-dark rounded-t-2xl px-5 py-4">
-        <div className="flex items-start gap-3">
-          <span aria-hidden="true" className="w-8 h-8 shrink-0 rounded-full bg-brand-red text-xs font-bold flex items-center justify-center tabular-nums">
+    <aside aria-label="Your selection" className="bg-white rounded-2xl border border-zinc-200/80 shadow-sm">
+      <div className="flex items-center justify-between gap-3 bg-[#171515] rounded-t-2xl px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span aria-hidden="true" className="w-6 h-6 shrink-0 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
             {receiptNumber}
           </span>
           <div className="min-w-0">
-            <h2 className="font-heading font-bold text-white">Your Selection</h2>
-            <p className="text-white/70">{deal.name}</p>
+            <h2 className="text-xs font-semibold text-white">Your Selection</h2>
+            <p className="text-[11px] leading-tight text-white/60 truncate">{deal.name}</p>
           </div>
         </div>
         <div className="text-right shrink-0">
-          <p className="font-bold uppercase tracking-wide text-white/70">Live total</p>
-          <p className="text-white font-black tabular-nums">{money(total)}</p>
+          <p className="text-[10px] font-medium uppercase tracking-wider text-white/50">Live total</p>
+          <p className="text-base font-bold text-white tabular-nums">{money(total)}</p>
         </div>
       </div>
 
-      <div className="p-5 space-y-4">
-        <div className="space-y-3">
+      <div className="p-4 space-y-3">
+        <div className="space-y-2.5">
           {units.length === 0 && chosenUpgrades.length === 0 ? (
-            <p className="text-zinc-500">Nothing picked yet.</p>
+            <p className="text-xs text-zinc-500">Nothing picked yet.</p>
           ) : (
             <>
               {/* One block per slot, in the page's order, so the receipt reads like the deal */}
@@ -596,14 +597,14 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                 const listId = `receipt-slot-${gi}`
                 const heading = (
                   <>
-                    <span className="min-w-0 font-bold uppercase tracking-wide text-brand-red tabular-nums">
+                    <span className="min-w-0 truncate text-[11px] font-bold uppercase leading-tight tracking-wide text-brand-red tabular-nums">
                       {pad2(pos + 1)}. {groups[gi].label}
                     </span>
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
                       {extrasBadge && (
-                        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-bold tabular-nums text-zinc-600">{extrasBadge}</span>
+                        <span className="whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 tabular-nums">{extrasBadge}</span>
                       )}
-                      <span className={`rounded-full px-2 py-0.5 font-bold tabular-nums ${ met ? 'bg-emerald-50' : 'bg-brand-yellow/20 text-white' }`}>
+                      <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${ met ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-600' }`}>
                         {groupUnits.length} of {groups[gi].max_qty} selected
                       </span>
                     </span>
@@ -617,25 +618,25 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                         onClick={() => toggleSlot(gi)}
                         aria-expanded={open}
                         aria-controls={listId}
-                        className="flex w-full min-h-[36px] items-center gap-2 text-left rounded-lg -mx-1 px-1 hover:bg-white/[0.03] transition-colors"
+                        className="flex w-full min-h-[32px] items-center gap-2 text-left rounded-lg -mx-1 px-1 hover:bg-zinc-50 transition-colors"
                       >
                         {heading}
-                        <ChevronDown size={14} aria-hidden="true" className={`shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                        <ChevronDown size={14} aria-hidden="true" className={`w-3.5 h-3.5 shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />
                       </button>
                     ) : (
-                      <div className="flex min-h-[36px] items-center gap-2">{heading}</div>
+                      <div className="flex min-h-[32px] items-center gap-2">{heading}</div>
                     )}
                     {open && summaryLines.length > 0 && (
-                      <p className="mt-0.5 text-zinc-500">{summaryLines.join(' · ')}</p>
+                      <p className="mt-0.5 text-[11px] text-zinc-500">{summaryLines.join(' · ')}</p>
                     )}
-                    <ul id={listId} hidden={togglable && !open} className="border mt-1.5 space-y-1 border-white/8 pl-3">
+                    <ul id={listId} hidden={togglable && !open} className="mt-1.5 space-y-1 pl-3">
                       {groupUnits.length === 0 ? (
-                        <li className="italic text-zinc-400">Choose {groups[gi].min_qty} to unlock the deal price</li>
+                        <li className="text-[11px] italic text-zinc-400">Choose {groups[gi].min_qty} to unlock the deal price</li>
                       ) : groupUnits.map(({ u, item }) => {
                         const extras = receiptLines(customizerLayout(itemConfig(item)), itemConfig(item), u.selection, '')
                           .filter((l) => typeof l.amount === 'number')
                         return (
-                          <li key={u.uid} className="text-sm">
+                          <li key={u.uid} className="text-xs">
                             <div className="flex items-center justify-between gap-3">
                               <span className="min-w-0 flex-1 truncate text-zinc-700">{item.name}</span>
                               <span className="shrink-0 tabular-nums text-zinc-700">{money(item.price)}</span>
@@ -645,14 +646,14 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                                   type="button"
                                   onClick={() => removePick(gi, u.uid)}
                                   aria-label={`Remove ${item.name}`}
-                                  className="shrink-0 -my-1 w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-white/[0.03] transition-colors"
+                                  className="shrink-0 -my-1 w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-zinc-100 transition-colors"
                                 >
-                                  <X size={14} />
+                                  <X size={13} />
                                 </button>
                               )}
                             </div>
                             {extras.map((l, i) => (
-                              <div key={i} className="flex items-baseline gap-3 pl-3 text-zinc-500">
+                              <div key={i} className="flex items-baseline gap-3 pl-3 text-[11px] text-zinc-500">
                                 <span className="min-w-0 flex-1">{l.label}</span>
                                 <span className="shrink-0 tabular-nums">
                                   {(l.amount as number) < 0 ? `−${money(-(l.amount as number))}` : `+${money(l.amount as number)}`}
@@ -668,19 +669,19 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
               })}
               {chosenUpgrades.length > 0 && (
                 <section aria-label="Upgrades">
-                  <h3 className="font-bold uppercase tracking-wide text-brand-red">Upgrades</h3>
-                  <ul className="border mt-1.5 space-y-1 border-white/8 pl-3">
+                  <h3 className="text-[11px] font-bold uppercase leading-tight tracking-wide text-brand-red">Upgrades</h3>
+                  <ul className="mt-1.5 space-y-1 pl-3">
                     {chosenUpgrades.map((i) => (
-                      <li key={i.id} className="flex items-center justify-between gap-3 text-sm">
+                      <li key={i.id} className="flex items-center justify-between gap-3 text-xs">
                         <span className="min-w-0 flex-1 truncate text-zinc-700">{i.name} × {upgradeQty[i.id]}</span>
                         <span className="shrink-0 tabular-nums text-zinc-700">+{money(i.price * upgradeQty[i.id])}</span>
                         <button
                           type="button"
                           onClick={() => setUpgradeQty((prev) => ({ ...prev, [i.id]: 0 }))}
                           aria-label={`Remove ${i.name}`}
-                          className="shrink-0 -my-1 w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-white/[0.03] transition-colors"
+                          className="shrink-0 -my-1 w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-brand-red hover:bg-zinc-100 transition-colors"
                         >
-                          <X size={14} />
+                          <X size={13} />
                         </button>
                       </li>
                     ))}
@@ -691,20 +692,20 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
           )}
         </div>
 
-        <div className="border space-y-1.5 pt-3 border-white/8 text-sm">
-          <div className="flex items-center justify-between">
+        <div className="space-y-1.5 border-t border-zinc-100 pt-3">
+          <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-500">Items at menu price</span>
             <span className="tabular-nums text-zinc-700">{money(itemsSum)}</span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-500">Deal saving</span>
             <span className="tabular-nums text-emerald-700">−{money(saving)}</span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-500">Extras &amp; upgrades</span>
             <span className="tabular-nums text-zinc-700">+{money(extrasSum + upgradesSum)}</span>
           </div>
-          <div className="border flex items-center justify-between pt-1.5 border-white/8 font-bold text-white">
+          <div className="flex items-center justify-between border-t border-zinc-100 pt-2 text-sm font-bold text-zinc-900">
             <span>Total</span>
             <span className="tabular-nums">{money(total)}</span>
           </div>
@@ -717,18 +718,18 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
               onClick={handleAdd}
               disabled={!complete}
               aria-label={complete ? `Add ${deal.name} to order, ${money(total)}` : undefined}
-              className="w-full min-h-[44px] flex items-center justify-between gap-2 bg-brand-red hover:bg-red-700 text-white font-bold rounded-2xl px-4 py-3 transition-colors disabled:bg-zinc-200 disabled:text-zinc-500 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-between gap-2 rounded-xl bg-brand-red px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500"
             >
-              <span>{complete ? ctaLabel : `Choose your items (${chosenCount} of ${choiceTotal} selected)`}</span>
-              {complete && <span className="tabular-nums">{money(total)}</span>}
+              <span className="truncate text-left">{complete ? ctaLabel : `Choose your items (${chosenCount} of ${choiceTotal} selected)`}</span>
+              {complete && <span className="shrink-0 text-sm font-bold tabular-nums">{money(total)}</span>}
             </button>
           )}
           <button
             type="button"
             onClick={handleReset}
-            className="w-full min-h-[44px] flex items-center justify-center gap-2 text-zinc-500 hover:text-zinc-700 font-semibold transition-colors"
+            className="w-full min-h-[36px] flex items-center justify-center gap-2 text-xs font-semibold text-zinc-500 hover:text-zinc-700 transition-colors"
           >
-            <RotateCcw size={16} aria-hidden="true" />
+            <RotateCcw size={14} aria-hidden="true" />
             <span>Reset all</span>
           </button>
         </div>
@@ -742,16 +743,23 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
         {/* Left: hero + numbered groups */}
         <div className="lg:col-span-8 space-y-6 min-w-0">
           <header className="grid sm:grid-cols-2 gap-5 items-center">
-            <div className="relative aspect-[740/413] rounded-3xl overflow-hidden bg-white/[0.06]">
-              {/* Same frame and fit as the /deals storefront cards, so a deal picture is shown whole
-                  here too instead of having its sides cropped off by a 4:3 box. */}
-              <Image src={heroImage} alt={deal.imageUrl ? deal.name : heroItem?.name ?? deal.name} fill priority sizes="(max-width: 640px) 100vw, 400px" className="object-cover" />
+            <div className="relative aspect-[1376/768] rounded-3xl overflow-hidden bg-[#171515] ring-1 ring-inset ring-white/10">
+              {/* The deal artwork already carries its own name and price, so it is shown whole
+                  (object-contain) on a matching dark mount: cropping would cut off the text and
+                  the bottles at the edges. Local storage URLs skip the optimiser, which rejects
+                  private IPs. */}
+              {isPrivateImageUrl(heroImage) ? (
+                // eslint-disable-next-line @next/next/no-img-element -- local storage URLs are rejected by the optimiser (400), so a plain img is the only working path
+                <img src={heroImage} alt={deal.imageUrl ? deal.name : heroItem?.name ?? deal.name} className="absolute inset-0 h-full w-full object-contain" />
+              ) : (
+                <Image src={heroImage} alt={deal.imageUrl ? deal.name : heroItem?.name ?? deal.name} fill priority sizes="(max-width: 640px) 100vw, 400px" className="object-contain" />
+              )}
               {/* Seated on the artwork's own edge rather than overlapping it: these deal images already
                   carry the deal name and price in the top-right corner, which a corner badge covered up. */}
-              <div className="absolute bottom-3 right-3 bg-brand-red text-[11px] font-black px-3 py-1.5 rounded-xl shadow-lg">{deal.badge}</div>
+              <div className="absolute bottom-3 right-3 bg-brand-red text-[11px] font-black px-3 py-1.5 rounded-xl shadow-lg text-white">{deal.badge}</div>
             </div>
             <div>
-              <h1 className="font-heading font-black text-white leading-tight">{deal.name}</h1>
+              <h1 className="font-heading font-black text-zinc-900 leading-tight">{deal.name}</h1>
               <ol className="mt-3 space-y-0.5 text-zinc-700 tabular-nums">
                 {itemLines.map((line) => <li key={line}>{line}</li>)}
               </ol>
@@ -769,15 +777,16 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
             // Filled as standard: nothing to choose here, so it never asks the customer to select
             const isStandard = standardSlots.has(gi)
             return (
-              <section key={gi} aria-labelledby={titleId} className="border bg-[#171515] rounded-2xl border-white/8">
+              <section key={gi} aria-labelledby={titleId} className="bg-white rounded-2xl border border-zinc-200/80">
                 <GroupHeader
                   number={pad2(pos + 1)}
                   title={group.label}
                   subtitle={gi === lockedIndex ? 'Your choice. Set its options below.' : isStandard ? 'Included as standard. Customise it below if you like.' : `${count} of ${need} selected`}
                   titleId={titleId}
+                  light
                   right={
                     // What the slot asks for and what it costs, so the customer sees what the deal covers
-                    <span className={`ml-auto rounded-full px-2.5 py-1 font-bold ${ isStandard || count >= group.min_qty ? 'bg-brand-red' : 'bg-brand-yellow text-white' }`}>
+                    <span className={`ml-auto rounded-full px-2.5 py-1 font-bold ${ isStandard || count >= group.min_qty ? 'bg-brand-red text-white' : 'bg-zinc-100 text-zinc-700' }`}>
                       {isStandard
                         ? `Included as standard · ${group.note}`
                         : count >= group.min_qty ? `${count} Selected · ${group.note}` : `Select ${need} ${need === '1' ? 'item' : 'items'} · ${group.note}`}
@@ -799,10 +808,15 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                       return (
                         <div
                           key={item.id}
-                          className={`relative min-w-0 rounded-xl border-2 overflow-hidden ${ qty > 0 ? 'border-brand-red' : 'border-white/10 bg-[#171515]' }`}
+                          className={`relative min-w-0 rounded-xl border-2 overflow-hidden ${ qty > 0 ? 'border-brand-red' : 'border-zinc-200 bg-white' }`}
                         >
-                          <div className="relative w-full aspect-[4/3] bg-white/[0.06]">
-                            <Image src={item.image} alt="" fill className="object-cover" sizes="200px" />
+                          <div className="relative w-full aspect-[4/3] bg-zinc-50">
+                            {isPrivateImageUrl(item.image) ? (
+                              // eslint-disable-next-line @next/next/no-img-element -- see the hero comment
+                              <img src={item.image || undefined} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                            ) : (
+                              <Image src={item.image} alt="" fill className="object-cover" sizes="200px" />
+                            )}
                             {qty > 0 && (
                               <span className="absolute top-1.5 right-1.5 min-w-[22px] h-[22px] px-1.5 rounded-full bg-brand-red text-[11px] font-bold flex items-center justify-center tabular-nums">
                                 {qty}
@@ -810,17 +824,17 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                             )}
                           </div>
                           <div className="p-2 sm:p-2.5 space-y-2">
-                            <p className={`text-xs sm:text-sm font-semibold leading-tight break-words ${qty > 0 ? 'text-brand-red' : 'text-white'}`}>
+                            <p className={`text-xs sm:text-sm font-semibold leading-tight break-words ${qty > 0 ? 'text-brand-red' : 'text-zinc-900'}`}>
                               {item.name}
                             </p>
                             {isStandard ? (
                               // Filled by the deal itself: a fixed quantity, shown rather than offered,
                               // so the standard fill cannot be broken by a stray tap
-                              <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-1 font-bold text-zinc-600 tabular-nums">
+                              <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-1 font-bold text-zinc-700 tabular-nums">
                                 Qty: {Math.max(1, group.min_qty)} · Standard
                               </span>
                             ) : (
-                              <div className="rounded-lg bg-white/[0.03] p-0.5 flex items-center justify-between gap-1">
+                              <div className="rounded-lg bg-zinc-50 p-0.5 flex items-center justify-between gap-1">
                                 <button
                                   type="button"
                                   onClick={() => setPicks((prev) => ({ ...prev, [gi]: setItemQty(prev[gi] ?? [], item.id, qty - 1, () => ({
@@ -828,13 +842,13 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                                   })) }))}
                                   disabled={!step.canDecrement}
                                   aria-label={`Remove one ${item.name}`}
-                                  className="border w-9 h-9 rounded-md bg-[#171515] border-white/10 flex items-center justify-center text-zinc-600 hover:border-zinc-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                  className="w-9 h-9 rounded-md bg-white border border-zinc-200 flex items-center justify-center text-zinc-700 hover:border-zinc-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                 >
                                   <Minus size={14} />
                                 </button>
-                                <span className="min-w-0 font-bold text-white tabular-nums" aria-live="polite">
+                                <span className="min-w-0 font-bold text-zinc-900 tabular-nums" aria-live="polite">
                                   {qty}
-                                  {step.hint && <span className="block font-semibold uppercase text-zinc-400">{step.hint}</span>}
+                                  {step.hint && <span className="block font-semibold uppercase text-zinc-500">{step.hint}</span>}
                                 </span>
                                 <button
                                   type="button"
@@ -858,12 +872,12 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                                 }}
                                 aria-expanded={drawerOpen}
                                 aria-controls={drawerId}
-                                className={`w-full min-h-[36px] rounded-lg border flex items-center justify-center gap-1.5 sm:text-xs font-bold transition-colors ${ drawerOpen ? 'border-brand-red bg-brand-red' : 'border-white/10 text-brand-red hover:border-brand-red hover:bg-brand-red/5' }`}
+                                className={`w-full min-h-[36px] rounded-lg border flex items-center justify-center gap-1.5 sm:text-xs font-bold transition-colors ${ drawerOpen ? 'border-brand-red bg-brand-red text-white' : 'border-zinc-200 text-brand-red hover:border-brand-red hover:bg-brand-red/5' }`}
                               >
                                 <SlidersHorizontal size={13} aria-hidden="true" />
                                 <span>Customise</span>
                                 {customised > 0 && (
-                                  <span className={`rounded-full px-1.5 tabular-nums ${ drawerOpen ? 'bg-[#171515]' : 'bg-brand-red text-white' }`}>
+                                  <span className={`rounded-full px-1.5 tabular-nums ${ drawerOpen ? 'bg-white text-brand-red' : 'bg-brand-red text-white' }`}>
                                     {customised}
                                   </span>
                                 )}
@@ -886,12 +900,13 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
           })}
 
           {showOptional && locked && lockedUnit && lockedConfig && (
-            <section aria-labelledby="deal-optional" className="border bg-[#171515] rounded-2xl border-white/8">
+            <section aria-labelledby="deal-optional" className="bg-white rounded-2xl border border-zinc-200/80">
               <GroupHeader
                 number={optionalNumber}
                 title="Optional"
                 subtitle={`Extras for your ${locked.name}, at their listed price`}
                 titleId="deal-optional"
+                light
               />
               <div className="p-3 sm:p-5 space-y-4">
                 {optionalLayout.length > 0 && (
@@ -915,7 +930,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
                     onChange={(e) => updatePick(lockedIndex, LOCKED_UID, { notes: e.target.value })}
                     placeholder="No onions"
                     maxLength={UNIT_NOTES_MAX}
-                    className="border w-full border-white/10 rounded-xl px-3 py-2.5 min-h-[44px] sm:text-sm text-white placeholder-zinc-400 bg-[#171515] focus:outline-none focus:border-brand-red"
+                    className="border w-full border-zinc-200 rounded-xl px-3 py-2.5 min-h-[44px] sm:text-sm text-zinc-900 placeholder-zinc-400 bg-white focus:outline-none focus:border-brand-red"
                   />
                 </div>
               </div>
@@ -923,12 +938,13 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
           )}
 
           {upgradeItems.length > 0 && (
-            <section aria-labelledby="deal-upgrades" className="border bg-[#171515] rounded-2xl border-white/8">
+            <section aria-labelledby="deal-upgrades" className="bg-white rounded-2xl border border-zinc-200/80">
               <GroupHeader
                 number={upgradesNumber}
                 title={deal.config.upgrades?.label || 'Upgrade your deal'}
                 subtitle="Added at the normal menu price"
                 titleId="deal-upgrades"
+                light
                 right={chosenUpgrades.length > 0 && (
                   <span className="shrink-0 rounded-full px-2.5 py-1 bg-brand-red text-xs font-bold">
                     {chosenUpgrades.reduce((n, i) => n + upgradeQty[i.id], 0)} Selected
@@ -938,11 +954,16 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
               <div className="p-3 sm:p-5 divide-zinc-100">
                 {upgradeItems.map((item) => (
                   <div key={item.id} className="flex items-center gap-3 py-2">
-                    <div className="relative w-12 h-12 shrink-0 rounded-lg overflow-hidden bg-white/[0.06]">
-                      <Image src={item.image} alt="" fill className="object-cover" sizes="48px" />
+                    <div className="relative w-12 h-12 shrink-0 rounded-lg overflow-hidden bg-zinc-50">
+                      {isPrivateImageUrl(item.image) ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- see the hero comment
+                        <img src={item.image || undefined} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                      ) : (
+                        <Image src={item.image} alt="" fill className="object-cover" sizes="48px" />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-white truncate">{item.name}</p>
+                      <p className="font-semibold text-zinc-900 truncate">{item.name}</p>
                       <p className="text-zinc-500 tabular-nums">+{money(item.price)}</p>
                     </div>
                     <QtyStepper
@@ -982,7 +1003,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
       )}
 
       {/* Mobile sticky bottom bar */}
-      <div className="border lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#171515] border-white/8 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="border lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-zinc-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={handleAdd}

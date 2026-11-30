@@ -20,17 +20,17 @@ export default function CheckoutPage() {
 
   if (s.hydrated && s.cartItems.length === 0) {
     return (
-      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center bg-[#0f0d0d]">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/5">
+      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 bg-white px-6 text-center dark:bg-[#0f0d0d]">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-zinc-100 dark:bg-white/5">
           <ShoppingCart size={26} className="text-zinc-400" aria-hidden="true" />
         </div>
-        <p className="font-semibold text-white">Your cart is empty</p>
-        <p className="max-w-xs text-zinc-400">
+        <p className="text-base font-semibold text-brand-dark dark:text-white">Your cart is empty</p>
+        <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400">
           Add something from the menu and it will show up here.
         </p>
         <Link
           href="/order"
-          className="mt-1 inline-flex min-h-[44px] items-center rounded-xl bg-brand-red px-5 font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-brand-red"
+          className="mt-1 inline-flex min-h-[44px] items-center rounded-xl bg-brand-red px-5 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
         >
           Browse the menu
         </Link>
@@ -65,12 +65,12 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-[70vh] bg-[#0f0d0d] text-white">
+    <div className="min-h-[70vh] bg-white text-brand-dark dark:bg-[#0f0d0d] dark:text-white">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="mb-5">
           <Link
             href="/order"
-            className="transition-colors text-zinc-400 hover:text-white focus-visible:outline-none focus-visible:ring-brand-red rounded"
+            className="text-xs text-zinc-500 transition-colors hover:text-brand-dark dark:text-zinc-400 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red rounded"
           >
             ← Back to menu
           </Link>

@@ -50,10 +50,10 @@ export function CookieConsent({
       role="dialog"
       aria-live="polite"
       aria-label="Cookie consent"
-      className="border fixed inset-x-0 bottom-0 z-[60] border-white/10 bg-brand-dark px-4 py-4 text-white shadow-2xl sm:px-6"
+      className="fixed inset-x-0 bottom-0 z-[60] border-t border-white/10 bg-brand-dark px-4 py-4 text-white shadow-2xl sm:px-6"
     >
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="leading-relaxed text-white/80">
+        <p className="text-sm leading-relaxed text-white/80">
           We use cookies to measure how the site is used so we can improve it. You can
           accept or decline, and change your mind at any time on our{' '}
           <a href="/cookies" className="font-semibold text-white underline underline-offset-2">
@@ -65,14 +65,14 @@ export function CookieConsent({
           <button
             type="button"
             onClick={() => decide('denied')}
-            className="border min-h-[44px] rounded-xl border-white/25 px-5 font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-white"
+            className="min-h-[44px] rounded-xl border border-white/25 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Decline
           </button>
           <button
             type="button"
             onClick={() => decide('granted')}
-            className="min-h-[44px] rounded-xl bg-brand-red px-5 font-bold text-white transition-colors hover:bg-brand-red/90 focus-visible:outline-white"
+            className="min-h-[44px] rounded-xl bg-brand-red px-5 text-sm font-bold text-white transition-colors hover:bg-brand-red/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Accept
           </button>

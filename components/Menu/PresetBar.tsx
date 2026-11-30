@@ -29,16 +29,16 @@ export default function PresetBar({
 
   return (
     <section aria-label="Your presets" className="flex flex-wrap items-center gap-2">
-      <span className="font-semibold text-white">Your presets:</span>
+      <span className="text-sm font-semibold text-brand-dark">Your presets:</span>
       {presets.map((p) => {
         const confirming = confirmId === p.id
         return (
-          <span key={p.id} className="border inline-flex items-center rounded-2xl border-white/10 bg-[#171515]">
+          <span key={p.id} className="inline-flex items-center rounded-2xl border border-zinc-200 bg-white">
             <button
               type="button"
               onClick={() => onApply(p)}
               aria-label={`Apply preset ${p.name}`}
-              className="min-h-[44px] pl-3 pr-1 font-semibold text-white hover:text-brand-red transition-colors"
+              className="min-h-[44px] pl-3 pr-1 text-sm font-semibold text-brand-dark hover:text-brand-red transition-colors"
             >
               {p.name}
             </button>
@@ -52,7 +52,11 @@ export default function PresetBar({
               }}
               onBlur={() => { if (confirming) setConfirmId(null) }}
               aria-label={confirming ? `Confirm delete preset ${p.name}` : `Delete preset ${p.name}`}
-              className={`min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors ${ confirming ? 'px-3 rounded-r-2xl bg-brand-red text-sm font-bold' : 'text-zinc-400 hover:text-brand-red' }`}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors ${
+                confirming
+                  ? 'px-3 rounded-r-2xl bg-brand-red text-white text-sm font-bold'
+                  : 'text-zinc-400 hover:text-brand-red'
+              }`}
             >
               {confirming ? 'Delete?' : <X size={16} aria-hidden="true" />}
             </button>
@@ -134,10 +138,10 @@ export function SavePresetControl({
         aria-label="Preset name"
         placeholder="Name this build"
         autoFocus
-        className="border w-full min-h-[44px] rounded-xl border-white/10 px-3 text-white focus:outline-none focus:ring-brand-red"
+        className="w-full min-h-[44px] rounded-xl border border-zinc-200 px-3 text-sm text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-red"
       />
       {atLimit && (
-        <p className="text-zinc-500">
+        <p className="text-xs text-zinc-500">
           You have {PRESETS_PER_ITEM_MAX} presets for this item. Use an existing name to replace one, or delete one first.
         </p>
       )}
@@ -154,7 +158,7 @@ export function SavePresetControl({
         <button
           type="button"
           onClick={close}
-          className="border flex-1 min-h-[44px] rounded-2xl border-white/10 text-zinc-600 font-semibold hover:bg-white/[0.03] transition-colors"
+          className="flex-1 min-h-[44px] rounded-2xl border border-zinc-200 text-zinc-600 font-semibold hover:bg-zinc-50 transition-colors"
         >
           Cancel
         </button>

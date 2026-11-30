@@ -7,7 +7,8 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
-  Menu, X, Megaphone,
+  Megaphone,
+  Menu, X,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
 import { usePermissions } from './permissions-provider'
@@ -18,6 +19,8 @@ const NAV_GROUPS = [
     items: [
       { id: 'dashboard',  label: 'Dashboard',      icon: LayoutDashboard, href: '/admin/dashboard',  permission: 'Dashboard'     },
       { id: 'analytics',  label: 'Analytics',      icon: TrendingUp,      href: '/admin/analytics',  permission: 'Analytics'     },
+      // Same gate as the page itself (app/admin/marketing checks StoreSettings), so the
+      // link is visible to exactly the people who can open it.
       { id: 'marketing',  label: 'Marketing & SEO', icon: Megaphone,      href: '/admin/marketing',  permission: 'StoreSettings' },
     ],
   },
@@ -159,7 +162,7 @@ export default function AdminSidebar() {
                       aria-current={active ? 'page' : undefined}
                       className={`w-full flex items-center gap-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
                         active
-                          ? 'border bg-brand-red/10 text-white border-l-[3px] border-brand-red rounded-r-xl pl-[9px] pr-3'
+                          ? 'bg-brand-red/10 text-white border-l-[3px] border-brand-red rounded-r-xl pl-[9px] pr-3'
                           : 'rounded-xl text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900 border-l-[3px] border-transparent pl-[9px] pr-3'
                       }`}
                     >

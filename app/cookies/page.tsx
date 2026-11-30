@@ -45,31 +45,31 @@ export default async function CookiesPage() {
   })
 
   return (
-    <div className="min-h-screen bg-[#171515]">
+    <div className="min-h-screen bg-white">
       <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-        <h1 className="font-heading font-black text-white mb-2">Cookie Policy</h1>
-        <p className="text-zinc-400 mb-10">
+        <h1 className="font-heading font-black text-4xl text-brand-dark mb-2">Cookie Policy</h1>
+        <p className="text-sm text-gray-500 mb-10">
           What is stored on your device when you use this site. Last updated November 2026.
         </p>
 
-        <div className="space-y-10 leading-relaxed text-gray-700">
+        <div className="space-y-10 text-[15px] leading-relaxed text-gray-700">
           <section>
-            <h2 className="font-heading font-bold text-white mb-3">Strictly necessary</h2>
+            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Strictly necessary</h2>
             <p className="mb-3">
               These keep the site working. They cannot be switched off because the site would stop
               behaving correctly without them.
             </p>
             <div className="overflow-x-auto">
-              <table className="border w-full text-sm border-white/8 rounded-xl overflow-hidden">
+              <table className="w-full text-sm border border-gray-100 rounded-xl overflow-hidden">
                 <caption className="sr-only">Strictly necessary cookies and storage</caption>
-                <thead className="bg-white/[0.03] text-left">
+                <thead className="bg-gray-50 text-left">
                   <tr>
-                    <th scope="col" className="px-4 py-3 font-bold text-white">Name</th>
-                    <th scope="col" className="px-4 py-3 font-bold text-white">Purpose</th>
-                    <th scope="col" className="px-4 py-3 font-bold text-white">Lifetime</th>
+                    <th scope="col" className="px-4 py-3 font-bold text-brand-dark">Name</th>
+                    <th scope="col" className="px-4 py-3 font-bold text-brand-dark">Purpose</th>
+                    <th scope="col" className="px-4 py-3 font-bold text-brand-dark">Lifetime</th>
                   </tr>
                 </thead>
-                <tbody className="divide-gray-100">
+                <tbody className="divide-y divide-gray-100">
                   {NECESSARY.map((row) => (
                     <tr key={row.name}>
                       <td className="px-4 py-3 font-mono text-xs">{row.name}</td>
@@ -83,7 +83,7 @@ export default async function CookiesPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-white mb-3">Optional analytics</h2>
+            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Optional analytics</h2>
             {analyticsOn ? (
               <p>
                 We use analytics to understand how the site is used so we can improve it. These
@@ -100,7 +100,7 @@ export default async function CookiesPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-white mb-3">Managing cookies</h2>
+            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Managing cookies</h2>
             <p>
               Every browser lets you block or delete cookies and site data. Doing so may sign you out
               and empty your basket. To withdraw analytics consent, clear this site&apos;s storage; the
@@ -109,7 +109,7 @@ export default async function CookiesPage() {
           </section>
 
           <section>
-            <h2 className="font-heading font-bold text-white mb-3">More information</h2>
+            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">More information</h2>
             <p>
               How we handle personal data is covered in our{' '}
               <Link href="/privacy" className="text-brand-red font-semibold hover:underline">privacy policy</Link>.
@@ -118,8 +118,8 @@ export default async function CookiesPage() {
           </section>
         </div>
 
-        <div className="border mt-14 pt-8 border-white/8">
-          <Link href="/" className="font-bold text-sm hover:underline">
+        <div className="mt-14 pt-8 border-t border-gray-100">
+          <Link href="/" className="text-brand-red font-bold text-sm hover:underline">
             Back to home
           </Link>
         </div>

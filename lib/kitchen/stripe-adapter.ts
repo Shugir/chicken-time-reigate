@@ -75,7 +75,12 @@ export async function retrieveCheckoutSession(sessionId: string): Promise<Retrie
 
   let session: Awaited<ReturnType<Stripe['checkout']['sessions']['retrieve']>>
   try {
-    session = await clientFor().stripe.checkout.sessions.retrieve(sessionId)
+    // `payment_intent` MUST be expanded: a manual-capture session reports
+    // `payment_status: 'unpaid'` while the card is authorised and held, and the
+    // intent's own status (`requires_capture`) is the only evidence of that. Without
+    // the expand, Stripe returns a bare id string with no status, so a real
+    // authorisation reads as "not authorised" and the order never advances.
+    session = await clientFor().stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
   } catch (err) {
     // Stripe's own 404 for an unknown id. Anything else (auth, network, rate
     // limit) is a real failure and propagates.

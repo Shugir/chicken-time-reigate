@@ -10,7 +10,7 @@ export default function Page() {
     <Suspense
       fallback={
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-          <div className="h-52 animate-pulse rounded-3xl bg-white/[0.06]" />
+          <div className="h-52 animate-pulse rounded-3xl bg-zinc-200 dark:bg-white/[0.06]" />
         </div>
       }
     >

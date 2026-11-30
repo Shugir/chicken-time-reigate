@@ -35,9 +35,9 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
   const isPickup = (order.order_type ?? 'delivery') === 'pickup'
 
   return (
-    <div className="receipt-print hidden print:block w-[80mm] bg-[#171515] font-mono text-xs p-3">
+    <div className="receipt-print hidden print:block w-[80mm] text-black bg-white font-mono text-xs p-3">
       {isPickup && (
-        <div className="border text-center mb-2 border-black pb-2">
+        <div className="text-center mb-2 border-b-2 border-black pb-2">
           <p className="font-black text-base tracking-widest uppercase">*** COLLECTION ***</p>
         </div>
       )}
@@ -47,7 +47,7 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
         <p className="text-xs mt-1">01737 000 000</p>
         <p className="text-xs">chickentimesurrey.co.uk</p>
       </div>
-      <div className="border border-black my-2" />
+      <div className="border-t border-dashed border-black my-2" />
       <div className="flex justify-between mb-0.5">
         <span>Order</span>
         <span className="font-black">#{order.id.slice(-6).toUpperCase()}</span>
@@ -72,7 +72,7 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
           <span>{order.customer_phone}</span>
         </div>
       )}
-      <div className="border border-black my-2" />
+      <div className="border-t border-dashed border-black my-2" />
       <div className="mb-2">
         {items.map((item) => (
           <div key={item.id} className="mb-2">
@@ -80,7 +80,7 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
               <span className="font-bold">{item.quantity}x {item.item_name ?? 'Item'}</span>
               <span className="font-bold">£{(item.unit_price * item.quantity).toFixed(2)}</span>
             </div>
-            <div className="flex justify-between text-zinc-400 pl-2">
+            <div className="flex justify-between text-gray-500 pl-2">
               <span>@ £{item.unit_price.toFixed(2)} each</span>
             </div>
             {item.spicy_level && (
@@ -89,28 +89,28 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
               </div>
             )}
             {(item.removals ?? []).length > 0 && (item.removals ?? []).map((r) => (
-              <div key={r} className="pl-2 text-zinc-400" style={{ fontSize: '10px' }}>
+              <div key={r} className="pl-2 text-gray-500" style={{ fontSize: '10px' }}>
                 - No {r}
               </div>
             ))}
             {(item.additions ?? []).map((a) => (
-              <div key={a} className="pl-2 text-zinc-400" style={{ fontSize: '10px' }}>
+              <div key={a} className="pl-2 text-gray-600" style={{ fontSize: '10px' }}>
                 + {a}
               </div>
             ))}
             {(item.extras ?? []).length > 0 && (item.extras ?? []).map((e) => (
-              <div key={`${e.category ?? ''}-${e.name}`} className="flex justify-between pl-2 text-zinc-400" style={{ fontSize: '10px' }}>
+              <div key={`${e.category ?? ''}-${e.name}`} className="flex justify-between pl-2 text-gray-600" style={{ fontSize: '10px' }}>
                 <span>+ {formatExtra(e)}</span>
                 <span>£{(e.price * extraQty(e)).toFixed(2)}</span>
               </div>
             ))}
             {item.notes && (
-              <div className="pl-2 text-zinc-400 italic" style={{ fontSize: '10px' }}>{item.notes}</div>
+              <div className="pl-2 text-gray-600 italic" style={{ fontSize: '10px' }}>{item.notes}</div>
             )}
           </div>
         ))}
       </div>
-      <div className="border border-black my-2" />
+      <div className="border-t border-dashed border-black my-2" />
       <div className="flex justify-between mb-0.5">
         <span>Subtotal</span>
         <span>£{subtotal.toFixed(2)}</span>
@@ -119,14 +119,14 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
         <span>{isPickup ? 'Collection' : 'Delivery'}</span>
         <span>{isPickup ? 'FREE' : `£${(order.total_amount - subtotal).toFixed(2)}`}</span>
       </div>
-      <div className="border flex justify-between font-black text-sm border-black pt-1 mt-1">
+      <div className="flex justify-between font-black text-sm border-t border-black pt-1 mt-1">
         <span>TOTAL</span>
         <span>£{order.total_amount.toFixed(2)}</span>
       </div>
 
       {isPickup ? (
         <>
-          <div className="border border-black mt-3 pt-2 text-center">
+          <div className="border-t-2 border-black mt-3 pt-2 text-center">
             <p className="font-black text-base tracking-widest uppercase mb-2">*** COLLECTION ***</p>
             {order.customer_name && (
               <p className="font-black text-sm leading-snug">{order.customer_name}</p>
@@ -135,17 +135,17 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
               <p className="font-black text-sm leading-snug">{order.customer_phone}</p>
             )}
             {order.customer_notes && (
-              <p className="border font-bold text-xs mt-1 border-black px-1 py-0.5 uppercase tracking-wide">
+              <p className="font-bold text-xs mt-1 border border-black px-1 py-0.5 uppercase tracking-wide">
                 NOTE: {order.customer_notes}
               </p>
             )}
           </div>
-          <div className="border border-black mt-3 mb-2" />
+          <div className="border-t border-dashed border-black mt-3 mb-2" />
         </>
       ) : order.delivery_address ? (
         <>
-          <div className="border border-black mt-3 pt-2">
-            <p className="font-black text-xs tracking-widest uppercase mb-2">
+          <div className="border-t border-black mt-3 pt-2">
+            <p className="text-center font-black text-xs tracking-widest uppercase mb-2">
               --- DELIVERY DETAILS ---
             </p>
             {order.customer_name && (
@@ -161,20 +161,20 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
               </p>
             )}
             {order.customer_notes && (
-              <p className="border font-bold text-xs mt-1 border-black px-1 py-0.5 uppercase tracking-wide">
+              <p className="font-bold text-xs mt-1 border border-black px-1 py-0.5 uppercase tracking-wide">
                 NOTE: {order.customer_notes}
               </p>
             )}
           </div>
-          <div className="border border-black mt-3 mb-2" />
+          <div className="border-t border-dashed border-black mt-3 mb-2" />
         </>
       ) : (
-        <div className="border border-black my-3" />
+        <div className="border-t border-dashed border-black my-3" />
       )}
       <div className="text-center">
         <p className="font-bold">Thank you for your order!</p>
-        <p className="mt-1 text-zinc-400">We hope to see you again soon.</p>
-        <p className="mt-2 text-zinc-400">VAT Reg: GB 000 0000 00</p>
+        <p className="mt-1 text-gray-500">We hope to see you again soon.</p>
+        <p className="mt-2 text-gray-400">VAT Reg: GB 000 0000 00</p>
       </div>
     </div>
   )

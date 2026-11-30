@@ -10,7 +10,7 @@ import toast from 'react-hot-toast'
 import { escapeHtml } from '@/lib/utils/escape-html'
 import { formatExtra } from '@/lib/order-modifiers'
 import { buildReorderLines, type ReorderMenuRow } from '@/lib/reorder'
-import { isLiveStatus } from '@/lib/account/order-progress'
+import { isLiveStatus, isStaleAbandoned } from '@/lib/account/order-progress'
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { AccountHero } from '@/components/account/AccountHero'
 import { AccountTabs } from '@/components/account/AccountTabs'
@@ -99,7 +99,7 @@ export default function AccountPage() {
       .not('status', 'eq', 'delivered')
       .or('delivery_status.is.null,delivery_status.not.in.(delivered,failed)')
       .order('created_at', { ascending: false })
-    setActiveOrders((data ?? []) as Order[])
+    setActiveOrders(((data ?? []) as Order[]).filter((o) => !isStaleAbandoned(o)))
     setActiveLoading(false)
     setActiveRefreshedAt(new Date())
   }, [])

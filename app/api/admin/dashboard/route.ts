@@ -35,7 +35,7 @@ export async function GET() {
   const yesterdayStart = startOfDay(new Date(todayStart.getTime() - 86_400_000))
   const weekStart      = startOfDay(new Date(todayStart.getTime() - 6 * 86_400_000))
 
-  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes] = await Promise.all([
+  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes] = await Promise.all([
     supabaseAdmin
       .from('orders')
       .select('id, status, order_type, total_amount, driver_id, created_at, order_items(item_name, quantity, unit_price)')
@@ -62,6 +62,12 @@ export async function GET() {
       .select('id, status, order_type, total_amount, created_at, customer_name, order_items(item_name, quantity)')
       .order('created_at', { ascending: false })
       .limit(8),
+    // Every order still awaiting the shop, whatever day it was placed. "To accept" is a
+    // work queue, not a daily metric: an order placed at 23:59 must not vanish at midnight.
+    supabaseAdmin
+      .from('orders')
+      .select('id, status')
+      .eq('status', 'pending_approval'),
   ])
 
   const today     = (todayRes.data ?? []) as OrderRow[]
@@ -81,7 +87,9 @@ export async function GET() {
 
   // ── Live pipeline (today) ──────────────────────────────────────────────────
   // Shared with the Kitchen Display: only `pending_approval` is waiting on a human.
+  // That one counter comes from the whole queue, so it survives midnight.
   const pipeline = countPipeline(today)
+  pipeline.pending_approval = (awaitingRes.data ?? []).length
 
   // Deliveries that still have no driver assigned and are not finished.
   const unassignedDeliveries = today.filter(

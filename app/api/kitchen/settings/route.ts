@@ -22,7 +22,7 @@ export async function GET() {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ auto_accept_orders: data?.auto_accept_orders ?? true })
+  return NextResponse.json({ auto_accept_orders: data?.auto_accept_orders ?? false })
 }
 
 export async function PATCH(request: NextRequest) {
@@ -44,5 +44,5 @@ export async function PATCH(request: NextRequest) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ auto_accept_orders: data?.auto_accept_orders ?? true })
+  return NextResponse.json({ auto_accept_orders: data?.auto_accept_orders ?? false })
 }

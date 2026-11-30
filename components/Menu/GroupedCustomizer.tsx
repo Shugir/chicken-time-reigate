@@ -67,16 +67,18 @@ function CardBody({ opt, hint, hintClass = 'text-zinc-500', nameClass = 'text-br
   )
 }
 
-export function GroupHeader({ number, title, subtitle, titleId, right }: {
+export function GroupHeader({ number, title, subtitle, titleId, right, light = false }: {
   number: string
   title: string
   subtitle: string
   titleId: string
   right?: React.ReactNode
+  /** Light theme: a white header with a hairline instead of the dark bar. */
+  light?: boolean
 }) {
   return (
     // flex-wrap: on a narrow screen a wide right-hand chip drops to its own row instead of squeezing the title
-    <div className="flex flex-wrap items-start gap-3 bg-brand-dark rounded-t-2xl px-5 py-4">
+    <div className={`flex flex-wrap items-start gap-3 rounded-t-2xl px-5 py-4 ${light ? 'bg-white border-b border-zinc-200/80' : 'bg-brand-dark'}`}>
       <span
         aria-hidden="true"
         className="w-8 h-8 shrink-0 rounded-full bg-brand-red text-white text-xs font-bold flex items-center justify-center tabular-nums"
@@ -84,8 +86,8 @@ export function GroupHeader({ number, title, subtitle, titleId, right }: {
         {number}
       </span>
       <div className="min-w-[9rem] flex-1">
-        <h2 id={titleId} className="font-heading font-bold text-white">{title}</h2>
-        <p className="text-sm text-white/70">{subtitle}</p>
+        <h2 id={titleId} className={`font-heading font-bold ${light ? 'text-zinc-900' : 'text-white'}`}>{title}</h2>
+        <p className={`text-sm ${light ? 'text-zinc-500' : 'text-white/70'}`}>{subtitle}</p>
       </div>
       {right}
     </div>
