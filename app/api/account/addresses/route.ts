@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { chooseDefault, validateAddressInput } from '@/lib/account/address-book'
+import { resolveContact } from '@/lib/account/resolve-contact'
 import {
   ADDRESS_COLUMNS,
   findDuplicate,
@@ -20,19 +21,32 @@ export async function GET(request: NextRequest) {
   const userId = await signedInUserId(request)
   if (!userId) return NextResponse.json({ error: 'Sign in to see your addresses' }, { status: 401 })
 
-  const [{ data: profile }, addresses] = await Promise.all([
+  const [{ data: profile }, addresses, { data: lastOrder }, { data: authUser }] = await Promise.all([
     supabaseAdmin.from('profiles').select('full_name, phone').eq('id', userId).maybeSingle(),
     listAddresses(userId),
+    // The last order the customer actually placed: the fallback when the profile was
+    // never filled in, which is the common case (nothing wrote phone until now).
+    supabaseAdmin
+      .from('orders')
+      .select('customer_name, customer_phone')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabaseAdmin.auth.admin.getUserById(userId),
   ])
 
-  const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId)
+  // Each field walks profile -> sign-up metadata -> last order, so a null profile phone
+  // no longer hides a name or number that is already known.
+  const contact = resolveContact({
+    profile: profile as { full_name: string | null; phone: string | null } | null,
+    metadata: (authUser?.user?.user_metadata ?? null) as Record<string, unknown> | null,
+    lastOrder: lastOrder as { customer_name: string | null; customer_phone: string | null } | null,
+    email: authUser?.user?.email ?? null,
+  })
 
   return NextResponse.json({
-    contact: {
-      full_name: (profile as { full_name?: string | null } | null)?.full_name ?? null,
-      phone: (profile as { phone?: string | null } | null)?.phone ?? null,
-      email: authUser?.user?.email ?? null,
-    },
+    contact,
     // Default first, then most recently updated.
     addresses,
   })

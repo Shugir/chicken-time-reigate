@@ -32,10 +32,13 @@ export async function saveCheckoutContactAndAddress(
       .eq('id', userId)
       .maybeSingle()
 
-    if (profile) {
-      await supabaseAdmin.from('profiles').update(payload.contact).eq('id', userId)
-    } else {
-      await supabaseAdmin.from('profiles').insert({ id: userId, ...payload.contact })
+    // The write result is checked, not ignored: a refused update (a missing policy, say)
+    // used to fail silently and left the customer with no name at the next checkout.
+    const written = profile
+      ? await supabaseAdmin.from('profiles').update(payload.contact).eq('id', userId)
+      : await supabaseAdmin.from('profiles').insert({ id: userId, ...payload.contact })
+    if (written.error) {
+      console.error('Checkout: profile contact save failed (order unaffected)', written.error.message)
     }
   }
 
@@ -45,11 +48,12 @@ export async function saveCheckoutContactAndAddress(
   const duplicate = await findDuplicate(userId, address.address_line1, address.postcode)
   if (duplicate) {
     // The same house, ordered again: refresh it rather than add a copy.
-    await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from('customer_addresses')
       .update({ ...address, label: duplicate.label })
       .eq('id', duplicate.id)
       .eq('user_id', userId)
+    if (error) console.error('Checkout: address refresh failed (order unaffected)', error.message)
     return { saved: true, deduplicated: true }
   }
 
@@ -60,9 +64,12 @@ export async function saveCheckoutContactAndAddress(
     .limit(1)
 
   const isFirst = !existing || existing.length === 0
-  await supabaseAdmin
+  const { error: insertError } = await supabaseAdmin
     .from('customer_addresses')
     .insert({ ...address, user_id: userId, is_default: isFirst })
+  if (insertError) {
+    console.error('Checkout: address save failed (order unaffected)', insertError.message)
+  }
 
   return { saved: true, deduplicated: false }
 }

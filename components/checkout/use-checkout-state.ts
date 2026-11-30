@@ -9,7 +9,7 @@ import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
 import { checkoutTotal } from '@/components/checkout/checkout-total'
-import { autofillFields } from '@/components/checkout/autofill'
+import { autofillFields, selectAddressContact } from '@/components/checkout/autofill'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
 import type { MenuItem } from '@/lib/menu-items'
 import type { SelectedExtra } from '@/lib/order-modifiers'
@@ -110,6 +110,9 @@ export function useCheckoutState() {
   const [signedIn, setSignedIn] = useState(false)
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([])
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null)
+  // The account contact the API resolved (profile -> sign-up metadata -> last order), so
+  // switching to an address that names nobody can still fill the name and phone.
+  const [accountContact, setAccountContact] = useState<{ full_name: string | null; phone: string | null } | null>(null)
   /**
    * Whether this order's address joins the book. Defaults on for a signed-in customer
    * typing a new address; a saved address they picked is already in the book, so the
@@ -235,6 +238,7 @@ export function useCheckoutState() {
           if (cancelled || !data) return
           const addresses = data.addresses ?? []
           setSavedAddresses(addresses)
+          setAccountContact(data.contact)
           const preferred = addresses.find((a) => a.is_default) ?? addresses[0] ?? null
           if (preferred) setSelectedAddressId(preferred.id)
 
@@ -398,13 +402,17 @@ export function useCheckoutState() {
 
 
   /**
-   * Switch to one of the saved addresses: fill the fields and re-run the delivery check
+   * Switch to one of the saved addresses: fill the fields, take that address's own
+   * recipient (falling back to the account contact), and re-run the delivery check
    * straight away, so the fee badge is correct without another click.
    */
   function selectAddress(id: string) {
     const address = savedAddresses.find((a) => a.id === id)
     if (!address) return
+    const who = selectAddressContact(accountContact, address)
     setSelectedAddressId(address.id)
+    if (who.customerName) setCustomerName(who.customerName)
+    if (who.customerPhone) setCustomerPhone(who.customerPhone)
     setPostcode(address.postcode)
     setAddressLine1(address.address_line1)
     setCity(address.city)

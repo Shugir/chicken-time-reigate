@@ -83,4 +83,24 @@ describe('autofillFields', () => {
     })
     expect(patch).toEqual({})
   })
+
+  it("prefers the saved address's own recipient for name and phone", () => {
+    const patch = autofillFields(empty, {
+      contact: { full_name: 'Jane Smith', phone: '07700 900000', email: 'jane@example.com' },
+      address: {
+        address_line1: '9 High Street', city: 'Redhill', county: null, postcode: 'RH1 1AA', delivery_notes: null,
+        recipient_name: 'Work Reception', phone: '01234 567890',
+      },
+    })
+    expect(patch.customerName).toBe('Work Reception')
+    expect(patch.customerPhone).toBe('01234 567890')
+  })
+
+  it('fills the profile phone when the saved address names no phone', () => {
+    const patch = autofillFields(empty, {
+      contact: { full_name: 'Jane Smith', phone: '07700 900000', email: null },
+      address: { address_line1: '1 High St', city: 'Reigate', county: null, postcode: 'RH2 9AE', delivery_notes: null, recipient_name: 'Jane Smith', phone: null },
+    })
+    expect(patch.customerPhone).toBe('07700 900000')
+  })
 })

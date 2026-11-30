@@ -21,6 +21,9 @@ export interface AutofillSource {
     county?: string | null
     postcode?: string | null
     delivery_notes?: string | null
+    /** The address's own recipient, when it has one (a work reception, say). */
+    recipient_name?: string | null
+    phone?: string | null
   } | null
 }
 
@@ -42,8 +45,10 @@ export function autofillFields(current: AutofillTargets, source: AutofillSource)
     if (next && shouldFill(current[field])) patch[field] = next as AutofillTargets[K]
   }
 
-  fill('customerName', source.contact?.full_name)
-  fill('customerPhone', source.contact?.phone)
+  // A saved address that names its own recipient wins for the name and phone; anything it
+  // does not name falls back to the account contact.
+  fill('customerName', source.address?.recipient_name ?? source.contact?.full_name)
+  fill('customerPhone', source.address?.phone ?? source.contact?.phone)
   fill('customerEmail', source.contact?.email)
 
   fill('postcode', source.address?.postcode)
@@ -53,4 +58,21 @@ export function autofillFields(current: AutofillTargets, source: AutofillSource)
   fill('customerNotes', source.address?.delivery_notes)
 
   return patch
+}
+
+/**
+ * The name and phone to show after the customer deliberately picks a saved address.
+ *
+ * Unlike the one-shot autofill this *replaces* what is in the fields: switching to Work
+ * while "Jane" is typed should show Work's recipient, or the account contact when Work
+ * names nobody.
+ */
+export function selectAddressContact(
+  contact: { full_name?: string | null; phone?: string | null; email?: string | null } | null,
+  address: { recipient_name?: string | null; phone?: string | null } | null,
+): { customerName: string; customerPhone: string } {
+  return {
+    customerName: saved(address?.recipient_name) ?? saved(contact?.full_name) ?? '',
+    customerPhone: saved(address?.phone) ?? saved(contact?.phone) ?? '',
+  }
 }

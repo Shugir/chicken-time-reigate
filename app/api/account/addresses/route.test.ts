@@ -30,6 +30,10 @@ type Row = {
 let rows: Row[] = []
 let seq = 0
 let signedIn: string | null = USER_ID
+/** What the customer's most recent order carries, for the contact fallbacks. */
+let lastOrderRow: { customer_name: string | null; customer_phone: string | null } | null = null
+/** What sign-up recorded in auth metadata, for the contact fallbacks. */
+let userMetadata: Record<string, unknown> = {}
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: vi.fn(() => ({
@@ -46,12 +50,24 @@ vi.mock('@/lib/supabase-admin', () => ({
     // Only the email lookup uses admin.auth; the routes read tables via from().
     auth: {
       admin: {
-        getUserById: async (id: string) => ({ data: { user: { id, email: `${id}@example.com` } }, error: null }),
+        getUserById: async (id: string) => ({ data: { user: { id, email: `${id}@example.com`, user_metadata: userMetadata } }, error: null }),
       },
     },
     from(table: string) {
+      // The last-order lookup (orders) is answered with "no previous order" unless a test
+      // supplies one; every method here has to stay chainable, as the real client is.
       if (table !== 'customer_addresses' && table !== 'profiles') {
-        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }
+        const empty: Record<string, unknown> = {}
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          maybeSingle: async () => ({ data: lastOrderRow, error: null }),
+          then: (res: (v: unknown) => unknown) => Promise.resolve(res({ data: lastOrderRow ? [lastOrderRow] : [], error: null })),
+        }
+        void empty
+        return chain
       }
 
       const filters: Record<string, unknown> = {}
@@ -143,6 +159,8 @@ beforeEach(() => {
   rows = []
   seq = 0
   signedIn = USER_ID
+  lastOrderRow = null
+  userMetadata = {}
 })
 
 describe('GET /api/account/addresses', () => {
@@ -170,6 +188,27 @@ describe('GET /api/account/addresses', () => {
     })
     const body = await (await GET(req())).json()
     expect(body.addresses).toEqual([])
+  })
+
+  // The reported bug: name and phone were blank at checkout for a customer whose name was
+  // on file, because the endpoint read profiles alone and gave up on the null phone.
+  it('falls back to sign-up metadata when the profile has no name or phone', async () => {
+    userMetadata = { full_name: 'Jane Smith', phone: '07700 900000' }
+    const body = await (await GET(req())).json()
+    expect(body.contact).toMatchObject({ full_name: 'Jane Smith', phone: '07700 900000' })
+  })
+
+  it('falls back to the last order when neither profile nor metadata has them', async () => {
+    lastOrderRow = { customer_name: 'Jane Smith', customer_phone: '07700 900000' }
+    const body = await (await GET(req())).json()
+    expect(body.contact).toMatchObject({ full_name: 'Jane Smith', phone: '07700 900000' })
+  })
+
+  it('resolves name and phone independently, each from its best source', async () => {
+    userMetadata = { full_name: 'Jane Smith' }
+    lastOrderRow = { customer_name: 'Someone Else', customer_phone: '07700 900000' }
+    const body = await (await GET(req())).json()
+    expect(body.contact).toMatchObject({ full_name: 'Jane Smith', phone: '07700 900000' })
   })
 })
 
