@@ -10,7 +10,8 @@ import toast from 'react-hot-toast'
 import { escapeHtml } from '@/lib/utils/escape-html'
 import { formatExtra } from '@/lib/order-modifiers'
 import { buildReorderLines, type ReorderMenuRow } from '@/lib/reorder'
-import { isLiveStatus, isStaleAbandoned } from '@/lib/account/order-progress'
+import { isLiveStatus } from '@/lib/account/order-progress'
+import { partitionOrders } from '@/lib/account/order-partition'
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { AccountHero } from '@/components/account/AccountHero'
 import { AccountTabs } from '@/components/account/AccountTabs'
@@ -100,28 +101,28 @@ export default function AccountPage() {
 
   const fetchActiveOrders = useCallback(async () => {
     setActiveLoading(true)
+    // One fetch of the customer's recent orders, then the pure partition decides the two
+    // tabs. The old pair of exclusion queries let a declined order into both: a decline is
+    // `cancelled` with a null delivery_status, so it matched "not delivered and not failed".
     const { data } = await supabase
       .from('orders')
       .select(ORDER_SELECT)
-      .not('status', 'eq', 'delivered')
-      .or('delivery_status.is.null,delivery_status.not.in.(delivered,failed)')
       .order('created_at', { ascending: false })
-    setActiveOrders(((data ?? []) as Order[]).filter((o) => !isStaleAbandoned(o)))
+      .limit(100)
+    const split = partitionOrders((data ?? []) as Order[])
+    setActiveOrders(split.active)
+    setHistoryOrders(split.history)
+    setHistoryLoaded(true)
     setActiveLoading(false)
     setActiveRefreshedAt(new Date())
   }, [])
 
   const fetchHistory = useCallback(async () => {
+    // The same single query fills both tabs, so they can never disagree or double-count.
     setHistoryLoading(true)
-    const { data } = await supabase
-      .from('orders')
-      .select(ORDER_SELECT)
-      .or('status.eq.delivered,delivery_status.eq.delivered,delivery_status.eq.failed')
-      .order('created_at', { ascending: false })
-    setHistoryOrders((data ?? []) as Order[])
+    await fetchActiveOrders()
     setHistoryLoading(false)
-    setHistoryLoaded(true)
-  }, [])
+  }, [fetchActiveOrders])
 
   const fetchWallet = useCallback(async () => {
     setWalletLoading(true)

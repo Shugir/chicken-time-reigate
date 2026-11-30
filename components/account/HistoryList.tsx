@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { ChevronDown, Receipt, RefreshCw, Search, ShoppingBag } from 'lucide-react'
-import { statusLabel } from '@/lib/account/order-progress'
+import { orderJourney } from '@/lib/track/journey'
 import { groupAccountLines } from '@/lib/account/group-lines'
 import { formatDateMedium, formatTime } from '@/lib/utils/format-date'
 import type { Order } from './types'
@@ -135,7 +135,14 @@ export function HistoryList({
                     <p className="flex items-center gap-2 text-sm font-semibold tabular-nums text-brand-dark dark:text-white">
                       #{order.id.slice(-6).toUpperCase()}
                       <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-400">
-                        {statusLabel(order)}
+                        {/* The same model /track and the Active card read, so a declined
+                            order is called Declined here too, not "Rejected". */}
+                        {orderJourney({
+                          status: order.status,
+                          delivery_status: order.delivery_status,
+                          order_type: order.order_type,
+                          rejection_reason: order.rejection_reason ?? null,
+                        }).badge}
                       </span>
                     </p>
                     <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
@@ -148,6 +155,11 @@ export function HistoryList({
                       </span>
                       {order.order_items.length > 0 && <span> · {order.order_items.slice(0, 2).map((i) => i.item_name).join(', ')}{order.order_items.length > 2 ? '…' : ''}</span>}
                     </p>
+                    {order.rejection_reason && (
+                      <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
+                        Reason: {order.rejection_reason}
+                      </p>
+                    )}
                   </div>
 
                   <p className="text-sm font-bold tabular-nums text-brand-dark dark:text-white">
