@@ -173,9 +173,14 @@ export function OrderSummary({
         )}
 
         {dealsDiscount > 0 && (
-          <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
-            <span>Deal saving</span>
-            <span className="tabular-nums">−{money(dealsDiscount)}</span>
+          // Already reflected in the deal card's own price above, so this is a note,
+          // not a deduction: showing "−" here next to the real discounts implies a
+          // subtraction that the total does not make.
+          <div className="flex items-center justify-between gap-2 text-sm text-emerald-600 dark:text-emerald-400">
+            <span>You&apos;re saving with deals</span>
+            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold tabular-nums dark:bg-emerald-500/10">
+              {money(dealsDiscount)}
+            </span>
           </div>
         )}
 

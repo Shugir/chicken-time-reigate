@@ -17,9 +17,9 @@ import {
 import { isInFutureQueue } from '@/lib/utils/schedule-utils'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import { formatExtra, extraQty } from '@/lib/order-modifiers'
+import { groupKitchenItems } from '@/lib/kitchen/group-kitchen-items'
 
 const ALERT_URL = '/KitchenAlert.mp3'
-const MAX_DISPATCHED = 8
 
 interface Extra { name: string; price: number; qty?: number; category?: string }
 
@@ -149,62 +149,45 @@ function OrderCard({
             </div>
           )}
           {order.customer_notes && (
-            <div className="flex items-start gap-2 text-xs text-yellow-400/80 bg-yellow-400/5 rounded-lg px-2 py-1.5">
-              <MessageSquare size={11} className="shrink-0 mt-0.5" />
-              <span>{order.customer_notes}</span>
+            <div className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold leading-snug text-amber-200">
+              <MessageSquare size={14} className="shrink-0 mt-0.5 text-amber-300" aria-hidden="true" />
+              <span><span className="uppercase tracking-wide text-[10px] font-black text-amber-300 block">Customer note</span>{order.customer_notes}</span>
             </div>
           )}
         </div>
       )}
 
-      {/* Items */}
+      {/* Items — grouped so eight identical meals read as "8× Chicken Meal". */}
       <ul className="space-y-3 border-t border-white/10 pt-4">
-        {order.order_items.map((item) => (
-          <li key={item.id} className="flex flex-col gap-1">
+        {groupKitchenItems(order.order_items).map((line) => (
+          <li key={line.key} className="flex flex-col gap-1">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold text-white leading-snug">
-                <span className="text-brand-red font-black mr-2">{item.quantity}×</span>
-                {item.item_name ?? 'Item'}
+                <span className="text-brand-red font-black mr-2 tabular-nums">{line.quantity}×</span>
+                {line.name}
               </span>
               <span className="text-xs text-white/40 tabular-nums shrink-0">
-                £{(item.unit_price * item.quantity).toFixed(2)}
+                £{line.lineTotal.toFixed(2)}
               </span>
             </div>
-            {item.spicy_level && (
-              <p className="pl-4 text-xs font-black text-orange-400 uppercase tracking-wide">
-                Spicy: {item.spicy_level}
-              </p>
-            )}
-            {(item.removals ?? []).length > 0 && (
+            {line.customisations.length > 0 && (
               <ul className="pl-4 space-y-0.5">
-                {(item.removals ?? []).map((r) => (
-                  <li key={r} className="text-xs font-black text-red-400 uppercase tracking-wide">
-                    NO {r}
-                  </li>
-                ))}
+                {line.customisations.map((c) => {
+                  const isRemoval = c.startsWith('No ')
+                  return (
+                    <li
+                      key={c}
+                      className={`text-xs font-black uppercase tracking-wide ${isRemoval ? 'text-red-400' : 'text-emerald-400'}`}
+                    >
+                      {isRemoval ? c.toUpperCase() : `+ ${c}`}
+                    </li>
+                  )
+                })}
               </ul>
             )}
-            {(item.additions ?? []).length > 0 && (
-              <ul className="pl-4 space-y-0.5">
-                {(item.additions ?? []).map((a) => (
-                  <li key={a} className="text-xs font-semibold text-emerald-400">
-                    + {a}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(item.extras ?? []).length > 0 && (
-              <ul className="pl-4 space-y-0.5">
-                {(item.extras ?? []).map((e) => (
-                  <li key={`${e.category ?? ''}-${e.name}`} className="text-xs font-semibold text-emerald-400">
-                    + {formatExtra(e)}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {item.notes && (
+            {line.notes && (
               <p className="text-xs font-bold text-yellow-400 bg-yellow-400/10 px-2 py-1 rounded leading-snug">
-                {item.notes}
+                {line.notes}
               </p>
             )}
           </li>
@@ -680,10 +663,6 @@ export default function KitchenDashboard() {
     (o) => o.status === 'preparing' && !isInFutureQueue(o.scheduled_for, now) && (!sq || o.id.toLowerCase().includes(sq)),
   )
   const ready = orders.filter((o) => o.status === 'ready' && (!sq || o.id.toLowerCase().includes(sq)))
-  const dispatched = orders
-    .filter((o) => o.status === 'dispatched' && (!sq || o.id.toLowerCase().includes(sq)))
-    .slice(-MAX_DISPATCHED)
-    .reverse()
 
   return (
     <div className="fixed inset-0 z-[200] bg-[#0d0d0d] overflow-hidden flex flex-col">
@@ -859,7 +838,7 @@ export default function KitchenDashboard() {
 
         {/* Four-column KDS. Incoming only exists while Auto-Accept is OFF: with it
             on there is nothing to decide, and an empty column would be noise. */}
-        <div className={`flex-1 grid gap-0 overflow-hidden ${autoAccept === false ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        <div className="flex-1 grid gap-0 overflow-hidden grid-cols-3">
 
           {autoAccept === false && (
             <div className="flex flex-col border-r border-white/10 overflow-hidden">
@@ -960,34 +939,6 @@ export default function KitchenDashboard() {
                     onReprintKitchen={() => triggerReprint(order, 'kitchen')}
                     onReprintCustomer={() => triggerReprint(order, 'customer')}
                     onSendBackToPrep={() => sendBackToPrep(order.id)}
-                  />
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Recently Dispatched */}
-          <div className="flex flex-col overflow-hidden">
-            <div className="flex items-center gap-3 px-6 py-4 border-b border-white/10 bg-white/[0.02] shrink-0">
-              <span className="w-3 h-3 rounded-full bg-white/20" />
-              <h2 className="font-black text-white/50 text-sm uppercase tracking-widest">Dispatched</h2>
-              <span className="ml-auto bg-white/10 text-white/40 text-xs font-black w-6 h-6 rounded-full flex items-center justify-center">
-                {dispatched.length}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {loading ? (
-                <p className="text-white/30 text-sm text-center pt-12">Loading…</p>
-              ) : dispatched.length === 0 ? (
-                <p className="text-white/20 text-sm text-center pt-12">No recent dispatches</p>
-              ) : (
-                dispatched.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    updating={false}
-                    onReprintKitchen={() => triggerReprint(order, 'kitchen')}
-                    onReprintCustomer={() => triggerReprint(order, 'customer')}
                   />
                 ))
               )}

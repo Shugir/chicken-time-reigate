@@ -57,12 +57,19 @@ export function buildCheckoutPayload(cart: Cart, menuItems: MenuItem[]): Checkou
       return line.deal.units.flatMap((u) => {
         const unitItem = menuItems.find((m) => m.id === u.item_id)
         if (!unitItem) return []
+        // A unit can carry extras or a priced spice level, so its line price is the
+        // unit price the menu would charge — not the bare base price. Sending the base
+        // price here made /api/checkout refuse every customised deal unit.
+        const unitPrice = lineUnitPrice(unitItem, {
+          spicy_level: u.selection.spicy_level,
+          extras: u.selection.extras ?? [],
+        })
         return Array.from({ length: entry.qty }, () => ({
           menu_item_id: unitItem.id,
           name: unitItem.name,
-          price: unitItem.price,
+          price: unitPrice,
           quantity: 1,
-          totalPrice: unitItem.price,
+          totalPrice: unitPrice,
           spicy_level: u.selection.spicy_level,
           extras: u.selection.extras,
           removals: u.selection.removals,

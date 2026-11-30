@@ -8,6 +8,7 @@ import { getUKNow, type BusinessHours } from '@/lib/store-status'
 import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/lib/reward-checkout'
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
+import { checkoutTotal } from '@/components/checkout/checkout-total'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
 import type { SelectedExtra } from '@/lib/order-modifiers'
 
@@ -194,14 +195,11 @@ export function useCheckoutState() {
   // What the customer is shown: deal cards plus merged rows.
   const summary = useMemo(() => buildSummary(cartItems, deals), [cartItems, deals])
 
-  // Deals are priced by the server against the raw rows, so their discount is
-  // expressed here in the displayed subtotal's terms. Showing one subtotal and
-  // subtracting a raw-row discount would make the totals not add up.
-  const dealsDiscount = useMemo(() => {
-    if (summary.rowsSubtotal <= 0 || dealsQuote.totalDiscount <= 0) return 0
-    const scaled = dealsQuote.totalDiscount * (summary.displaySubtotal / summary.rowsSubtotal)
-    return Math.min(Math.round(scaled * 100) / 100, summary.displaySubtotal)
-  }, [dealsQuote.totalDiscount, summary.displaySubtotal, summary.rowsSubtotal])
+  // Deals are priced by the server against the raw rows, and the displayed subtotal is
+  // already net of that discount. The saving is therefore a note, shown exactly as the
+  // server computed it: scaling it to the displayed subtotal was needed only when it
+  // was subtracted from that subtotal, which is what double-discounted the total.
+  const dealsDiscount = Math.min(dealsQuote.totalDiscount, summary.rowsSubtotal)
 
   const dealsBlocked = dealsQuote.totalDiscount > 0
   const activeReward = dealsBlocked ? null : selectedReward
@@ -218,10 +216,14 @@ export function useCheckoutState() {
   const autoDiscount = autoPromo ? autoPromo.discount_amount : 0
   const promoDiscount = promoApplied ? promoApplied.discount_amount : 0
 
-  const total = Math.max(
-    0,
-    summary.displaySubtotal - promoDiscount - autoDiscount - rewardDiscount - dealsDiscount + deliveryFee,
-  )
+  const total = checkoutTotal({
+    displaySubtotal: summary.displaySubtotal,
+    dealsSaving: dealsDiscount,
+    promoDiscount,
+    autoDiscount,
+    rewardDiscount,
+    deliveryFee,
+  })
 
   // ── Voucher / flash deal / deals quote ──────────────────────────────────────
   useEffect(() => {
