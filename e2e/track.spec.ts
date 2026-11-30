@@ -33,6 +33,9 @@ interface FakeOrder {
   total_amount: number
   scheduled_for: string | null
   created_at: string
+  /** When the kitchen accepted, and why it declined — what /api/track now returns. */
+  accepted_at?: string | null
+  rejection_reason?: string | null
   customer_name: string
   delivery_address: string | null
   driver_id: string | null
@@ -156,9 +159,12 @@ test.describe('Track order', () => {
     })
     await page.goto(`/track/${ORDER_ID}`)
 
-    await expect(page.getByText('Ready for collection')).toBeVisible()
+    // The tracker names the collection step; the badge above may repeat the same words.
+    await expect(page.getByRole('list', { name: /order progress/i }).getByText('Ready for collection')).toBeVisible()
     await expect(page.getByText('Out for delivery')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Collection' })).toBeVisible()
+    // The collection destination card, by its own text rather than a heading that a
+    // narrow layout can repeat.
+    await expect(page.getByText('Collect from the shop')).toBeVisible()
   })
 
   test('names the driver on the out-for-delivery step', async ({ page }) => {
@@ -209,5 +215,117 @@ test.describe('Track order', () => {
     const { width } = page.viewportSize()!
     await expectNoOverflow(page, `${width}px lookup`)
     await page.screenshot({ path: `e2e/__screenshots__/track-lookup-${width}.png`, fullPage: true })
+  })
+})
+
+/**
+ * What the kitchen's answer looks like to the customer, at every configured viewport.
+ *
+ * The kitchen has three answers — still deciding, accepted, declined — and each has to be
+ * unmistakable, with no leftover forward milestones that were never going to happen.
+ */
+test.describe('Track order — kitchen accept / reject visibility', () => {
+  test('an order waiting on the kitchen says so, and the hold is not a charge', async ({ page }) => {
+    await serveOrder(page, { ...dealOrder, status: 'pending_approval', delivery_status: null })
+    await page.goto(`/track/${ORDER_ID}`)
+
+    await expect(page.getByRole('heading', { name: 'Waiting for kitchen to accept' })).toBeVisible()
+    await expect(page.getByText(/card hold will only be charged once accepted/i)).toBeVisible()
+    // The hero badge uses the same word as the card, not the older "Awaiting acceptance".
+    const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: /Order\s*#4D5E6F/i }) })
+    await expect(hero.getByText('Waiting', { exact: true })).toBeVisible()
+
+    const tracker = page.getByRole('list', { name: /order progress/i })
+    // Received is done; acceptance is the step still to come.
+    await expect(tracker.getByText('Order received', { exact: true })).toBeVisible()
+    await expect(tracker.locator('li[aria-current="step"]')).toContainText('Order accepted')
+
+    const { width } = page.viewportSize()!
+    await expectNoOverflow(page, `${width}px awaiting`)
+    await page.screenshot({ path: `e2e/__screenshots__/track-awaiting-${width}.png`, fullPage: true })
+  })
+
+  test('an accepted order confirms it and puts the food in the kitchen', async ({ page }) => {
+    await serveOrder(page, {
+      ...dealOrder,
+      status: 'preparing',
+      delivery_status: null,
+      accepted_at: '2026-11-30T06:22:00.000Z',
+    })
+    await page.goto(`/track/${ORDER_ID}`)
+
+    await expect(page.getByRole('heading', { name: 'Order accepted — now in the kitchen' })).toBeVisible()
+
+    const tracker = page.getByRole('list', { name: /order progress/i })
+    await expect(tracker.getByText('Order received', { exact: true })).toBeVisible()
+    await expect(tracker.getByText('Accepted', { exact: true })).toBeVisible()
+    await expect(tracker.locator('li[aria-current="step"]')).toContainText('In the kitchen')
+    // The acceptance time is shown with tabular figures.
+    await expect(page.getByText(/Accepted\s*0?6:22/)).toBeVisible()
+
+    const { width } = page.viewportSize()!
+    await expectNoOverflow(page, `${width}px accepted`)
+    await page.screenshot({ path: `e2e/__screenshots__/track-accepted-${width}.png`, fullPage: true })
+  })
+
+  test('a declined order shows the outcome, the reason and the released payment — and no future steps', async ({ page }) => {
+    await serveOrder(page, {
+      ...dealOrder,
+      status: 'cancelled',
+      delivery_status: null,
+      rejection_reason: 'Sold out of spicy wings',
+    })
+    await page.goto(`/track/${ORDER_ID}`)
+
+    await expect(page.getByRole('heading', { name: 'Order declined by the kitchen' })).toBeVisible()
+    await expect(page.getByText('Sold out of spicy wings')).toBeVisible()
+    await expect(page.getByText(/authorisation has been released — you have not been charged/i)).toBeVisible()
+
+    // The card's own recovery CTA, not the page's navigation link (both say Back to menu).
+    const declinedCard = page.getByRole('region', { name: 'Order declined' })
+    const recovery = declinedCard.getByRole('link', { name: 'Back to menu' })
+    await expect(recovery).toBeVisible()
+    await expect(recovery).toHaveAttribute('href', '/order')
+
+    // Badge and card agree: the hero cannot say "Cancelled" over a declined order.
+    const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: /Order\s*#4D5E6F/i }) })
+    await expect(hero.getByText('Declined', { exact: true })).toBeVisible()
+    await expect(page.getByText('Cancelled', { exact: true })).toHaveCount(0)
+
+    // The compact outcome trail, and nothing that pretends the food is still coming.
+    const tracker = page.getByRole('list', { name: /order progress/i })
+    await expect(tracker.getByText('Order received', { exact: true })).toBeVisible()
+    await expect(tracker.getByText('Order declined', { exact: true })).toBeVisible()
+    for (const gone of ['In the kitchen', 'Out for delivery', 'Delivered', 'Ready for collection', 'Collected']) {
+      await expect(page.getByText(gone, { exact: true })).toHaveCount(0)
+    }
+
+    const { width } = page.viewportSize()!
+    await expectNoOverflow(page, `${width}px declined`)
+    await page.screenshot({ path: `e2e/__screenshots__/track-declined-${width}.png`, fullPage: true })
+  })
+
+  test('a declined order with no reason falls back calmly', async ({ page }) => {
+    await serveOrder(page, { ...dealOrder, status: 'cancelled', delivery_status: null, rejection_reason: null })
+    await page.goto(`/track/${ORDER_ID}`)
+
+    await expect(page.getByText('Reason not given')).toBeVisible()
+    await expect(page.getByText(/did not give a reason/i)).toBeVisible()
+    await expect(page.getByText(/not been charged/i)).toBeVisible()
+  })
+
+  test('a collection order walks the collection milestones, not delivery ones', async ({ page }) => {
+    await serveOrder(page, {
+      ...dealOrder,
+      order_type: 'pickup',
+      delivery_address: null,
+      status: 'preparing',
+      delivery_status: null,
+    })
+    await page.goto(`/track/${ORDER_ID}`)
+
+    await expect(page.getByText('Ready for collection', { exact: true })).toBeVisible()
+    await expect(page.getByText('Collected', { exact: true })).toBeVisible()
+    await expect(page.getByText('Out for delivery', { exact: true })).toHaveCount(0)
   })
 })

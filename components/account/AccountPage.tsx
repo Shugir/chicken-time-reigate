@@ -32,7 +32,7 @@ import {
 } from '@/components/account/types'
 
 const ORDER_SELECT = `
-  id, status, order_type, delivery_status, total_amount, created_at,
+  id, status, order_type, delivery_status, total_amount, created_at, accepted_at, rejection_reason,
   customer_name, customer_phone, delivery_address, delivery_postcode, customer_notes,
   promo_code_used, discount_applied, applied_deals,
   order_items(id, menu_item_id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes)

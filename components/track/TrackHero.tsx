@@ -1,7 +1,8 @@
 'use client'
 
 import { Bike, CalendarClock, Clock, Store } from 'lucide-react'
-import { statusLabel, statusTone, isLiveStatus, elapsedLabel } from '@/lib/account/order-progress'
+import { statusTone, isLiveStatus, elapsedLabel } from '@/lib/account/order-progress'
+import { orderJourney } from '@/lib/track/journey'
 import { londonTime, londonDateTime } from '@/lib/track/london-time'
 
 const TONE_CLASS = {
@@ -24,6 +25,8 @@ export interface TrackHeroProps {
   created_at: string
   scheduled_for: string | null
   now: Date
+  /** Why the kitchen declined, so the badge can say Declined rather than Cancelled. */
+  rejection_reason?: string | null
 }
 
 /**
@@ -39,10 +42,13 @@ export function TrackHero({
   created_at,
   scheduled_for,
   now,
+  rejection_reason,
 }: TrackHeroProps) {
   const live = isLiveStatus({ status, delivery_status })
   const tone = statusTone({ status, delivery_status })
-  const label = statusLabel({ status, delivery_status })
+  // One source with the status card and /account, including the decline, so the badge
+  // here can never say "Cancelled" while the card below says "Declined by the kitchen".
+  const label = orderJourney({ status, delivery_status, order_type, rejection_reason }).badge
   const pickup = order_type === 'pickup'
   const TypeIcon = pickup ? Store : Bike
 

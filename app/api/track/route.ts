@@ -14,7 +14,11 @@ export async function GET(request: NextRequest) {
   // UUID-based direct links (e.g. /track/[id]) skip email — 128-bit UUID is the token.
   let query = supabaseAdmin
     .from('orders')
-    .select('id, status, delivery_status, order_type, total_amount, scheduled_for, created_at, customer_name, delivery_address, customer_email, driver_id, applied_deals, order_items(id, item_name, quantity, unit_price, notes, deal_id, deal_instance, deal_unit_price)')
+    // `rejection_reason` and `accepted_at` are what let the customer see whether the
+    // kitchen accepted, is still deciding, or declined — and why. Both are shop-written
+    // and PII-free: a short reason for the customer, and a timestamp. Nothing internal
+    // (staff id, notes, driver ids, Stripe ids) is selected here.
+    .select('id, status, delivery_status, order_type, total_amount, scheduled_for, created_at, updated_at, accepted_at, rejection_reason, customer_name, delivery_address, customer_email, driver_id, applied_deals, order_items(id, item_name, quantity, unit_price, notes, deal_id, deal_instance, deal_unit_price)')
     .eq('id', id)
 
   if (email) {

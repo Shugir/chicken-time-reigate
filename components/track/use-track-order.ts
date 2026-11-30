@@ -13,6 +13,11 @@ export interface TrackedOrder {
   total_amount: number
   scheduled_for: string | null
   created_at: string
+  updated_at?: string | null
+  /** When the kitchen accepted; absent on an order still awaiting or declined. */
+  accepted_at?: string | null
+  /** Why the kitchen declined. Shop-written and PII-free; null unless declined. */
+  rejection_reason?: string | null
   customer_name: string | null
   delivery_address: string | null
   driver_id: string | null
@@ -92,9 +97,27 @@ export function useTrackOrder(orderId: string): UseTrackOrder {
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
         (payload) => {
-          const updated = payload.new as { status?: string; driver_id?: string | null }
+          const updated = payload.new as {
+            status?: string
+            driver_id?: string | null
+            delivery_status?: string | null
+            rejection_reason?: string | null
+            accepted_at?: string | null
+          }
           if (updated.status) {
-            setOrder((prev) => (prev ? { ...prev, status: updated.status! } : prev))
+            // Carry the whole acceptance transition, not just the status word: a reject
+            // must show its reason and stop the poll without waiting for the next fetch.
+            setOrder((prev) => (prev ? {
+              ...prev,
+              status: updated.status!,
+              delivery_status: updated.delivery_status !== undefined ? updated.delivery_status : prev.delivery_status,
+              rejection_reason: updated.rejection_reason !== undefined ? updated.rejection_reason : prev.rejection_reason,
+              accepted_at: updated.accepted_at !== undefined ? updated.accepted_at : prev.accepted_at,
+            } : prev))
+            liveRef.current = isLiveStatus({
+              status: updated.status,
+              delivery_status: updated.delivery_status ?? null,
+            })
           }
           // A driver being assigned changes what the status card says, so refetch.
           if (updated.driver_id !== driverIdRef.current) {

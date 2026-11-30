@@ -86,9 +86,28 @@ describe('ActiveOrderCard', () => {
     expect(html).not.toContain('Deal pricing applied')
   })
 
-  it('labels a rejected order instead of showing it as live', () => {
-    const html = render({ status: 'cancelled', delivery_status: 'cancelled' })
+  it('labels a rejected order Declined, with the reason, not as live', () => {
+    const html = render({ status: 'cancelled', delivery_status: 'cancelled', rejection_reason: 'Sold out of wings' })
 
-    expect(html).toContain('Rejected')
+    expect(html).toContain('Declined')
+    expect(html).toContain('Sold out of wings')
+    // The card explains the money too: the hold was released, nothing was charged.
+    expect(html).toContain('authorisation has been released')
+  })
+
+  it('says the kitchen gave no reason rather than leaving the reason blank', () => {
+    const html = render({ status: 'cancelled', delivery_status: 'cancelled', rejection_reason: null })
+    expect(html).toContain('Reason not given')
+    expect(html).toContain('did not give a reason')
+  })
+
+  it('names an order waiting on the kitchen, matching /track', () => {
+    const html = render({ status: 'pending_approval', delivery_status: null })
+    expect(html).toContain('Waiting')
+  })
+
+  it('names an accepted order as in the kitchen', () => {
+    const html = render({ status: 'preparing', delivery_status: 'pending' })
+    expect(html).toContain('In the kitchen')
   })
 })

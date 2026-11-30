@@ -151,6 +151,7 @@ export default function TrackOrderPage() {
             created_at={order.created_at}
             scheduled_for={order.scheduled_for}
             now={clock}
+            rejection_reason={order.rejection_reason ?? null}
           />
 
           <div className="grid gap-3.5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
@@ -164,7 +165,8 @@ export default function TrackOrderPage() {
                 updatedAt={updatedAt}
                 refreshing={refreshing}
                 onRefresh={() => void refresh()}
-                rejectionReason={(order as { rejection_reason?: string | null }).rejection_reason ?? null}
+                rejectionReason={order.rejection_reason ?? null}
+                acceptedAt={order.accepted_at ?? null}
               />
               <DestinationCard pickup={pickup} deliveryAddress={order.delivery_address} />
             </div>

@@ -21,6 +21,10 @@ export interface Order {
   delivery_status: string | null
   total_amount: number
   created_at: string
+  /** When the kitchen accepted; null while awaiting, or declined. */
+  accepted_at?: string | null
+  /** Why the kitchen declined. PII-free and shown only on a declined order. */
+  rejection_reason?: string | null
   customer_name: string | null
   customer_phone: string | null
   delivery_address: string | null
