@@ -171,7 +171,7 @@ export default function TrackOrderPage() {
 
             {/* Right: what was ordered, what was paid, what to do next */}
             <div className="min-w-0 space-y-3.5 lg:sticky lg:top-24">
-              <OrderReceiptCard items={order.order_items} totalAmount={order.total_amount} />
+              <OrderReceiptCard items={order.order_items} totalAmount={order.total_amount} appliedDeals={order.applied_deals} />
               <TrackActions />
             </div>
           </div>

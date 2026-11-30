@@ -18,6 +18,8 @@ export interface TrackedOrder {
   driver_id: string | null
   driver_name: string | null
   order_items: RawOrderItem[]
+  /** The deals the order earned, so the receipt can name each box and its saving. */
+  applied_deals?: { deal_id: string; name: string; type: string; savings: number }[] | null
 }
 
 /** How often the page refetches while the order is still moving. */

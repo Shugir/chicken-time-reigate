@@ -75,6 +75,10 @@ export function buildCheckoutPayload(cart: Cart, menuItems: MenuItem[]): Checkou
           removals: u.selection.removals,
           additions: u.selection.additions,
           notes: u.selection.notes?.trim() || undefined,
+          // Which deal this unit was expanded from, and which cart line built it: two
+          // lines of the same deal are two boxes and must never merge into one.
+          deal_id: line.deal.id,
+          deal_line: line.key,
         }))
       })
     }

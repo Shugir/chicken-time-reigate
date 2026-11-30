@@ -8,6 +8,9 @@ export interface RawOrderItem {
   unit_price: number
   /** Present only if the caller selected it; a free reward line explains itself here. */
   notes?: string | null
+  /** Present only if the caller selected it, for grouping a deal's rows into a pack. */
+  id?: string
+  deal_id?: string | null
 }
 
 export interface GroupedRow {

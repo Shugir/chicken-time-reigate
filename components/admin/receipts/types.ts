@@ -10,6 +10,9 @@ export interface OrderItem {
   spicy_level?: string | null
   additions?: string[] | null
   notes: string | null
+  /** Set on a deal's child lines; null on standalone items and legacy orders. */
+  deal_id?: string | null
+  deal_instance?: number | null
 }
 
 export interface AdminReceiptOrder {

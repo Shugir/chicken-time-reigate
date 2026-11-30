@@ -20,6 +20,7 @@ interface LookupOrder {
   delivery_address: string | null
   driver_name: string | null
   order_items: RawOrderItem[]
+  applied_deals?: { deal_id: string; name: string; type: string; savings: number }[] | null
 }
 
 const POLL_MS = 15_000

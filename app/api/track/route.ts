@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   // UUID-based direct links (e.g. /track/[id]) skip email — 128-bit UUID is the token.
   let query = supabaseAdmin
     .from('orders')
-    .select('id, status, delivery_status, order_type, total_amount, scheduled_for, created_at, customer_name, delivery_address, customer_email, driver_id, order_items(item_name, quantity, unit_price)')
+    .select('id, status, delivery_status, order_type, total_amount, scheduled_for, created_at, customer_name, delivery_address, customer_email, driver_id, applied_deals, order_items(id, item_name, quantity, unit_price, notes, deal_id)')
     .eq('id', id)
 
   if (email) {

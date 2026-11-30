@@ -23,6 +23,13 @@ export interface CartLineInput {
   totalPrice: number
   extras?: SelectedExtra[]
   spicy_level?: string | null
+  /**
+   * Which deal an expanded deal unit came from, and which cart line built it. Carried
+   * through priceCartLines' spread untouched so order_items can group a deal box back
+   * together. Absent on standalone lines and on legacy carts, which stay a flat list.
+   */
+  deal_id?: string
+  deal_line?: string
 }
 
 export type PricingResult<T> = { ok: true; lines: T[]; subtotal: number } | { ok: false; error: string }

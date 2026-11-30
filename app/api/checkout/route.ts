@@ -25,6 +25,9 @@ interface CartItem {
   removals:      string[]
   additions?:    string[]
   notes?:        string      // free-text only
+  /** Set on a deal's expanded unit: the deal, and the cart line that built this box. */
+  deal_id?:      string
+  deal_line?:    string
 }
 
 // order_items has no discount-source column, so the free line is marked with the
@@ -360,11 +363,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to create order' }, { status: 500 })
     }
 
-    // Insert order items with structured extras/removals
+    // Insert order items with structured extras/removals. Deal units carry the deal they
+    // were expanded from and the cart line that built them, so the kitchen can show each
+    // box with its own contents. One cart line is one box: the first line met for a deal
+    // is box 1, the next is box 2, so two boxes built differently stay separate.
+    const boxCount = new Map<string, number>()
+    const boxOfLine = new Map<string, number>()
+    const itemsWithBox = items.map((item) => {
+      if (!item.deal_id) return { ...item, deal_instance: null as number | null }
+      const lineKey = `${item.deal_id}|${item.deal_line ?? ''}`
+      if (!boxOfLine.has(lineKey)) {
+        const next = (boxCount.get(item.deal_id) ?? 0) + 1
+        boxCount.set(item.deal_id, next)
+        boxOfLine.set(lineKey, next)
+      }
+      return { ...item, deal_instance: boxOfLine.get(lineKey)! }
+    })
+
     const { error: itemsError } = await supabaseAdmin
       .from('order_items')
       .insert(
-        items.map((item) => ({
+        itemsWithBox.map((item) => ({
           order_id:    order.id,
           item_name:   item.name,
           quantity:    item.quantity,
@@ -374,6 +393,8 @@ export async function POST(request: NextRequest) {
           spicy_level: item.spicy_level ?? null,
           additions:   item.additions   ?? [],
           notes:       item.notes       ?? null,
+          deal_id:       item.deal_id       ?? null,
+          deal_instance: item.deal_instance ?? null,
         })),
       )
 

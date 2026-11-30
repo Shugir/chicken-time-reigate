@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   const { data, error } = await supabaseAdmin
     .from('orders')
-    .select('id, status, total_amount, created_at, customer_name, customer_phone, delivery_address, delivery_postcode, customer_notes, order_type, scheduled_for, rejection_reason, order_items(id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes)')
+    .select('id, status, total_amount, created_at, customer_name, customer_phone, delivery_address, delivery_postcode, customer_notes, order_type, scheduled_for, rejection_reason, order_items(id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance)')
     // `pending` is an abandoned checkout whose card was never authorised, so it
     // stays out of the kitchen. `pending_approval` is a card that IS authorised
     // (manual capture) and is the one status staff must act on, so it is included.
