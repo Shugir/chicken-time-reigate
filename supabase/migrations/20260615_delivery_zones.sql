@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS delivery_zones (
   postcode_prefix     text        NOT NULL UNIQUE,
   delivery_fee        numeric(6,2) NOT NULL DEFAULT 1.99,
   min_order_amount    numeric(6,2) NOT NULL DEFAULT 0,
+  free_delivery_threshold numeric(6,2) NULL,
   is_active           boolean     NOT NULL DEFAULT true,
   created_at          timestamptz NOT NULL DEFAULT now()
 );

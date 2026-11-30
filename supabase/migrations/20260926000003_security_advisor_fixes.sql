@@ -16,7 +16,11 @@ ALTER FUNCTION public.staff_permissions_get_caller_role() SET SCHEMA private;
 -- 3. Trigger / event-trigger functions are never meant to be called directly.
 --    Triggers fire regardless of the caller's EXECUTE privilege.
 REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'rls_auto_enable') THEN
+    REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated;
+  END IF;
+END $$;
 
 -- 4. Server-only tables: RLS is on with no policies, i.e. deny-all for anon and
 --    authenticated; the app reaches them only through the service role (API routes).

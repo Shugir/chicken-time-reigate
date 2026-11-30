@@ -2,6 +2,8 @@ CREATE TABLE IF NOT EXISTS store_settings (
   id                int  PRIMARY KEY DEFAULT 1,
   is_open           bool NOT NULL DEFAULT true,
   prep_time_minutes int  NOT NULL DEFAULT 25,
+  email_sender_name    TEXT NOT NULL DEFAULT 'Restaurant Orders',
+  email_sender_address TEXT,
   CONSTRAINT single_row CHECK (id = 1)
 );
 

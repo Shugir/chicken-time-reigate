@@ -3,6 +3,7 @@ create table if not exists drivers (
   id               uuid          primary key default gen_random_uuid(),
   name             text          not null,
   phone            text,
+  user_id          uuid          references auth.users(id) on delete set null,
   status           text          not null default 'available'
                                  check (status in ('available', 'on_delivery', 'offline')),
   per_delivery_wage numeric(10,2) not null default 0,
