@@ -86,6 +86,31 @@ describe('priceCartLines', () => {
   })
 })
 
+describe('priceCartLines - order limits', () => {
+  // A four-line family order (three buckets and a wrap) expands to many rows but is
+  // only four cart lines. The limit counts what the customer chose, not the rows a
+  // deal unpacks into, so that order must price.
+  it('prices a multi-bucket family order whose rows run past the old 50-row cap', () => {
+    const rows = Array.from({ length: 60 }, (_, i) => line({
+      deal_id: 'bucket',
+      deal_line: `deal:bucket:${i < 30 ? 'variety' : 'boneless'}`,
+      deal_instance: i < 30 ? 1 : 2,
+    }))
+    expect(rows.length).toBeGreaterThan(50)
+    expect(priceCartLines(rows, menu)).toMatchObject({ ok: true, subtotal: 1200 })
+  })
+
+  it('still rejects a cart that is genuinely too large', () => {
+    const rows = Array.from({ length: 51 }, (_, i) => line({ deal_line: `deal:x:${i}`, deal_id: 'x' }))
+    expect(priceCartLines(rows, menu)).toEqual({ ok: false, error: 'Too many items in one order.' })
+  })
+
+  it('rejects an order holding more units than the kitchen can cook', () => {
+    const rows = [line({ quantity: 99 }), line({ quantity: 99 }), line({ quantity: 60 })]
+    expect(priceCartLines(rows, menu)).toEqual({ ok: false, error: 'Too many items in one order.' })
+  })
+})
+
 describe('priceCartLines - spicy level', () => {
   const spicyMenu = new Map<string, PricingMenuRow>([['wings', {
     ...wings,

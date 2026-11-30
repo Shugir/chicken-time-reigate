@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendOrderStatusEmail } from '@/lib/email'
 import { checkStoreStatus, BusinessHours, Holiday, DayKey } from '@/lib/store-status'
 import { validateScheduledFor } from '@/lib/utils/schedule-utils'
-import { matchDeals, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
+import { matchDeals, pinnedCartDiscount, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
 import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
 import { formatExtra, type SelectedExtra } from '@/lib/order-modifiers'
 import { priceCartLines, deliveryFeeFor, type PricingMenuRow } from '@/lib/checkout-pricing'
@@ -25,9 +25,13 @@ interface CartItem {
   removals:      string[]
   additions?:    string[]
   notes?:        string      // free-text only
-  /** Set on a deal's expanded unit: the deal, and the cart line that built this box. */
+  /** Set on a deal's rows: the deal, and the cart line that built this box. */
   deal_id?:      string
   deal_line?:    string
+  /** Which box of this deal this row belongs to (1, 2, …), numbered per cart line. */
+  deal_instance?: number
+  /** What one box of this deal cost. Additive: lets the receipt print the saving. */
+  deal_price?:   number
 }
 
 // order_items has no discount-source column, so the free line is marked with the
@@ -68,6 +72,8 @@ export async function POST(request: NextRequest) {
         customer_notes?: string | null
         order_type?: string
         scheduled_for?: string | null
+        /** The cart's deal lines, for display and the box price. Never used for pricing. */
+        deals?: { deal_id: string; name: string; price: number; qty: number }[]
       }>,
       supabaseAdmin
         .from('store_settings')
@@ -78,6 +84,8 @@ export async function POST(request: NextRequest) {
 
     // `delivery_fee` and the per-line prices in the body are never used: amounts are recomputed below.
     const { items: rawItems, postcode, promo_code, reward_promotion_id, customer_name, customer_phone, customer_email, delivery_address, delivery_postcode, customer_notes, order_type, scheduled_for } = bodyRaw
+    // Display-only companion from the cart: names and the per-box price of each deal.
+    const pendingDeals = Array.isArray(bodyRaw.deals) ? bodyRaw.deals : []
 
     // Store status guard
     if (storeSettings) {
@@ -205,11 +213,57 @@ export async function POST(request: NextRequest) {
     const menuItemsById = new Map<string, MenuItemLite>(
       dbItems.map((m) => [m.id, { id: m.id, price: Number(m.price), category: m.category, is_available: m.is_available }]),
     )
-    const { applied: appliedDeals, totalDiscount: rawDealsDiscountValue } = matchDeals(
+
+    // What each deal line costs is fixed by the cart that built it: a box was priced when
+    // the customer filled it, and the greedy matcher must not find a second (bigger) deal
+    // inside the same units afterwards. That double discount is what turned an £85 family
+    // cart into a £114.57 bill. Relevant deals are named here, so a cart that settles on
+    // a deal the menu offers on its own also refuses a reward.
+    const boxPrice = new Map<string, number>()
+    for (const deal of pendingDeals) {
+      if (typeof deal?.deal_id === 'string' && Number.isFinite(Number(deal?.price))) {
+        boxPrice.set(deal.deal_id, Number(deal.price))
+      }
+    }
+    const lineUnits = new Map<string, string[]>()
+    for (const item of priced.lines) {
+      if (!item.deal_id) continue
+      const key = `${item.deal_id}|${item.deal_line ?? ''}`
+      const list = lineUnits.get(key) ?? []
+      for (let n = 0; n < item.quantity; n++) if (item.menu_item_id) list.push(item.menu_item_id)
+      lineUnits.set(key, list)
+    }
+    const pins = [...lineUnits.entries()].flatMap(([key, item_ids]) => {
+      const dealId = key.split('|')[0]
+      const price = boxPrice.get(dealId)
+      return price === undefined ? [] : [{ item_ids, price }]
+    })
+    if (pins.length === 0) {
+      for (const item of priced.lines) {
+        if (!item.deal_id || !item.menu_item_id) continue
+        const price = boxPrice.get(item.deal_id)
+        if (price === undefined) continue
+        const units = Array.from({ length: item.quantity }, () => item.menu_item_id as string)
+        pins.push({ item_ids: units, price })
+      }
+    }
+    const rawDealsDiscountValue = pinnedCartDiscount(
       items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
-      (activeDeals ?? []).filter((d) => isDealLive(d)) as Deal[],
+      pins,
       menuItemsById,
+      (activeDeals ?? []).filter((d) => isDealLive(d)) as Deal[],
     )
+    const appliedDeals: { deal_id: string; name: string; type: string; savings: number }[] =
+      pins.length > 0
+        ? pendingDeals
+            .filter((d) => boxPrice.has(d.deal_id))
+            .map((d) => ({ deal_id: d.deal_id, name: d.name, type: 'bundle', savings: 0 }))
+        : matchDeals(
+            items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
+            (activeDeals ?? []).filter((d) => isDealLive(d)) as Deal[],
+            menuItemsById,
+          ).applied
+
     // Cap deals savings at subtotal, same as the promo discount below — deals
     // and other discounts stack, so each individual source must be bounded
     // to avoid an unbounded combined discount driving the order total negative.
@@ -364,20 +418,39 @@ export async function POST(request: NextRequest) {
     }
 
     // Insert order items with structured extras/removals. Deal units carry the deal they
-    // were expanded from and the cart line that built them, so the kitchen can show each
-    // box with its own contents. One cart line is one box: the first line met for a deal
-    // is box 1, the next is box 2, so two boxes built differently stay separate.
+    // were expanded from and the box they belong to, so the kitchen can show each box
+    // with its own contents. The cart numbers one box per cart line; a cart that predates
+    // that (or any row missing the number) is numbered here, first line met is box 1.
+    //
+    // Rows are compacted (one row per identical unit shape), so a multi-box line cannot
+    // carry one price per box. The first row of each deal line therefore carries
+    // deal_unit_price and later boxes are blank: the column means "this box sold at this
+    // price", and it is never invented for a deal the request did not name.
+    const boxPriceByDeal = new Map<string, number>()
+    for (const deal of pendingDeals) {
+      if (typeof deal?.deal_id === 'string' && Number.isFinite(Number(deal?.price))) {
+        boxPriceByDeal.set(deal.deal_id, Math.round(Number(deal.price) * 100) / 100)
+      }
+    }
     const boxCount = new Map<string, number>()
     const boxOfLine = new Map<string, number>()
+    const pricedLine = new Set<string>()
     const itemsWithBox = items.map((item) => {
-      if (!item.deal_id) return { ...item, deal_instance: null as number | null }
-      const lineKey = `${item.deal_id}|${item.deal_line ?? ''}`
-      if (!boxOfLine.has(lineKey)) {
-        const next = (boxCount.get(item.deal_id) ?? 0) + 1
-        boxCount.set(item.deal_id, next)
-        boxOfLine.set(lineKey, next)
+      if (!item.deal_id) return { ...item, deal_instance: null as number | null, deal_unit_price: null as number | null }
+      let instance = item.deal_instance
+      if (!(typeof instance === 'number' && instance > 0)) {
+        const lineKey = `${item.deal_id}|${item.deal_line ?? ''}`
+        if (!boxOfLine.has(lineKey)) {
+          const next = (boxCount.get(item.deal_id) ?? 0) + 1
+          boxCount.set(item.deal_id, next)
+          boxOfLine.set(lineKey, next)
+        }
+        instance = boxOfLine.get(lineKey)!
       }
-      return { ...item, deal_instance: boxOfLine.get(lineKey)! }
+      const lineKey = `${item.deal_id}|${item.deal_line ?? ''}`
+      const unitPrice = boxPriceByDeal.has(item.deal_id) && !pricedLine.has(lineKey) ? boxPriceByDeal.get(item.deal_id)! : null
+      if (unitPrice !== null) pricedLine.add(lineKey)
+      return { ...item, deal_instance: instance, deal_unit_price: unitPrice }
     })
 
     const { error: itemsError } = await supabaseAdmin
@@ -395,6 +468,7 @@ export async function POST(request: NextRequest) {
           notes:       item.notes       ?? null,
           deal_id:       item.deal_id       ?? null,
           deal_instance: item.deal_instance ?? null,
+          deal_unit_price: item.deal_unit_price ?? null,
         })),
       )
 

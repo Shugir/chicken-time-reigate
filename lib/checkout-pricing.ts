@@ -37,8 +37,18 @@ export type PricingResult<T> = { ok: true; lines: T[]; subtotal: number } | { ok
 const round2 = (n: number) => Math.round(n * 100) / 100
 const isQty = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 99
 
-const MAX_LINES = 50
+/**
+ * Limits are on the order the customer placed, not on the rows it unpacks into. A
+ * deal line expands to many rows (a 29-piece bucket is six); counting rows made a
+ * four-line family order fail with "Too many items in one order."
+ */
+const MAX_CART_LINES = 50
+/** Total units across the order: the ceiling the kitchen can actually cook at once. */
+const MAX_UNITS = 250
 const MAX_EXTRAS_PER_LINE = 30
+
+/** The cart line a row came from: its deal line, or the item itself. */
+const cartLineOf = (line: CartLineInput) => line.deal_line ?? line.menu_item_id ?? ''
 
 function findOption(row: PricingMenuRow, extra: SelectedExtra): PricedOption | undefined {
   let pools: (PricedOption[] | null | undefined)[]
@@ -66,7 +76,12 @@ export function priceCartLines<T extends CartLineInput>(
   menuById: Map<string, PricingMenuRow>,
 ): PricingResult<T> {
   if (!Array.isArray(lines) || lines.length === 0) return { ok: false, error: 'Your cart is empty.' }
-  if (lines.length > MAX_LINES) return { ok: false, error: 'Too many items in one order.' }
+  if (new Set(lines.map(cartLineOf)).size > MAX_CART_LINES) {
+    return { ok: false, error: 'Too many items in one order.' }
+  }
+  if (lines.reduce((units, l) => units + (isQty(l.quantity) ? l.quantity : 0), 0) > MAX_UNITS) {
+    return { ok: false, error: 'Too many items in one order.' }
+  }
 
   const priced: T[] = []
   for (const line of lines) {
