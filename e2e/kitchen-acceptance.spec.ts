@@ -101,7 +101,7 @@ const EMAIL = process.env.E2E_ADMIN_EMAIL
 const PASSWORD = process.env.E2E_ADMIN_PASSWORD
 
 /**
- * The kitchen is a staff surface: middleware bounces a signed-out visitor to
+ * The kitchen is a staff surface: proxy.ts bounces a signed-out visitor to
  * /sign-in before any of the page runs. There is no way to fake that gate
  * client-side, so the spec needs a real local staff login and skips without one.
  */

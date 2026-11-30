@@ -9,9 +9,11 @@ vi.mock('@supabase/ssr', () => ({
   })),
 }))
 
-import { middleware, config } from './middleware'
+// Next.js 16's `proxy` file convention replaced `middleware`; the behaviour must not
+// change, so these are the same cases the old middleware tests pinned.
+import { proxy, config } from './proxy'
 
-describe('middleware', () => {
+describe('proxy', () => {
   beforeEach(() => {
     mockGetUser.mockReset()
   })
@@ -20,7 +22,7 @@ describe('middleware', () => {
     mockGetUser.mockResolvedValue({ data: { user: null } })
 
     const req = new NextRequest('http://localhost/admin/dashboard')
-    const res = await middleware(req)
+    const res = await proxy(req)
 
     expect(res.status).toBe(307)
     expect(res.headers.get('location')).toBe('http://localhost/sign-in')
@@ -30,7 +32,7 @@ describe('middleware', () => {
     mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
 
     const req = new NextRequest('http://localhost/admin/dashboard')
-    const res = await middleware(req)
+    const res = await proxy(req)
 
     expect(res.headers.get('location')).toBeNull()
   })
@@ -47,5 +49,15 @@ describe('middleware', () => {
         '/driver/:path*',
       ]),
     )
+  })
+
+  it('redirects every protected route it matches, not just /admin', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null } })
+
+    for (const path of ['/admin/dispatch', '/kitchen', '/account', '/driver/me']) {
+      const res = await proxy(new NextRequest(`http://localhost${path}`))
+      expect(res.status).toBe(307)
+      expect(res.headers.get('location')).toBe('http://localhost/sign-in')
+    }
   })
 })

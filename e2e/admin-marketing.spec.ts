@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 /**
  * Admin Marketing & SEO panel.
  *
- * /admin is behind the Supabase auth middleware. For a local run we seed the
+ * /admin is behind the Supabase auth proxy. For a local run we seed the
  * session through the sign-in page with the owner credentials from the
  * environment. Without them the admin tests skip rather than fail, so the
  * public SEO suite can still run on a machine with no seeded users.
