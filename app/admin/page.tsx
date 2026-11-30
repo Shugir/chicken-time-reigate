@@ -399,8 +399,55 @@ export default function AdminPage() {
                     <span className="text-xs text-zinc-600">{rows.length} item{rows.length !== 1 ? 's' : ''}</span>
                   </div>
 
+                  {/* Phones: one card per item, so price and the Live toggle sit next to the
+                      name instead of sixty pixels off the right edge of a sideways table. */}
+                  <ul className="md:hidden divide-y divide-zinc-800/60 rounded-xl border border-zinc-800 bg-zinc-900 overflow-hidden">
+                    {rows.map((item) => (
+                      <li key={`card-${item.id}`} className="flex items-center gap-3 px-4 py-3">
+                        {item.image_url ? (
+                          <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-zinc-800 shrink-0">
+                            <Image src={item.image_url} alt={item.name} fill className="object-cover" sizes="36px" unoptimized />
+                          </div>
+                        ) : (
+                          <div className="w-9 h-9 rounded-lg bg-zinc-800 flex items-center justify-center shrink-0">
+                            <ImageIcon className="w-4 h-4 text-zinc-600" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-white leading-tight truncate">{item.name}</p>
+                          {item.description && (
+                            <p className="text-xs text-zinc-500 mt-0.5 line-clamp-1">{item.description}</p>
+                          )}
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <PriceCell item={item} onSave={handlePriceSave} />
+                            <AvailabilityToggle item={item} onToggle={handleToggle} />
+                            <span className={`text-xs font-medium ${item.is_available ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                              {item.is_available ? 'Live' : 'Hidden'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <Link
+                            href={`/admin/menu/${item.id}`}
+                            aria-label={`Edit ${item.name}`}
+                            className="h-11 w-11 flex items-center justify-center rounded-md text-zinc-500 hover:text-blue-400 hover:bg-blue-400/10 transition-colors"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Link>
+                          <button
+                            onClick={() => setDeleteTarget(item)}
+                            aria-label={`Delete ${item.name}`}
+                            className="h-11 w-11 flex items-center justify-center rounded-md text-zinc-500 hover:text-red-400 hover:bg-red-400/10 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
                   {/* Table */}
-                  <div className="rounded-xl border border-zinc-800 overflow-hidden overflow-x-auto">
+                  <div className="hidden md:block rounded-xl border border-zinc-800 overflow-hidden overflow-x-auto">
                     <table className="w-full text-sm min-w-[640px]">
                       <thead>
                         <tr className="bg-zinc-800/90 border-b border-zinc-700/50">
