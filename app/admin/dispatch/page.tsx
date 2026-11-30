@@ -17,6 +17,7 @@ import {
 import { orderUrgency } from '@/lib/utils/order-urgency'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import { formatExtra } from '@/lib/order-modifiers'
+import { buildPackingView } from '@/lib/orders/packing-view'
 
 const ALERT_URL = '/KitchenAlert.mp3'
 
@@ -30,6 +31,9 @@ interface OrderItem {
   spicy_level?: string | null
   additions?: string[] | null
   notes: string | null
+  /** Set on a deal's child lines; null on standalone items and legacy orders. */
+  deal_id?: string | null
+  deal_instance?: number | null
 }
 
 interface DispatchOrder {
@@ -197,50 +201,59 @@ function OrderCard({
         />
       </div>
 
-      {/* Order items */}
-      {order.order_items && order.order_items.length > 0 && (
-        <div className="px-4 py-2 border-t border-zinc-800 space-y-1.5">
-          {order.order_items.map((item) => (
-            <div key={item.id} className="flex flex-col gap-0.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs text-zinc-300 leading-snug">
-                  <span className="text-brand-red font-black">{item.quantity}×</span> {item.item_name ?? 'Item'}
-                </span>
-                <span className="text-[11px] text-zinc-500 tabular-nums shrink-0">
-                  £{(item.unit_price * item.quantity).toFixed(2)}
-                </span>
+      {/* Order items — what goes in the bag: each deal box counted, then standalone items */}
+      {order.order_items && order.order_items.length > 0 && (() => {
+        const view = buildPackingView(order.order_items, { customerNotes: order.customer_notes })
+        return (
+          <div className="px-4 py-2 border-t border-zinc-800 space-y-1.5">
+            {(view.packs.length > 0 || view.individuals.lines.length > 0) && (
+              <p className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                {view.packs.length > 0 && `${view.packs.reduce((n, p) => n + p.quantity, 0)} deal bag${view.packs.reduce((n, p) => n + p.quantity, 0) === 1 ? '' : 's'}`}
+                {view.packs.length > 0 && view.individuals.lines.length > 0 && ' + '}
+                {view.individuals.lines.length > 0 && '1 item bag'}
+              </p>
+            )}
+            {view.packs.map((pack) => (
+              <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="rounded-md border border-brand-red/40 bg-brand-red/5 px-2 py-1">
+                <p className="text-[10px] font-black uppercase tracking-widest text-brand-red">
+                  Deal · {pack.quantity}× pack
+                </p>
+                <ul className="mt-0.5 space-y-0.5">
+                  {pack.lines.map((line) => (
+                    <li key={line.key} className="text-[11px] text-zinc-300 leading-snug">
+                      <span className="text-brand-red font-black tabular-nums">{line.quantity}×</span> {line.name}
+                      {line.customisations.length > 0 && (
+                        <span className="block pl-3 text-[10px] font-semibold text-emerald-400">{line.customisations.join(' · ')}</span>
+                      )}
+                      {line.notes && <span className="block pl-3 text-[10px] font-bold text-yellow-400">{line.notes}</span>}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              {item.spicy_level && (
-                <p className="pl-3 text-[10px] font-black text-orange-400 uppercase tracking-wide leading-snug">
-                  Spicy: {item.spicy_level}
-                </p>
-              )}
-              {(item.removals ?? []).length > 0 && (
-                <p className="pl-3 text-[10px] font-black text-red-400 uppercase tracking-wide leading-snug">
-                  NO {item.removals.join(' · NO ')}
-                </p>
-              )}
-              {(item.additions ?? []).length > 0 && (
-                <p className="pl-3 text-[10px] font-semibold text-emerald-400 leading-snug">
-                  + {item.additions!.join(' · + ')}
-                </p>
-              )}
-              {(item.extras ?? []).length > 0 && (
-                <p className="pl-3 text-[10px] font-semibold text-emerald-400 leading-snug">
-                  + {item.extras.map(formatExtra).join(' · ')}
-                </p>
-              )}
-              {item.notes && (
-                <p className="pl-3 text-[10px] font-bold text-yellow-400 leading-snug">{item.notes}</p>
-              )}
+            ))}
+            {view.individuals.lines.length > 0 && (
+              <div className="rounded-md border border-zinc-700 px-2 py-1">
+                <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Individual items</p>
+                <ul className="mt-0.5 space-y-0.5">
+                  {view.individuals.lines.map((line) => (
+                    <li key={line.key} className="text-[11px] text-zinc-300 leading-snug">
+                      <span className="text-brand-red font-black tabular-nums">{line.quantity}×</span> {line.name}
+                      {line.customisations.length > 0 && (
+                        <span className="block pl-3 text-[10px] font-semibold text-emerald-400">{line.customisations.join(' · ')}</span>
+                      )}
+                      {line.notes && <span className="block pl-3 text-[10px] font-bold text-yellow-400">{line.notes}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex items-center justify-between border-t border-zinc-800 pt-2 mt-1">
+              <span className="text-[11px] text-zinc-600">Total</span>
+              <span className="text-sm font-black text-white">£{Number(order.total_amount).toFixed(2)}</span>
             </div>
-          ))}
-          <div className="flex items-center justify-between border-t border-zinc-800 pt-2 mt-1">
-            <span className="text-[11px] text-zinc-600">Total</span>
-            <span className="text-sm font-black text-white">£{Number(order.total_amount).toFixed(2)}</span>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Controls */}
       <div className="px-4 pb-3 space-y-2 border-t border-zinc-800 pt-2.5">
@@ -855,13 +868,22 @@ export default function DispatchPage() {
                           {order.customer_phone && (
                             <p className="text-xs text-zinc-500">{order.customer_phone}</p>
                           )}
-                          {order.order_items && order.order_items.length > 0 && (
-                            <div className="text-[11px] text-zinc-500 space-y-0.5">
-                              {order.order_items.map((item) => (
-                                <div key={item.id}><span className="text-brand-red font-black">{item.quantity}×</span> {item.item_name}</div>
-                              ))}
-                            </div>
-                          )}
+                          {order.order_items && order.order_items.length > 0 && (() => {
+                            const v = buildPackingView(order.order_items)
+                            return (
+                              <div className="text-[11px] text-zinc-500 space-y-0.5">
+                                {v.packs.map((pack) => (
+                                  <div key={`${pack.dealId}#${pack.instance ?? ''}`}>
+                                    <span className="font-black uppercase tracking-wider text-brand-red">DEAL {pack.quantity}×</span>
+                                    <span className="pl-1">{pack.lines.map((l) => `${l.quantity}× ${l.name}`).join(' · ')}</span>
+                                  </div>
+                                ))}
+                                {v.individuals.lines.map((line) => (
+                                  <div key={line.key}><span className="text-brand-red font-black">{line.quantity}×</span> {line.name}</div>
+                                ))}
+                              </div>
+                            )
+                          })()}
                           <button
                             onClick={() => handleDelivered(order.id)}
                             disabled={updating === order.id}

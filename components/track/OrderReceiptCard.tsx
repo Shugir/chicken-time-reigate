@@ -2,6 +2,7 @@
 
 import { Tag } from 'lucide-react'
 import { groupOrderItems, type RawOrderItem } from '@/lib/track/group-order-items'
+import { buildPackingView } from '@/lib/orders/packing-view'
 
 const surface =
   'rounded-2xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60'
@@ -11,6 +12,8 @@ const gbp = (n: number) => `£${n.toFixed(2)}`
 export interface OrderReceiptCardProps {
   items: RawOrderItem[]
   totalAmount: number
+  /** The deals the server matched, so a deal box can be named and its saving shown. */
+  appliedDeals?: { deal_id: string; name: string; type: string; savings: number }[] | null
 }
 
 /**
@@ -22,10 +25,23 @@ export interface OrderReceiptCardProps {
  * quantities only, and a note explains why. When the lines do add up, they show
  * real prices, because then those prices are true.
  */
-export function OrderReceiptCard({ items, totalAmount }: OrderReceiptCardProps) {
+export function OrderReceiptCard({ items, totalAmount, appliedDeals }: OrderReceiptCardProps) {
   const total = Number(totalAmount) || 0
   const { rows, rowsSum, dealPricingApplied } = groupOrderItems(items, total)
   const showLinePrices = !dealPricingApplied
+  // Deal boxes and standalone items, so the customer recognises what each pack held.
+  // /api/track returns the raw rows, so ids are filled in when the select carries them.
+  const view = buildPackingView(
+    items.map((item, index) => ({
+      id: item.id ?? `row-${index}`,
+      item_name: item.item_name,
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      notes: item.notes ?? null,
+      deal_id: item.deal_id ?? null,
+    })),
+  )
+  const dealName = (dealId: string) => appliedDeals?.find((d) => d.deal_id === dealId)?.name ?? 'Deal'
   // Distinct lines, not summed units: a deal stored as 21 rows is 5 things ordered.
   const lineCount = rows.length
 
@@ -67,6 +83,31 @@ export function OrderReceiptCard({ items, totalAmount }: OrderReceiptCardProps) 
             </li>
           ))}
         </ul>
+      )}
+
+      {view.packs.length > 0 && (
+        <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50/60 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+            Deal packs
+          </p>
+          {view.packs.map((pack) => (
+            <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="mt-2">
+              <p className="text-xs font-semibold text-brand-dark dark:text-zinc-200">
+                {pack.quantity}× {dealName(pack.dealId)}
+              </p>
+              <ul className="mt-1 space-y-0.5 border-l-2 border-zinc-200 pl-2 dark:border-white/10">
+                {pack.lines.map((line) => (
+                  <li key={line.key} className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                    <span className="tabular-nums">{line.quantity}×</span> {line.name}
+                    {line.customisations.length > 0 && (
+                      <span className="text-zinc-500 dark:text-zinc-500"> · {line.customisations.join(' · ')}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="mt-3 border-t border-zinc-200 pt-3 dark:border-white/10">

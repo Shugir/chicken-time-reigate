@@ -2,6 +2,7 @@ import {
   formatTime, formatDateMedium,
 } from '@/lib/utils/format-date'
 import { formatExtra, extraQty } from '@/lib/order-modifiers'
+import { buildPackingView } from '@/lib/orders/packing-view'
 
 interface ReceiptItem {
   id: string
@@ -13,6 +14,9 @@ interface ReceiptItem {
   spicy_level?: string | null
   additions?: string[] | null
   notes: string | null
+  /** Set on a deal's child lines; null on standalone items and legacy orders. */
+  deal_id?: string | null
+  deal_instance?: number | null
 }
 
 export interface ReceiptOrder {
@@ -26,6 +30,8 @@ export interface ReceiptOrder {
   customer_notes: string | null
   total_amount: number
   order_items?: ReceiptItem[]
+  /** The deals the server matched, so the receipt can name each box and its saving. */
+  applied_deals?: { deal_id: string; name: string; type: string; savings: number }[] | null
 }
 
 export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
@@ -33,6 +39,20 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
   const items = order.order_items ?? []
   const subtotal = items.reduce((s, i) => s + i.unit_price * i.quantity, 0)
   const isPickup = (order.order_type ?? 'delivery') === 'pickup'
+  const view = buildPackingView(items, { customerNotes: order.customer_notes })
+  const appliedDeals = order.applied_deals ?? []
+
+  const dealName = (dealId: string) =>
+    appliedDeals.find((d) => d.deal_id === dealId)?.name ?? 'Deal'
+  // The saving belongs to the deal, not to one box: two boxes of one deal share it, so
+  // each pack shows its own share and the pack prices still add up to the subtotal.
+  const packSaving = (dealId: string) => {
+    const packs = view.packs.filter((p) => p.dealId === dealId)
+    const total = appliedDeals.find((d) => d.deal_id === dealId)?.savings ?? 0
+    return packs.length > 1 ? Math.round((total / packs.length) * 100) / 100 : total
+  }
+  const totalSaving = appliedDeals.reduce((s, d) => s + d.savings, 0)
+  const itemsValue = subtotal + totalSaving
 
   return (
     <div className="receipt-print hidden print:block w-[80mm] text-black bg-white font-mono text-xs p-3">
@@ -110,11 +130,62 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
           </div>
         ))}
       </div>
+      {appliedDeals.length > 0 && (
+        <div className="border-t border-dashed border-black my-2 pt-2">
+          <p className="font-black text-xs uppercase tracking-widest mb-1">Deal packs</p>
+          {view.packs.map((pack) => (
+            <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="mb-2 border border-black px-1.5 py-1">
+              <div className="flex justify-between font-bold text-xs">
+                <span>{pack.quantity}x {dealName(pack.dealId)}</span>
+                <span>£{(pack.linesValue - packSaving(pack.dealId)).toFixed(2)}</span>
+              </div>
+              {pack.lines.map((line) => (
+                <div key={line.key} className="pl-2" style={{ fontSize: '10px' }}>
+                  <span className="font-semibold">{line.quantity}x {line.name}</span>
+                  {line.customisations.map((c) => (
+                    <span key={c} className="block pl-1">{c}</span>
+                  ))}
+                  {line.notes && <span className="block pl-1 italic">{line.notes}</span>}
+                </div>
+              ))}
+              {packSaving(pack.dealId) > 0 && (
+                <div className="flex justify-between font-bold" style={{ fontSize: '10px' }}>
+                  <span>Deal saving</span>
+                  <span>-£{packSaving(pack.dealId).toFixed(2)}</span>
+                </div>
+              )}
+            </div>
+          ))}
+          {view.individuals.lines.length > 0 && (
+            <div className="mb-2">
+              <p className="font-black text-xs uppercase tracking-widest">Individual items</p>
+              {view.individuals.lines.map((line) => (
+                <div key={line.key} className="flex justify-between pl-1" style={{ fontSize: '10px' }}>
+                  <span>{line.quantity}x {line.name}</span>
+                  <span>£{line.lineTotal.toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="border-t border-dashed border-black my-2" />
       <div className="flex justify-between mb-0.5">
         <span>Subtotal</span>
         <span>£{subtotal.toFixed(2)}</span>
       </div>
+      {totalSaving > 0 && (
+        <>
+          <div className="flex justify-between mb-0.5" style={{ fontSize: '10px' }}>
+            <span>Items value</span>
+            <span>£{itemsValue.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between mb-0.5 font-bold" style={{ fontSize: '10px' }}>
+            <span>Deal saving</span>
+            <span>-£{totalSaving.toFixed(2)}</span>
+          </div>
+        </>
+      )}
       <div className="flex justify-between mb-1">
         <span>{isPickup ? 'Collection' : 'Delivery'}</span>
         <span>{isPickup ? 'FREE' : `£${(order.total_amount - subtotal).toFixed(2)}`}</span>

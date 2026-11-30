@@ -16,10 +16,8 @@ import {
 } from '@/lib/utils/format-date'
 import { isInFutureQueue } from '@/lib/utils/schedule-utils'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
-import { formatExtra, extraQty } from '@/lib/order-modifiers'
-import { groupKitchenItems } from '@/lib/kitchen/group-kitchen-items'
-
-const ALERT_URL = '/KitchenAlert.mp3'
+import { buildPackingView, type PackingLine } from '@/lib/orders/packing-view'
+import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, playCue, type AlertCue } from '@/lib/kitchen/alerts'
 
 interface Extra { name: string; price: number; qty?: number; category?: string }
 
@@ -33,6 +31,9 @@ interface OrderItem {
   spicy_level?: string | null
   additions?: string[] | null
   notes: string | null
+  /** Set on a deal's child lines; null on standalone items and legacy orders. */
+  deal_id?: string | null
+  deal_instance?: number | null
 }
 
 interface Order {
@@ -67,6 +68,38 @@ function elapsed(created_at: string) {
   return `${Math.floor(mins / 60)}h ${mins % 60}m`
 }
 
+/** One grouped line inside a pack or the individual block. */
+function PackingLineRow({ line }: { line: PackingLine }) {
+  return (
+    <li className="flex flex-col gap-0.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-semibold text-white leading-snug">
+          <span className="text-brand-red font-black mr-2 tabular-nums">{line.quantity}×</span>
+          {line.name}
+        </span>
+        <span className="text-xs text-white/40 tabular-nums shrink-0">£{line.lineTotal.toFixed(2)}</span>
+      </div>
+      {line.customisations.length > 0 && (
+        <ul className="space-y-0.5">
+          {line.customisations.map((c) => (
+            <li
+              key={c}
+              className={`text-xs font-black uppercase tracking-wide ${c.startsWith('NO ') ? 'text-red-400' : 'text-emerald-400'}`}
+            >
+              {c.startsWith('NO ') ? c : `+ ${c.replace(/^\+\s*/, '')}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {line.notes && (
+        <p className="text-xs font-bold text-yellow-400 bg-yellow-400/10 px-2 py-1 rounded leading-snug">
+          {line.notes}
+        </p>
+      )}
+    </li>
+  )
+}
+
 function OrderCard({
   order,
   onAction,
@@ -95,6 +128,9 @@ function OrderCard({
     const t = setInterval(() => setTick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [])
+
+  // Deal packs vs standalone items, grouped the same way everywhere this order is shown.
+  const view = buildPackingView(order.order_items, { customerNotes: order.customer_notes })
 
   return (
     <div className="bg-[#1a1a1a] rounded-2xl border border-white/10 p-5 flex flex-col gap-4">
@@ -148,51 +184,46 @@ function OrderCard({
               <span>{order.delivery_address}</span>
             </div>
           )}
-          {order.customer_notes && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold leading-snug text-amber-200">
-              <MessageSquare size={14} className="shrink-0 mt-0.5 text-amber-300" aria-hidden="true" />
-              <span><span className="uppercase tracking-wide text-[10px] font-black text-amber-300 block">Customer note</span>{order.customer_notes}</span>
-            </div>
-          )}
         </div>
       )}
 
-      {/* Items — grouped so eight identical meals read as "8× Chicken Meal". */}
-      <ul className="space-y-3 border-t border-white/10 pt-4">
-        {groupKitchenItems(order.order_items).map((line) => (
-          <li key={line.key} className="flex flex-col gap-1">
+      {/* The order note always shows, even on an order with no other customer detail:
+          it is the one instruction the kitchen must not miss. */}
+      {order.customer_notes && (
+        <div className={`pt-3 ${order.customer_name || order.customer_phone || order.delivery_address ? '' : 'border-t border-white/10'}`}>
+          <div className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold leading-snug text-amber-200">
+            <MessageSquare size={14} className="shrink-0 mt-0.5 text-amber-300" aria-hidden="true" />
+            <span><span className="uppercase tracking-wide text-[10px] font-black text-amber-300 block">Customer note</span>{order.customer_notes}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Items — each deal box with its contents, then standalone items, so the packer
+          never mixes a standalone burger into a deal bucket. */}
+      <div className="space-y-3 border-t border-white/10 pt-4">
+        {view.packs.map((pack) => (
+          <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="rounded-lg border border-brand-red/50 bg-brand-red/5 px-2 py-2">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-sm font-semibold text-white leading-snug">
-                <span className="text-brand-red font-black mr-2 tabular-nums">{line.quantity}×</span>
-                {line.name}
-              </span>
-              <span className="text-xs text-white/40 tabular-nums shrink-0">
-                £{line.lineTotal.toFixed(2)}
-              </span>
-            </div>
-            {line.customisations.length > 0 && (
-              <ul className="pl-4 space-y-0.5">
-                {line.customisations.map((c) => {
-                  const isRemoval = c.startsWith('No ')
-                  return (
-                    <li
-                      key={c}
-                      className={`text-xs font-black uppercase tracking-wide ${isRemoval ? 'text-red-400' : 'text-emerald-400'}`}
-                    >
-                      {isRemoval ? c.toUpperCase() : `+ ${c}`}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-            {line.notes && (
-              <p className="text-xs font-bold text-yellow-400 bg-yellow-400/10 px-2 py-1 rounded leading-snug">
-                {line.notes}
+              <p className="text-[11px] font-black uppercase tracking-widest text-brand-red">
+                Deal · {pack.quantity}× pack
               </p>
-            )}
-          </li>
+              <span className="text-[11px] text-white/40 tabular-nums shrink-0">{pack.itemCount} items</span>
+            </div>
+            <ul className="mt-1.5 space-y-2 border-l-2 border-brand-red/40 pl-2.5">
+              {pack.lines.map((line) => <PackingLineRow key={line.key} line={line} />)}
+            </ul>
+          </div>
         ))}
-      </ul>
+
+        {view.individuals.lines.length > 0 && (
+          <div className="rounded-lg border border-white/15 bg-white/5 px-2 py-2">
+            <p className="text-[11px] font-black uppercase tracking-widest text-white/70">Individual items</p>
+            <ul className="mt-1.5 space-y-2 border-l-2 border-white/20 pl-2.5">
+              {view.individuals.lines.map((line) => <PackingLineRow key={line.key} line={line} />)}
+            </ul>
+          </div>
+        )}
+      </div>
 
       {/* Total */}
       <div className="flex items-center justify-between border-t border-white/10 pt-3">
@@ -298,7 +329,31 @@ function OrderCard({
 
 // ── Receipt components ────────────────────────────────────────────────────────
 
+function TicketLine({ line }: { line: PackingLine }) {
+  return (
+    <div className="mb-2 pl-2">
+      <div className="flex justify-between font-bold text-sm">
+        <span>{line.quantity}x {line.name}</span>
+        <span>£{line.lineTotal.toFixed(2)}</span>
+      </div>
+      {line.customisations.map((c) => (
+        <div key={c} className={`text-xs ${c.startsWith('NO ') ? 'font-black uppercase tracking-wide' : 'font-semibold'}`}>
+          {c.startsWith('NO ') ? `*** ${c}` : c}
+        </div>
+      ))}
+      {line.notes && (
+        <div className="text-xs font-black uppercase tracking-wide border border-black px-1 mt-0.5">
+          !! {line.notes}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function KitchenTicket({ order }: { order: Order }) {
+  // Same structure as the screen: each deal box, then standalone items, so the printed
+  // slip guides the cook and the packer in the order they see above.
+  const view = buildPackingView(order.order_items, { customerNotes: order.customer_notes })
   return (
     <div className="receipt-print hidden print:block w-[80mm] text-black bg-white font-mono text-sm p-2">
       <div className="text-center font-black text-base tracking-widest uppercase border-b border-black pb-2 mb-2">
@@ -335,39 +390,32 @@ function KitchenTicket({ order }: { order: Order }) {
       )}
       {!order.customer_phone && <div className="mb-3" />}
       <div className="border-t border-dashed border-black pt-2 mb-2">
-        {order.order_items.map((item) => (
-          <div key={item.id} className="mb-3">
-            <div className="flex justify-between font-bold text-sm">
-              <span>{item.quantity}x {item.item_name ?? 'Item'}</span>
-              <span>£{(item.unit_price * item.quantity).toFixed(2)}</span>
+        {view.packs.map((pack) => (
+          <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="border-2 border-black p-1.5 mb-2">
+            <div className="flex justify-between font-black text-xs uppercase tracking-widest">
+              <span>[DEAL] {pack.quantity}x pack</span>
+              <span>{pack.itemCount} items</span>
             </div>
-            {item.spicy_level && (
-              <div className="text-xs font-black uppercase tracking-wide">
-                *** Spicy: {item.spicy_level}
-              </div>
-            )}
-            {(item.removals ?? []).map((r) => (
-              <div key={r} className="text-xs font-black uppercase tracking-wide">
-                *** NO {r}
-              </div>
-            ))}
-            {(item.additions ?? []).map((a) => (
-              <div key={a} className="text-xs font-semibold">
-                + {a}
-              </div>
-            ))}
-            {(item.extras ?? []).map((e) => (
-              <div key={`${e.category ?? ''}-${e.name}`} className="text-xs font-semibold">
-                + {formatExtra(e)} (£{(e.price * extraQty(e)).toFixed(2)})
-              </div>
-            ))}
-            {item.notes && (
-              <div className="text-xs font-black uppercase tracking-wide border border-black px-1 mt-0.5">
-                !! {item.notes}
-              </div>
-            )}
+            <div className="border-t border-dashed border-black mt-1 pt-1">
+              {pack.lines.map((line) => <TicketLine key={line.key} line={line} />)}
+            </div>
           </div>
         ))}
+
+        {view.individuals.lines.length > 0 && (
+          <div className="border-2 border-black p-1.5 mb-2">
+            <div className="font-black text-xs uppercase tracking-widest">[INDIVIDUAL ITEMS]</div>
+            <div className="border-t border-dashed border-black mt-1 pt-1">
+              {view.individuals.lines.map((line) => <TicketLine key={line.key} line={line} />)}
+            </div>
+          </div>
+        )}
+
+        {view.customerNotes && (
+          <div className="border-2 border-black p-1.5 mb-2 text-xs font-black uppercase tracking-wide">
+            !! CUSTOMER NOTE: {view.customerNotes}
+          </div>
+        )}
       </div>
       <div className="border-t border-dashed border-black pt-2 flex justify-between font-black text-sm mb-3">
         <span>TOTAL</span>
@@ -419,19 +467,29 @@ export default function KitchenDashboard() {
     router.push('/')
   }
 
+  // One AudioContext for the page's life. Browsers keep it suspended until a gesture, so
+  // the first pointer or key press anywhere unlocks it; every later cue reuses it.
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const loopTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const incomingLoopingRef = useRef(false)
+
   useEffect(() => {
     function unlock() {
-      if (audioUnlockedRef.current) return
-      audioUnlockedRef.current = true
-      // A silent, inaudible play warms the media element so the next alert is instant.
+      if (audioCtxRef.current) {
+        if (audioCtxRef.current.state === 'suspended') void audioCtxRef.current.resume()
+        return
+      }
       try {
-        const probe = new Audio(ALERT_URL)
-        probe.volume = 0
-        void probe.play().then(() => probe.pause()).catch(() => {})
-      } catch { /* ignore */ }
+        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (!Ctor) return
+        const ctx = new Ctor()
+        audioCtxRef.current = ctx
+        void ctx.resume()
+        audioUnlockedRef.current = true
+      } catch { /* audio unavailable: alerts stay silent, the board still works */ }
     }
-    window.addEventListener('pointerdown', unlock, { once: true, capture: true })
-    window.addEventListener('keydown', unlock, { once: true, capture: true })
+    window.addEventListener('pointerdown', unlock, { capture: true })
+    window.addEventListener('keydown', unlock, { capture: true })
     return () => {
       window.removeEventListener('pointerdown', unlock, { capture: true })
       window.removeEventListener('keydown', unlock, { capture: true })
@@ -444,10 +502,29 @@ export default function KitchenDashboard() {
     setAlertsOn(next)
   }
 
-  function playAlert() {
-    if (!alertsOnRef.current || !audioUnlockedRef.current) return
-    try { new Audio(ALERT_URL).play() } catch { /* ignore */ }
+  // Fires a cue now, through the shared context. Returns false when audio is not ready.
+  function fire(cue: AlertCue): boolean {
+    const ctx = audioCtxRef.current
+    if (!ctx || !audioUnlockedRef.current) return false
+    if (ctx.state === 'suspended') void ctx.resume()
+    try {
+      playCue(ctx, cue)
+      return true
+    } catch {
+      return false
+    }
   }
+
+  // The repeating INCOMING alarm: starts when the first order is waiting, keeps ringing
+  // every few seconds, and stops the instant the last one is accepted, rejected or muted.
+  const stopIncomingLoop = useCallback(() => {
+    if (loopTimerRef.current) clearInterval(loopTimerRef.current)
+    loopTimerRef.current = null
+    incomingLoopingRef.current = false
+  }, [])
+
+  // Any unmount takes the interval with it, so nothing is left playing to an empty screen.
+  useEffect(() => stopIncomingLoop, [stopIncomingLoop])
 
   useEffect(() => {
     // `mounted` gates the clock so the server and client render the same text;
@@ -570,15 +647,16 @@ export default function KitchenDashboard() {
         { event: 'UPDATE', schema: 'public', table: 'orders' },
         (payload) => {
           const updated = payload.new as { id: string; status: string; scheduled_for?: string | null }
-          if (updated.status === 'pending_approval') {
-            // An authorised order waiting on the shop: this is the sound that says
-            // "decide now", the same as a fresh order dropping into Preparing.
-            playAlert()
+          const cue = parseAlertCue(updated.status)
+          if (cue === 'incoming') {
+            // The repeating loop owns this sound. Refetching is what feeds the queue the
+            // loop reads, so accepting or rejecting the last order silences it at once.
             fetchOrders()
-          } else if (updated.status === 'preparing') {
-            // Only alert for ASAP orders or orders dropping into active window
+          } else if (cue === 'preparing') {
+            // A short, distinct chime, once: this order is in the kitchen, no decision
+            // needed. Future-scheduled orders wait for their slot before chiming.
             if (!isInFutureQueue(updated.scheduled_for ?? null, new Date())) {
-              playAlert()
+              if (alertsOnRef.current) fire('preparing')
             }
             fetchOrders()
           } else if (updated.status === 'ready') {
@@ -663,6 +741,34 @@ export default function KitchenDashboard() {
     (o) => o.status === 'preparing' && !isInFutureQueue(o.scheduled_for, now) && (!sq || o.id.toLowerCase().includes(sq)),
   )
   const ready = orders.filter((o) => o.status === 'ready' && (!sq || o.id.toLowerCase().includes(sq)))
+
+  // The whole queue, not the search-filtered view: a search must never silence the alarm
+  // while an order is still waiting to be accepted.
+  const waitingCount = orders.filter((o) => o.status === 'pending_approval').length
+
+  // Keeps the repeating incoming alarm in step with the queue and the mute toggle.
+  // Starting rings at once then every repeatMs; stopping clears the interval immediately,
+  // so accepting or rejecting the last order silences the room on the next tick.
+  useEffect(() => {
+    const action = incomingLoopAction({
+      ordersWaiting: waitingCount,
+      alertsOn,
+      looping: incomingLoopingRef.current,
+    })
+    if (action === 'stop') {
+      stopIncomingLoop()
+      return
+    }
+    if (action !== 'start') return
+    const ring = () => {
+      // Audio can stay locked until a gesture; keep the loop scheduled so the first
+      // time it can play, it does, without the cadence drifting.
+      fire('incoming')
+    }
+    ring()
+    incomingLoopingRef.current = true
+    loopTimerRef.current = setInterval(ring, ALARM_PROFILES.incoming.repeatMs ?? 4500)
+  }, [waitingCount, alertsOn, stopIncomingLoop])
 
   return (
     <div className="fixed inset-0 z-[200] bg-[#0d0d0d] overflow-hidden flex flex-col">
