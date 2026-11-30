@@ -484,6 +484,11 @@ export default function DispatchPage() {
   const [query, setQuery] = useState('')
   const [driverFilter, setDriverFilter] = useState<'all' | 'on_delivery' | 'available'>('all')
 
+  // Below lg the two panes are shown one at a time. Null means "no explicit choice yet":
+  // the view then follows the work (Inbox while orders are waiting, Drivers otherwise).
+  // Any tap on a view or filter sets it, and from then on only the dispatcher changes it.
+  const [dispatchView, setDispatchView] = useState<'inbox' | 'drivers' | null>(null)
+
   const [now, setNow] = useState(new Date())
   const [mounted, setMounted] = useState(false)
 
@@ -689,6 +694,11 @@ export default function DispatchPage() {
     { key: 'available' as const, label: 'Available', count: availableCount },
   ]
 
+  // Below lg only one pane is on screen: the dispatcher's explicit choice, otherwise Inbox
+  // while something is waiting to be assigned, otherwise Drivers so the fleet is visible.
+  const inboxCount = board.unassigned.length
+  const activeView: 'inbox' | 'drivers' = dispatchView ?? (inboxCount > 0 ? 'inbox' : 'drivers')
+
   return (
     <>
       {/* Full-screen dispatch shell */}
@@ -794,8 +804,9 @@ export default function DispatchPage() {
                 return (
                   <button
                     key={f.key}
-                    onClick={() => setDriverFilter(f.key)}
-                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${active
+                    onClick={() => { setDriverFilter(f.key); setDispatchView('drivers') }}
+                    aria-pressed={active}
+                    className={`flex items-center gap-2 min-h-11 px-3.5 rounded-lg text-xs font-bold transition-colors ${active
                       ? 'bg-brand-red text-white'
                       : 'text-zinc-400 hover:text-white hover:bg-white/5'
                       }`}
@@ -810,28 +821,83 @@ export default function DispatchPage() {
               })}
             </div>
 
-            {/* Stats inline */}
+            {/* Stats inline — also a shortcut: tapping one opens the matching fleet filter. */}
             <div className="flex gap-2 shrink-0">
-              <div className={`rounded-xl border px-3 py-2 flex items-center gap-2 ${board.unassigned.length > 0 ? 'bg-amber-500/10 border-amber-500/20' : 'bg-zinc-900 border-zinc-800'}`}>
+              <button
+                type="button"
+                onClick={() => setDispatchView('inbox')}
+                aria-pressed={activeView === 'inbox'}
+                aria-label="Show inbox"
+                title="Show unassigned orders"
+                className={`rounded-xl border px-3 min-h-11 flex items-center gap-2 transition-colors ${board.unassigned.length > 0 ? 'bg-amber-500/10 border-amber-500/20' : 'bg-zinc-900 border-zinc-800'} ${activeView === 'inbox' ? 'lg:opacity-100 ring-1 ring-amber-400/40' : ''}`}
+              >
                 <span className={`text-lg font-black tabular-nums leading-none ${board.unassigned.length > 0 ? 'text-amber-400' : 'text-zinc-500'}`}>{board.unassigned.length}</span>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Inbox</span>
-              </div>
-              <div className={`rounded-xl border px-3 py-2 flex items-center gap-2 ${onDeliveryCount > 0 ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-zinc-900 border-zinc-800'}`}>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setDriverFilter('on_delivery'); setDispatchView('drivers') }}
+                title="Show drivers on delivery"
+                className={`rounded-xl border px-3 min-h-11 flex items-center gap-2 transition-colors ${onDeliveryCount > 0 ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-zinc-900 border-zinc-800'}`}
+              >
                 <span className={`text-lg font-black tabular-nums leading-none ${onDeliveryCount > 0 ? 'text-emerald-400' : 'text-zinc-500'}`}>{onDeliveryCount}</span>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Out</span>
-              </div>
-              <div className={`rounded-xl border px-3 py-2 flex items-center gap-2 ${availableCount > 0 ? 'bg-sky-500/10 border-sky-500/20' : 'bg-zinc-900 border-zinc-800'}`}>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setDriverFilter('available'); setDispatchView('drivers') }}
+                title="Show available drivers"
+                className={`rounded-xl border px-3 min-h-11 flex items-center gap-2 transition-colors ${availableCount > 0 ? 'bg-sky-500/10 border-sky-500/20' : 'bg-zinc-900 border-zinc-800'}`}
+              >
                 <span className={`text-lg font-black tabular-nums leading-none ${availableCount > 0 ? 'text-sky-400' : 'text-zinc-500'}`}>{availableCount}</span>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Free</span>
-              </div>
+              </button>
             </div>
           </div>
 
-          {/* ── Split-pane dispatch grid ─────────────────────────────────────── */}
+          {/* View switcher — phones and portrait tablets only, where one pane is shown at a
+              time. From lg the Inbox and the fleet board sit side by side and this is hidden. */}
+          <div role="tablist" aria-label="Dispatch board" className="lg:hidden shrink-0 flex gap-1 mb-3 p-1 bg-[#111] border border-white/10 rounded-xl">
+            <button
+              role="tab"
+              aria-selected={activeView === 'inbox'}
+              onClick={() => setDispatchView('inbox')}
+              className={`flex-1 min-h-11 flex items-center justify-center gap-2 rounded-lg text-sm font-black uppercase tracking-wide transition-colors ${activeView === 'inbox'
+                ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/50'
+                : 'text-white/45 hover:text-white/75 hover:bg-white/5'
+                }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
+              Inbox
+              <span className={`min-w-5 h-5 px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums ${activeView === 'inbox' ? 'bg-amber-500 text-black' : 'bg-white/10 text-white/60'}`}>
+                {inboxCount}
+              </span>
+            </button>
+            <button
+              role="tab"
+              aria-selected={activeView === 'drivers'}
+              onClick={() => setDispatchView('drivers')}
+              className={`flex-1 min-h-11 flex items-center justify-center gap-2 rounded-lg text-sm font-black uppercase tracking-wide transition-colors ${activeView === 'drivers'
+                ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
+                : 'text-white/45 hover:text-white/75 hover:bg-white/5'
+                }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" aria-hidden="true" />
+              Drivers
+              <span className={`min-w-5 h-5 px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums ${activeView === 'drivers' ? 'bg-sky-500 text-white' : 'bg-white/10 text-white/60'}`}>
+                {allDrivers.length}
+              </span>
+            </button>
+          </div>
+
+          {/* ── Split-pane dispatch grid ───────────────────────────────────────
+              Below lg only one pane is laid out at a time (the fixed 350px Inbox plus a
+              300px-per-driver track used to push the fleet off the right edge). From lg
+              both panes sit side by side exactly as before. */}
           <div className="flex flex-row gap-4 flex-1 min-h-0">
 
             {/* LEFT PANE — Inbox (Unassigned) */}
-            <div className="w-[350px] shrink-0 flex flex-col h-full bg-zinc-900/50 rounded-xl border border-zinc-800 overflow-hidden">
+            <div className={`${activeView === 'inbox' ? 'flex' : 'hidden'} lg:flex w-full lg:w-[350px] lg:shrink-0 flex-col h-full bg-zinc-900/50 rounded-xl border border-zinc-800 overflow-hidden`}>
               {/* Pane header */}
               <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-800 shrink-0">
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
@@ -948,8 +1014,10 @@ export default function DispatchPage() {
               </div>
             </div>
 
-            {/* RIGHT PANE — Fleet (Driver columns, horizontal scroll) */}
-            <div className="flex-1 flex overflow-x-auto gap-4 h-full pb-2">
+            {/* RIGHT PANE — Fleet. From lg the driver columns scroll sideways as before;
+                below lg they become a card grid (block-level cards: a grid/flex container
+                lets a card's own scroller drop its contents to min-height). */}
+            <div className={`${activeView === 'drivers' ? 'block' : 'hidden'} lg:flex w-full lg:flex-1 lg:overflow-x-auto min-h-0 lg:h-full overflow-y-auto pb-2`}>
               {allDrivers.length === 0 ? (
                 <div className="flex-1 flex items-center justify-center text-zinc-700 text-sm">
                   No active drivers
@@ -960,55 +1028,59 @@ export default function DispatchPage() {
                   No drivers match your search
                 </div>
               ) : (
-                visibleDrivers.map((driver) => (
-                  <div key={driver.id} className="min-w-[300px] w-[300px] shrink-0 flex flex-col h-full bg-zinc-900/50 rounded-xl border border-zinc-800 overflow-hidden">
-                    {/* Driver column header */}
-                    <div className="flex items-center gap-2.5 px-3 py-3 border-b border-zinc-800 shrink-0">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${driver.status === 'on_delivery' ? 'bg-emerald-400 animate-pulse' :
-                        driver.status === 'available' ? 'bg-sky-400' : 'bg-zinc-600'
-                        }`} />
-                      <div className="min-w-0 flex-1">
-                        <h2 className="text-sm font-bold text-white truncate">{driver.name}</h2>
-                        <p className={`text-[10px] font-semibold uppercase tracking-widest ${driver.status === 'on_delivery' ? 'text-emerald-500' :
-                          driver.status === 'available' ? 'text-sky-500' : 'text-zinc-600'
-                          }`}>{driver.status.replace('_', ' ')}</p>
-                      </div>
-                      {driver.phone && (
-                        <a href={`tel:${driver.phone}`} className="text-[10px] text-zinc-600 hover:text-emerald-400 font-mono tabular-nums transition-colors shrink-0" title="Call driver">
-                          {driver.phone}
-                        </a>
-                      )}
-                      <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 text-xs font-bold shrink-0 tabular-nums">
-                        {driver.orders.length}
-                      </span>
-                    </div>
-                    {/* Scrollable order list */}
-                    <div className="flex-1 overflow-y-auto p-3 space-y-3">
-                      {driver.orders.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-12 text-zinc-700 text-sm text-center rounded-2xl border border-dashed border-zinc-800">
-                          <Truck size={28} className="mb-2 opacity-30" />
-                          No assigned orders
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-nowrap gap-3 lg:gap-4">
+                  {visibleDrivers.map((driver) => (
+                    <div key={driver.id} data-driver-card={driver.id} className="min-w-0 w-full lg:min-w-[300px] lg:w-[300px] lg:shrink-0 flex flex-col lg:h-full bg-zinc-900/50 rounded-xl border border-zinc-800 overflow-hidden">
+                      {/* Driver column header */}
+                      <div className="flex items-center gap-2.5 px-3 py-3 border-b border-zinc-800 shrink-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${driver.status === 'on_delivery' ? 'bg-emerald-400 animate-pulse' :
+                          driver.status === 'available' ? 'bg-sky-400' : 'bg-zinc-600'
+                          }`} />
+                        <div className="min-w-0 flex-1">
+                          <h2 className="text-sm font-bold text-white truncate">{driver.name}</h2>
+                          <p className={`text-[10px] font-semibold uppercase tracking-widest ${driver.status === 'on_delivery' ? 'text-emerald-500' :
+                            driver.status === 'available' ? 'text-sky-500' : 'text-zinc-600'
+                            }`}>{driver.status.replace('_', ' ')}</p>
                         </div>
-                      ) : (
-                        driver.orders.map((order) => (
-                          <OrderCard
-                            key={order.id}
-                            order={order}
-                            drivers={allDrivers}
-                            onAssign={handleAssign}
-                            onSequence={handleSequence}
-                            onDelivered={handleDelivered}
-                            onFailed={(o) => { setFailModal(o); setFailReason('') }}
-                            onSendBack={handleSendBack}
-                            onNoteBlur={handleNoteBlur}
-                            onThermalPrint={handleThermalPrint}
-                            updating={updating === order.id}
-                          />
-                        ))
-                      )}
+                        {driver.phone && (
+                          <a href={`tel:${driver.phone}`} className="text-[10px] text-zinc-600 hover:text-emerald-400 font-mono tabular-nums transition-colors shrink-0" title="Call driver">
+                            {driver.phone}
+                          </a>
+                        )}
+                        <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 text-xs font-bold shrink-0 tabular-nums">
+                          {driver.orders.length}
+                        </span>
+                      </div>
+                      {/* Order list. From lg it scrolls inside the fixed-height column; below lg
+                          the card sizes to its content and the panel scrolls instead, so no card
+                          is squashed to a few pixels. */}
+                      <div className="p-3 space-y-3 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+                        {driver.orders.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center py-12 text-zinc-700 text-sm text-center rounded-2xl border border-dashed border-zinc-800">
+                            <Truck size={28} className="mb-2 opacity-30" />
+                            No assigned orders
+                          </div>
+                        ) : (
+                          driver.orders.map((order) => (
+                            <OrderCard
+                              key={order.id}
+                              order={order}
+                              drivers={allDrivers}
+                              onAssign={handleAssign}
+                              onSequence={handleSequence}
+                              onDelivered={handleDelivered}
+                              onFailed={(o) => { setFailModal(o); setFailReason('') }}
+                              onSendBack={handleSendBack}
+                              onNoteBlur={handleNoteBlur}
+                              onThermalPrint={handleThermalPrint}
+                              updating={updating === order.id}
+                            />
+                          ))
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  ))}
+                </div>
               )}
             </div>
           </div>
