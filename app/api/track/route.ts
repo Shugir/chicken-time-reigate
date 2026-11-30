@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   // UUID-based direct links (e.g. /track/[id]) skip email — 128-bit UUID is the token.
   let query = supabaseAdmin
     .from('orders')
-    .select('id, status, delivery_status, order_type, total_amount, scheduled_for, created_at, customer_name, delivery_address, customer_email, driver_id, applied_deals, order_items(id, item_name, quantity, unit_price, notes, deal_id)')
+    .select('id, status, delivery_status, order_type, total_amount, scheduled_for, created_at, customer_name, delivery_address, customer_email, driver_id, applied_deals, order_items(id, item_name, quantity, unit_price, notes, deal_id, deal_instance, deal_unit_price)')
     .eq('id', id)
 
   if (email) {
@@ -37,6 +37,8 @@ export async function GET(request: NextRequest) {
     driver_name = driver?.name ?? null
   }
 
-  const { customer_email: _, ...safeOrder } = order
+  // The customer's email is not part of the tracked order payload.
+  const safeOrder = { ...order }
+  delete (safeOrder as { customer_email?: string }).customer_email
   return NextResponse.json({ ...safeOrder, driver_name })
 }

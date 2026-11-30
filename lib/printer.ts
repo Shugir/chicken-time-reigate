@@ -1,5 +1,5 @@
 import net from 'node:net'
-import { formatExtra, extraQty } from '@/lib/order-modifiers'
+import { buildTicket, dealPricesOf, type TicketItem } from '@/lib/orders/ticket-model'
 
 const WIDTH = 48
 const ESC = '\x1b'
@@ -36,10 +36,25 @@ function formatRow(l: string, r: string): string {
   return l + ' '.repeat(WIDTH - l.length - r.length) + r + '\n'
 }
 
+/** The order row an ESC/POS slip prints. */
+export interface PrintableOrder {
+  id: string
+  created_at: string
+  order_type?: string | null
+  total_amount: number
+  customer_name?: string | null
+  customer_phone?: string | null
+  customer_notes?: string | null
+  delivery_address?: string | null
+  delivery_postcode?: string | null
+  order_items?: TicketItem[]
+  applied_deals?: { deal_id: string; name: string; type: string; savings: number }[] | null
+}
+
 /**
  * Generates the raw ESC/POS bytes for an order receipt.
  */
-export function generateReceiptBuffer(order: any, driverName?: string): Buffer {
+export function generateReceiptBuffer(order: PrintableOrder, driverName?: string): Buffer {
   const chunks: string[] = []
   const rule = '-'.repeat(WIDTH) + '\n'
   const GBP = (n: number) => '\xa3' + Number(n).toFixed(2) // 0xA3 = £ in latin1 (CP850/PC858)
@@ -67,29 +82,52 @@ export function generateReceiptBuffer(order: any, driverName?: string): Buffer {
   if (order.customer_phone) chunks.push(formatRow('Phone', order.customer_phone))
   chunks.push(rule)
 
-  // 4. Items
-  const items = order.order_items ?? []
-  let subtotal = 0
-  for (const it of items) {
-    const itemTotal = it.unit_price * it.quantity
-    subtotal += itemTotal
-    chunks.push(formatRow(`${it.quantity}x ${it.item_name ?? 'Item'}`, GBP(itemTotal)))
-    if (it.spicy_level) {
-      chunks.push(ESC + 'E\x01') // Bold On
-      chunks.push(`  Spicy: ${it.spicy_level}\n`)
-      chunks.push(ESC + 'E\x00') // Bold Off
+  // 4. Items — the same model the HTML slips print from: each deal box with its
+  // contents and customisations, then standalone items with identical rows merged. A
+  // legacy order used to print one row per unit, 29 ungrouped "1x" lines at £6.98 each.
+  const items: TicketItem[] = order.order_items ?? []
+  const ticket = buildTicket(items, {
+    customerNotes: order.customer_notes,
+    appliedDeals: order.applied_deals ?? [],
+    dealPrices: dealPricesOf(items),
+    dealNames: Object.fromEntries(
+      ((order.applied_deals ?? []) as { deal_id: string; name: string }[]).map((d) => [d.deal_id, d.name]),
+    ),
+  })
+  const subtotal = ticket.itemsValue
+  const linePrice = (n: number) => GBP(n)
+
+  if (ticket.packs.length > 0) {
+    chunks.push(ESC + 'E\x01' + '[DEAL PACKS]' + ESC + 'E\x00\n')
+    for (const pack of ticket.packs) {
+      chunks.push(ESC + 'E\x01')
+      chunks.push(formatRow(`${pack.quantity}x ${pack.name.toUpperCase()}`, linePrice(pack.linesValue - pack.saving)))
+      chunks.push(ESC + 'E\x00')
+      for (const line of pack.lines) {
+        chunks.push(formatRow(`  ${line.quantity}x ${line.name}`, linePrice(line.lineTotal)))
+        for (const removal of line.removals) chunks.push(formatRow(`    *** ${removal}`, ''))
+        for (const c of line.customisations.filter((x) => !x.startsWith('NO '))) {
+          wrapLine(`    ${c}`).forEach((l) => chunks.push(l + '\n'))
+        }
+        if (line.notes) wrapLine(`    !! ${line.notes}`).forEach((l) => chunks.push(l + '\n'))
+      }
+      if (pack.saving > 0) chunks.push(formatRow('  Deal saving', '-' + linePrice(pack.saving)))
     }
-    for (const r of it.removals ?? []) {
-      chunks.push(`  - No ${r}\n`)
-    }
-    for (const a of it.additions ?? []) {
-      chunks.push(`  + ${a}\n`)
-    }
-    for (const e of it.extras ?? []) {
-      chunks.push(formatRow(`  + ${formatExtra(e)}`, GBP(e.price * extraQty(e))))
-    }
-    if (it.notes) {
-      wrapLine(`  * ${it.notes}`).forEach(l => chunks.push(l + '\n'))
+  }
+
+  if (ticket.individuals.lines.length > 0) {
+    if (ticket.packs.length > 0) chunks.push(ESC + 'E\x01' + '[INDIVIDUAL ITEMS]' + ESC + 'E\x00\n')
+    for (const line of ticket.individuals.lines) {
+      chunks.push(formatRow(`${line.quantity}x ${line.name}`, linePrice(line.lineTotal)))
+      const extrasValue = line.lineTotal - line.unitPrice * line.quantity
+      if (extrasValue > 0.001) {
+        chunks.push(ESC + 'E\x01' + formatRow('  Spicy/extras included', linePrice(extrasValue)) + ESC + 'E\x00')
+      }
+      for (const removal of line.removals) chunks.push(formatRow(`  *** ${removal}`, ''))
+      for (const c of line.customisations.filter((x) => !x.startsWith('NO '))) {
+        wrapLine(`  ${c}`).forEach((l) => chunks.push(l + '\n'))
+      }
+      if (line.notes) wrapLine(`  * ${line.notes}`).forEach((l) => chunks.push(l + '\n'))
     }
   }
 
@@ -97,10 +135,13 @@ export function generateReceiptBuffer(order: any, driverName?: string): Buffer {
   const isPickup = order.order_type === 'pickup'
   chunks.push(rule)
   chunks.push(formatRow('Subtotal', GBP(subtotal)))
+  if (ticket.saving > 0) {
+    chunks.push(formatRow('Deal saving', '-' + GBP(ticket.saving)))
+  }
   if (isPickup) {
     chunks.push(formatRow('Collection', 'FREE'))
   } else {
-    const delivery = Math.max(0, Number(order.total_amount) - subtotal)
+    const delivery = Math.max(0, Number(order.total_amount) - subtotal + ticket.saving)
     chunks.push(formatRow('Delivery', GBP(delivery)))
   }
   chunks.push(ESC + 'E\x01') // Bold On

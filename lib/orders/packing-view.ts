@@ -6,6 +6,8 @@ export interface PackingExtra {
   name: string
   price?: number
   qty?: number
+  /** Which option group the extra came from, when it is a routed choice. */
+  category?: string
 }
 
 /** The fields of `order_items` the packing view reads. */
@@ -53,6 +55,11 @@ export interface PackingPack {
   itemCount: number
   /** Menu prices of the children: what the box's contents are worth. */
   linesValue: number
+  /**
+   * What the order actually paid for this deal's boxes, or null when it never recorded
+   * it (a legacy order, or one still being prepared). Null means no saving may be shown.
+   */
+  paid: number | null
   lines: PackingLine[]
 }
 
@@ -162,6 +169,8 @@ export function buildPackingView(
     customerNotes?: string | null
     /** slot label -> minimum units per deal, so a pack's quantity can be counted */
     slotMinimums?: Record<string, number>
+    /** deal_id -> what the order paid for one box of it (from the cart line at checkout) */
+    dealPrices?: Record<string, number>
   } = {},
 ): PackingView {
   const dealRows = items.filter((i) => Boolean(i.deal_id))
@@ -180,14 +189,19 @@ export function buildPackingView(
     else byPack.set(key, { dealId: id, instance, rows: [row] })
   }
 
-  const packs: PackingPack[] = [...byPack.values()].map(({ dealId, instance, rows }) => ({
-    dealId,
-    instance,
-    quantity: packQuantity(rows, options.slotMinimums),
-    itemCount: sumUnits(rows),
-    linesValue: sumValue(rows),
-    lines: toLines(rows),
-  }))
+  const packs: PackingPack[] = [...byPack.values()].map(({ dealId, instance, rows }) => {
+    const quantity = packQuantity(rows, options.slotMinimums)
+    return {
+      dealId,
+      instance,
+      quantity,
+      itemCount: sumUnits(rows),
+      linesValue: sumValue(rows),
+      // One box's price times the boxes held. Null when the order never recorded it.
+      paid: options.dealPrices?.[dealId] != null ? round2(options.dealPrices[dealId] * quantity) : null,
+      lines: toLines(rows),
+    }
+  })
 
   return {
     packs,

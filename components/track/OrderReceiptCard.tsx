@@ -3,6 +3,7 @@
 import { Tag } from 'lucide-react'
 import { groupOrderItems, type RawOrderItem } from '@/lib/track/group-order-items'
 import { buildPackingView } from '@/lib/orders/packing-view'
+import { dealPricesOf } from '@/lib/orders/ticket-model'
 
 const surface =
   'rounded-2xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60'
@@ -39,7 +40,9 @@ export function OrderReceiptCard({ items, totalAmount, appliedDeals }: OrderRece
       unit_price: item.unit_price,
       notes: item.notes ?? null,
       deal_id: item.deal_id ?? null,
+      deal_instance: item.deal_instance ?? null,
     })),
+    { dealPrices: dealPricesOf(items) },
   )
   const dealName = (dealId: string) => appliedDeals?.find((d) => d.deal_id === dealId)?.name ?? 'Deal'
   // Distinct lines, not summed units: a deal stored as 21 rows is 5 things ordered.

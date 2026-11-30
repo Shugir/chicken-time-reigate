@@ -11,6 +11,9 @@ export interface RawOrderItem {
   /** Present only if the caller selected it, for grouping a deal's rows into a pack. */
   id?: string
   deal_id?: string | null
+  /** Present only if the caller selected it: which box, and what one box cost. */
+  deal_instance?: number | null
+  deal_unit_price?: number | null
 }
 
 export interface GroupedRow {

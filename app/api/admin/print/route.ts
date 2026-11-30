@@ -7,8 +7,8 @@ export const dynamic = 'force-dynamic'
 
 const ORDER_FIELDS = `
   id, order_type, customer_name, customer_phone, customer_notes,
-  delivery_address, delivery_postcode, total_amount, created_at, driver_id,
-  order_items(id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance)
+  delivery_address, delivery_postcode, total_amount, created_at, driver_id, applied_deals,
+  order_items(id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance, deal_unit_price)
 `
 
 export async function POST(req: NextRequest) {
@@ -52,11 +52,11 @@ export async function POST(req: NextRequest) {
     await sendToPrinter(buffer, printerIp, 9100)
 
     return NextResponse.json({ success: true })
-  } catch (err: any) {
+  } catch (err) {
     console.error('Print error:', err)
-    return NextResponse.json({ 
+    return NextResponse.json({
       error: 'Printer unreachable. Ensure escpresso is running on ' + printerIp + ':9100',
-      details: err.message 
+      details: err instanceof Error ? err.message : String(err),
     }, { status: 502 })
   }
 }
