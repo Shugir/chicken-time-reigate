@@ -6,7 +6,7 @@ import { itemIdOfKey } from '@/lib/cart-lines'
 import type { Deal } from '@/lib/deal-engine'
 import { lineUnitPrice, type MenuItem } from '@/lib/menu-items'
 import { formatExtra } from '@/lib/order-modifiers'
-import { cartTotal } from './totals'
+import { cartLinePrice, cartPricing } from './totals'
 import { useDealQuote } from './useDealQuote'
 import { unitCounts } from './deal-lines'
 import { buildCheckoutPayload } from './checkout-payload'
@@ -38,10 +38,10 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
       return item ? [{ key, entry, item }] : []
     })
 
-  const subtotal = cartTotal(cart, menuItems)
-  const dealDiscount = useDealQuote(cart)
-  // Delivery is priced at checkout, so the drawer's total is the dish total only.
-  const dishesTotal = Math.max(0, subtotal - dealDiscount)
+  const dealSaving = useDealQuote(cart)
+  // One rule, shared with /checkout: a deal line already sits at its deal price, so the
+  // saving is a note and never subtracted again. Delivery is priced at checkout.
+  const pricing = cartPricing(cart, menuItems, dealSaving)
 
   function handleCheckout() {
     // Checkout prices per menu item, so a deal goes in as its units; matchDeals then finds the bundle.
@@ -129,9 +129,19 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
             ) : (
               <div key={key} className="flex items-start gap-3 px-6 py-4">
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-zinc-900 truncate">{item!.name}</p>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 text-sm font-semibold text-zinc-900 truncate">{item!.name}</p>
+                    {/* Same slot and type as a deal row's price, so rows line up. */}
+                    <p className="shrink-0 text-sm font-semibold text-zinc-900 tabular-nums">
+                      £{cartLinePrice(key, entry, menuItems).toFixed(2)}
+                    </p>
+                  </div>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    £{(lineUnitPrice(item!, entry) * entry.qty).toFixed(2)}
+                    {entry.qty > 1
+                      ? `£${(cartLinePrice(key, entry, menuItems) / entry.qty).toFixed(2)} each`
+                      : lineUnitPrice(item!, entry) > item!.price
+                        ? `Includes £${(lineUnitPrice(item!, entry) - item!.price).toFixed(2)} extras`
+                        : null}
                   </p>
                   {(entry.spicy_level || entry.removals.length > 0 || entry.additions.length > 0 || entry.extras.length > 0) && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
@@ -184,19 +194,20 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
                 Store is currently closed — orders disabled
               </div>
             )}
+            {/* Mirrors /checkout: the subtotal is already net of the deal prices, so the
+                saving reads as a badge rather than a second subtraction. */}
             <div className="flex justify-between text-sm text-zinc-500">
-              <span>Subtotal</span><span className="font-semibold text-zinc-900 tabular-nums">£{subtotal.toFixed(2)}</span>
+              <span>Subtotal</span><span className="font-semibold text-zinc-900 tabular-nums">£{pricing.total.toFixed(2)}</span>
             </div>
-            {dealDiscount > 0 && (
-              <>
-                <div className="flex justify-between text-sm text-emerald-700">
-                  <span>Deal saving</span><span className="font-semibold tabular-nums">−£{dealDiscount.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between border-t border-zinc-200/80 pt-3 text-sm font-bold text-zinc-900">
-                  <span>Total</span><span className="tabular-nums">£{dishesTotal.toFixed(2)}</span>
-                </div>
-              </>
+            {pricing.saving > 0 && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
+                <span>You&apos;re saving <span className="tabular-nums">£{pricing.saving.toFixed(2)}</span> with deals</span>
+                <span className="tabular-nums opacity-70">{pricing.itemsValue > 0 ? `£${pricing.itemsValue.toFixed(2)}` : ''}</span>
+              </div>
             )}
+            <div className="flex justify-between border-t border-zinc-200/80 pt-3 text-sm font-bold text-zinc-900">
+              <span>Total</span><span className="tabular-nums">£{pricing.total.toFixed(2)}</span>
+            </div>
             <div className="flex justify-between text-xs text-zinc-500">
               <span>{fulfillmentMode === 'pickup' ? 'Collection' : 'Delivery'}</span>
               <span className="tabular-nums">{fulfillmentMode === 'pickup' ? 'Free' : 'calculated at checkout'}</span>
