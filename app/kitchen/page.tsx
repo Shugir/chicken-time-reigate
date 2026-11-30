@@ -354,16 +354,19 @@ function BoardColumn({
   headerAction?: React.ReactNode
 }) {
   const toneClass = {
-    amber: { bar: 'border-amber-500/30 bg-amber-500/10', dot: 'bg-amber-400 animate-pulse', badge: 'bg-amber-500 text-black' },
-    crimson: { bar: 'border-brand-red/30 bg-brand-red/5', dot: 'bg-brand-red animate-pulse', badge: 'bg-brand-red text-white' },
-    green: { bar: 'border-emerald-500/30 bg-emerald-500/5', dot: 'bg-emerald-400', badge: 'bg-emerald-500 text-white' },
+    amber: { bar: 'border-amber-500/30 bg-amber-500/10', badge: 'bg-amber-500 text-black' },
+    crimson: { bar: 'border-brand-red/30 bg-brand-red/5', badge: 'bg-brand-red text-white' },
+    green: { bar: 'border-emerald-500/30 bg-emerald-500/5', badge: 'bg-emerald-500 text-white' },
   }[tone]
 
   return (
     <div data-phase={phase} className="flex flex-col border-r border-white/10 overflow-hidden min-h-0 min-w-0">
-      <div className={`flex items-center gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b shrink-0 ${toneClass.bar}`}>
-        <span className={`w-3 h-3 rounded-full shrink-0 ${toneClass.dot}`} />
-        <h2 className="font-black text-white text-sm uppercase tracking-widest">{PHASE_LABELS[phase]}</h2>
+      {/* From lg this header names the column. Below lg the tab switcher directly above it
+          already says Incoming / Preparing / Ready with the same count, so the strip is
+          visually redundant and is hidden (sr-only keeps the column's accessible name). */}
+      <div className={`sr-only lg:not-sr-only lg:flex items-center gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b shrink-0 ${toneClass.bar}`}>
+        <span className="w-3 h-3 rounded-full shrink-0" aria-hidden="true" />
+        <h2 id={`board-heading-${phase}`} className="font-black text-white text-sm uppercase tracking-widest">{PHASE_LABELS[phase]}</h2>
         <span className={`ml-auto text-xs font-black w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${toneClass.badge}`}>
           {count}
         </span>
@@ -788,17 +791,13 @@ export default function KitchenDashboard() {
   // while an order is still waiting to be accepted.
   const waitingCount = orders.filter((o) => o.status === 'pending_approval').length
 
-  // Skip the Incoming column when Auto-Accept is ON (nothing can wait there) and drop back
-  // to Preparing if the chosen column empties, so a phone never sits on a dead tab.
-  const activePhase: BoardPhase = (() => {
-    const available = (p: BoardPhase) =>
-      p === 'ready' ? ready.length > 0
-        : p === 'preparing' ? preparing.length > 0
-          : autoAccept === false && incoming.length > 0
-    if (available(boardPhase)) return boardPhase
-    if (autoAccept !== false) return 'preparing'
-    return incoming.length > 0 ? 'incoming' : 'preparing'
-  })()
+  // The board phase follows the tapped tab, always. A tab is only shown when its column can
+  // exist (Incoming is hidden while Auto-Accept is ON), so a tap on an empty column must
+  // still switch to it — that is how a kitchen checks "is anything Ready yet?". Earlier this
+  // rewrote the choice to Preparing whenever the tapped column was empty or Auto-Accept was
+  // on, which made the Incoming and Ready tabs look dead on a phone.
+  const activePhase: BoardPhase =
+    boardPhase === 'incoming' && autoAccept !== false ? 'preparing' : boardPhase
 
   // "Audio paused by the browser — click anywhere to activate alarm". Only shown on a
   // truly cold load where no gesture has unlocked the shared context yet; the first click
@@ -1100,7 +1099,9 @@ export default function KitchenDashboard() {
         )}
 
         {/* Phase switcher — phones and portrait tablets only. One full-width column at a
-            time instead of three 125px slivers. Hidden once the real 3-column board fits. */}
+            time instead of three 125px slivers. Hidden once the real 3-column board fits.
+            Each tab names its column in full (with the live count) because the column
+            header below is hidden at these widths. */}
         <div role="tablist" aria-label="Kitchen board" className="lg:hidden shrink-0 flex border-b border-white/10 bg-[#111]">
           {(['incoming', 'preparing', 'ready'] as const).map((phase) => {
             if (phase === 'incoming' && autoAccept !== false) return null
@@ -1110,20 +1111,20 @@ export default function KitchenDashboard() {
             return (
               <button
                 key={phase}
+                type="button"
                 role="tab"
-                aria-label={`Show ${PHASE_LABELS[phase]} column, ${count} order${count === 1 ? '' : 's'}`}
+                id={`board-tab-${phase}`}
+                aria-controls={`board-panel-${phase}`}
                 aria-selected={selected}
                 onClick={() => setBoardPhase(phase)}
-                className={`flex-1 min-h-[44px] flex items-center justify-center gap-2 px-2 py-2.5 transition-colors ${selected
-                  ? 'bg-white/5 border-b-2 border-brand-red'
-                  : 'border-b-2 border-transparent hover:bg-white/5'
+                className={`flex-1 min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-1.5 sm:px-3 py-2.5 text-xs sm:text-sm font-black uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-red ${selected
+                  ? 'text-white bg-white/5 border-b-2 border-brand-red'
+                  : 'text-white/45 border-b-2 border-transparent hover:text-white/75 hover:bg-white/5'
                   }`}
               >
-                {/* The switcher names each column only through its accessible name and a
-                    status dot; the column header below supplies the visible words, so the
-                    board still reads as Incoming / Preparing / Ready. */}
-                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${selected ? dot : 'bg-white/25'}`} />
-                <span className={`min-w-5 h-5 px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums ${selected ? 'bg-white/15 text-white' : 'bg-white/10 text-white/50'}`}>
+                <span className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 ${selected ? dot : 'bg-white/25'}`} aria-hidden="true" />
+                <span className="truncate">{PHASE_LABELS[phase]}</span>
+                <span className={`min-w-5 h-5 px-1 rounded-full text-[10px] font-black flex items-center justify-center tabular-nums shrink-0 ${selected ? 'bg-white/15 text-white' : 'bg-white/10 text-white/50'}`}>
                   {count}
                 </span>
               </button>
@@ -1131,8 +1132,6 @@ export default function KitchenDashboard() {
           })}
         </div>
 
-        {/* The board. lg+: the exact three-column grid. Below lg: the one column picked by
-            the switcher, full width. */}
         {/* The board. lg+: the exact three-column grid; below lg: the one column picked by
             the switcher, full width. An empty column must still take its share of the
             width, so every branch is `lg:flex lg:flex-1` — never display(none) at lg
@@ -1140,9 +1139,15 @@ export default function KitchenDashboard() {
         <div className="flex-1 min-h-0 grid gap-0 overflow-hidden lg:grid-cols-3">
 
           {/* Incoming only exists while Auto-Accept is OFF: with it on there is nothing to
-              decide, and an empty column would be noise. */}
+              decide, and an empty column would be noise. Each panel is named by its own
+              column heading rather than by the phone tab, which is hidden from lg. */}
           {autoAccept === false && (
-            <div className={activePhase === 'incoming' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}>
+            <div
+              role="tabpanel"
+              id="board-panel-incoming"
+              aria-labelledby="board-heading-incoming"
+              className={activePhase === 'incoming' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}
+            >
               <BoardColumn
                 phase="incoming"
                 tone="amber"
@@ -1171,7 +1176,12 @@ export default function KitchenDashboard() {
           )}
 
           {/* Preparing */}
-          <div className={activePhase === 'preparing' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}>
+          <div
+            role="tabpanel"
+            id="board-panel-preparing"
+            aria-labelledby="board-heading-preparing"
+            className={activePhase === 'preparing' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}
+          >
             <BoardColumn
               phase="preparing"
               tone="crimson"
@@ -1195,7 +1205,12 @@ export default function KitchenDashboard() {
           </div>
 
           {/* Ready */}
-          <div className={activePhase === 'ready' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}>
+          <div
+            role="tabpanel"
+            id="board-panel-ready"
+            aria-labelledby="board-heading-ready"
+            className={activePhase === 'ready' ? 'flex lg:flex flex-col min-h-0 min-w-0 lg:flex-1' : 'max-lg:hidden lg:flex lg:flex-1 lg:flex-col min-h-0 min-w-0'}
+          >
             <BoardColumn
               phase="ready"
               tone="green"

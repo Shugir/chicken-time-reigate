@@ -192,15 +192,18 @@ test.describe('Kitchen incoming orders', () => {
     await serveKitchen(page, { autoAccept: true, orders: [INCOMING_ORDER] })
     await page.goto('/kitchen')
 
-    // Nothing to decide when the shop accepts everything automatically.
-    await expect(page.getByText('Incoming', { exact: true })).toHaveCount(0)
+    // Nothing to decide when the shop accepts everything automatically: the Incoming
+    // column (and its phone/tablet tab) is not rendered at all.
+    await expect(page.getByRole('tabpanel', { name: 'Incoming' })).toHaveCount(0)
   })
 
   test('shows an authorised order in Incoming with both decisions', async ({ page }) => {
     await serveKitchen(page, { autoAccept: false, orders: [INCOMING_ORDER] })
     await page.goto('/kitchen')
 
-    await expect(page.getByText('Incoming', { exact: true })).toBeVisible()
+    // Scoped to the column itself: below lg its header is hidden and the tab carries the
+    // name, above lg the header shows it. Either way the Incoming column is on screen.
+    await expect(page.getByRole('tabpanel', { name: 'Incoming' })).toBeVisible()
     await expect(page.getByText('Card authorised', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: /Accept & charge/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Reject & release/ })).toBeVisible()
