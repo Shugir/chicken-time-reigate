@@ -3,22 +3,33 @@
 import { usePathname } from 'next/navigation'
 import { SiteHeader } from '@/components/SiteHeader'
 import { StoreStatusBanner } from '@/components/StoreStatusBanner'
+import { MaintenanceBanner } from '@/components/MaintenanceBanner'
 import { Footer } from '@/components/Footer'
 
 const BACK_OFFICE_PREFIXES = ['/admin', '/kitchen', '/driver']
 
+// The maintenance page is a closed shop's whole storefront: the header and footer both
+// read settings and offer routes that are not reachable while it is showing.
+const STANDALONE_PREFIXES = ['/maintenance']
+
+function matches(pathname: string | null, prefixes: string[]) {
+  return prefixes.some((p) => pathname === p || pathname?.startsWith(`${p}/`))
+}
+
 export function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const isBackOffice = BACK_OFFICE_PREFIXES.some(
-    (p) => pathname === p || pathname?.startsWith(`${p}/`),
-  )
 
-  if (isBackOffice) {
+  if (matches(pathname, BACK_OFFICE_PREFIXES)) {
     return <main className="flex-1 min-h-[60vh]">{children}</main>
+  }
+
+  if (matches(pathname, STANDALONE_PREFIXES)) {
+    return <main className="flex-1">{children}</main>
   }
 
   return (
     <>
+      <MaintenanceBanner />
       <StoreStatusBanner />
       <SiteHeader />
       <main className="flex-1 min-h-[60vh]">{children}</main>

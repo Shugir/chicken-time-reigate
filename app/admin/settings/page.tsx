@@ -4,11 +4,13 @@ import { useState, useEffect, useRef } from 'react'
 import {
   Settings, Loader2, Check, X, Clock, Store, UploadCloud,
   Phone, Mail, MapPin, Calendar, AlertTriangle, Plus, Trash2, Receipt,
+  HardHat, ExternalLink,
 } from 'lucide-react'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabase-browser'
 import AdminSidebar from '@/components/admin/admin-sidebar'
 import { DAYS, DayKey } from '@/lib/store-status'
+import { MAINTENANCE_MESSAGE_MAX, MAINTENANCE_ETA_MAX } from '@/lib/maintenance/settings'
 import toast from 'react-hot-toast'
 
 const DAY_LABELS: Record<DayKey, string> = {
@@ -35,6 +37,9 @@ interface StoreSettings {
   email_sender_address: string | null
   show_vat:             boolean
   vat_rate:             number | string  // Postgres numeric arrives as a string ("20.00")
+  maintenance_mode:     boolean
+  maintenance_message:  string | null
+  maintenance_eta:      string | null
 }
 
 const DEFAULT_HOURS: BusinessHours = {
@@ -89,6 +94,12 @@ export default function SettingsPage() {
   const [vatBusy, setVatBusy]   = useState(false)
   const [vatValue, setVatValue] = useState('')
 
+  // Maintenance Mode: copy auto-saves on a debounce like the contact fields.
+  const [maintenanceBusy, setMaintenanceBusy] = useState(false)
+  const [maintenanceMessage, setMaintenanceMessage] = useState('')
+  const [maintenanceEta, setMaintenanceEta] = useState('')
+  const maintenanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   useEffect(() => {
     fetch('/api/admin/store-settings')
       .then(r => r.json())
@@ -103,6 +114,8 @@ export default function SettingsPage() {
         setSenderAddress(data.email_sender_address ?? '')
         setHours(data.business_hours ?? DEFAULT_HOURS)
         setHolidays(data.holidays ?? [])
+        setMaintenanceMessage(data.maintenance_message ?? '')
+        setMaintenanceEta(data.maintenance_eta ?? '')
         setLoading(false)
       })
   }, [])
@@ -238,8 +251,36 @@ export default function SettingsPage() {
     finally { setToggleBusy(false) }
   }
 
-  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]; if (!file) return
+  // ── Maintenance Mode ───────────────────────────────────────────
+  async function handleMaintenanceToggle() {
+    if (!settings || maintenanceBusy) return
+    const next = !settings.maintenance_mode
+    // Optimistic: the switch flips immediately; a failed save flips it back.
+    setSettings(s => s ? { ...s, maintenance_mode: next } : s)
+    setMaintenanceBusy(true)
+    try {
+      const updated = await patch({ maintenance_mode: next })
+      setSettings(updated)
+      toast(next ? 'Maintenance Mode ON — site is hidden from customers' : 'Store is live again')
+    } catch {
+      setSettings(s => s ? { ...s, maintenance_mode: !next } : s)
+      toast.error('Failed to update Maintenance Mode')
+    } finally {
+      setMaintenanceBusy(false)
+    }
+  }
+
+  function handleMaintenanceCopy(field: 'maintenance_message' | 'maintenance_eta', value: string) {
+    if (field === 'maintenance_message') setMaintenanceMessage(value)
+    else setMaintenanceEta(value)
+    if (maintenanceTimer.current) clearTimeout(maintenanceTimer.current)
+    // The route trims and turns blank into null, so the page falls back to its default copy.
+    maintenanceTimer.current = setTimeout(() => {
+      patch({ [field]: value.trim() || null }).catch(() => toast.error('Failed to save'))
+    }, 800)
+  }
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {    const file = e.target.files?.[0]; if (!file) return
     setLogoUploading(true); setLogoError(null)
     try {
       const { error: uploadError } = await supabase.storage.from('brand').upload('logos/logo', file, { upsert: true, contentType: file.type })
@@ -258,6 +299,7 @@ export default function SettingsPage() {
   )
 
   const killOn = settings?.is_accepting_orders ?? true
+  const maintenanceOn = settings?.maintenance_mode ?? false
 
   return (
     <div className="min-h-screen bg-zinc-950 text-white flex">
@@ -299,10 +341,93 @@ export default function SettingsPage() {
                 <div className="mt-4 flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
                   <X className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
                   <p className="text-sm text-red-300 leading-snug">
-                    Checkout is disabled site-wide. Customers see a "currently closed" banner. Business hours still apply when orders are re-enabled.
+                    Checkout is disabled site-wide. Customers see a &ldquo;currently closed&rdquo; banner. Business hours still apply when orders are re-enabled.
                   </p>
                 </div>
               )}
+            </div>
+
+            {/* ── Maintenance Mode ── */}
+            <div className={`rounded-2xl border p-6 transition-colors ${maintenanceOn ? 'bg-red-950/30 border-red-800/60' : 'bg-zinc-900 border-zinc-800'}`}>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${maintenanceOn ? 'bg-red-500/20' : 'bg-emerald-500/15'}`}>
+                    <HardHat className={`w-6 h-6 ${maintenanceOn ? 'text-red-400' : 'text-emerald-400'}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-base font-bold text-white">Maintenance Mode</p>
+                    <span className={`inline-flex items-center gap-1.5 mt-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${maintenanceOn ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${maintenanceOn ? 'bg-red-400' : 'bg-emerald-400'}`} />
+                      {maintenanceOn ? 'Maintenance Mode ON' : 'Store Live'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  role="switch" aria-checked={maintenanceOn} aria-label="Maintenance Mode"
+                  onClick={handleMaintenanceToggle} disabled={maintenanceBusy}
+                  className={`relative inline-flex h-9 w-16 shrink-0 cursor-pointer rounded-full transition-colors duration-200 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 ${maintenanceOn ? 'bg-red-600' : 'bg-zinc-700'}`}
+                >
+                  <span className={`inline-block h-7 w-7 mt-1 transform rounded-full bg-white shadow-lg transition-transform duration-200 ${maintenanceOn ? 'translate-x-8' : 'translate-x-1'}`} />
+                </button>
+              </div>
+
+              <p className="mt-4 text-sm text-zinc-400 leading-relaxed">
+                {maintenanceOn
+                  ? 'Customers see the maintenance page and cannot order. Signed-in admins keep full access and can still test the site.'
+                  : 'The site is live for everyone. Turning this on shows customers a maintenance page and blocks ordering until you switch it back.'}
+              </p>
+
+              <div className="mt-5 space-y-3">
+                <div>
+                  <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                    <label htmlFor="maintenance-message" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Visitor message</label>
+                    <span className={`text-[11px] tabular-nums ${maintenanceMessage.length > MAINTENANCE_MESSAGE_MAX ? 'text-red-400' : 'text-zinc-600'}`}>
+                      {maintenanceMessage.length}/{MAINTENANCE_MESSAGE_MAX}
+                    </span>
+                  </div>
+                  <textarea
+                    id="maintenance-message" rows={3}
+                    value={maintenanceMessage}
+                    maxLength={MAINTENANCE_MESSAGE_MAX}
+                    onChange={e => handleMaintenanceCopy('maintenance_message', e.target.value)}
+                    placeholder="We're making a few quick improvements behind the scenes. Please check back shortly."
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-zinc-600 resize-y focus:outline-none focus:ring-2 focus:ring-brand-red"
+                  />
+                  <p className="mt-1 text-[11px] text-zinc-600">Leave blank to use the standard message.</p>
+                </div>
+
+                <div>
+                  <label htmlFor="maintenance-eta" className="block text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-1.5">Estimated return (optional)</label>
+                  <input
+                    id="maintenance-eta" type="text"
+                    value={maintenanceEta}
+                    maxLength={MAINTENANCE_ETA_MAX}
+                    onChange={e => handleMaintenanceCopy('maintenance_eta', e.target.value)}
+                    placeholder="e.g. Back at 6:00 PM"
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-brand-red"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <a
+                  href="/maintenance?preview=1" target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white text-xs font-bold transition-colors min-h-10"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Preview page
+                </a>
+                <a
+                  href="/"
+                  target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white text-xs font-bold transition-colors min-h-10"
+                >
+                  <Store className="w-3.5 h-3.5" /> View storefront
+                </a>
+                <p className="text-[11px] text-zinc-600 leading-snug">
+                  Copy saves automatically. Preview opens what customers would see; because
+                  you are signed in as staff you can still browse the live site.
+                </p>
+              </div>
             </div>
 
             {/* ── Contact Info ── */}
