@@ -289,4 +289,43 @@ test.describe('Admin & Kitchen responsive', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
     }
   })
+
+  test('dispatch header offers a one-tap Kitchen link at every width', async ({ page }) => {
+    for (const vp of [{ width: 375, height: 812 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }, { width: 1520, height: 900 }]) {
+      await page.setViewportSize(vp)
+      await page.goto('/admin/dispatch', { waitUntil: 'domcontentloaded' })
+      await page.waitForTimeout(1200)
+
+      const kitchen = page.locator('header').getByRole('link', { name: 'Kitchen', exact: true })
+      await expect(kitchen).toBeVisible()
+      await expect(kitchen).toHaveAttribute('href', '/kitchen')
+
+      // Fully inside the header and the viewport, with a real touch target.
+      const box = await kitchen.boundingBox()
+      expect(box, 'kitchen link has a box').not.toBeNull()
+      expect(box!.x, `kitchen link left edge @ ${vp.width}px`).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width, `kitchen link right edge @ ${vp.width}px`).toBeLessThanOrEqual(vp.width)
+      expect(box!.height, `kitchen link height @ ${vp.width}px`).toBeGreaterThanOrEqual(40)
+      expect(box!.width, `kitchen link width @ ${vp.width}px`).toBeGreaterThanOrEqual(40)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
+
+      // The neighbours it must not displace: the back-to-admin icon link (no accessible
+      // name below sm, where its label is hidden) and the refresh control.
+      await expect(page.locator('header').getByRole('link', { name: 'Kitchen', exact: true })
+        .locator('xpath=preceding-sibling::a')).toHaveAttribute('href', '/admin')
+      await expect(page.locator('header').getByRole('button', { name: /refresh/i }).last()).toBeVisible()
+      expect(await page.locator('header').evaluate((h) => h.scrollWidth - h.clientWidth), `header overflows @ ${vp.width}px`).toBeLessThanOrEqual(1)
+    }
+  })
+
+  test('the Kitchen link on a phone lands on the kitchen board', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto('/admin/dispatch', { waitUntil: 'domcontentloaded' })
+    await page.waitForTimeout(1000)
+
+    await page.locator('header').getByRole('link', { name: 'Kitchen', exact: true }).click()
+    await page.waitForURL(/\/kitchen$/, { timeout: 15_000 })
+    await expect(page.locator('[data-phase]').first()).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
+  })
 })

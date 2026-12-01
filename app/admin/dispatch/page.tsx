@@ -9,7 +9,7 @@ import {
   Radio, RefreshCw, Loader2, Truck, MapPin, User, Clock,
   AlertCircle, Flag, PackageCheck, AlertTriangle, Phone,
   MessageSquare, StickyNote, ArrowLeft, ChefHat, Search, X, Printer,
-  ChevronRight,
+  ChevronRight, UtensilsCrossed,
 } from 'lucide-react'
 import {
   formatTimeFull, formatDateClockLabel,
@@ -716,9 +716,9 @@ export default function DispatchPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="min-w-0 shrink flex items-center gap-1.5 sm:gap-3">
             {email && (
-              <div className="text-right hidden lg:block">
+              <div className="text-right hidden xl:block">
                 <p className="text-[10px] text-white/30 leading-none">Signed in</p>
                 <p className="text-xs text-white/60 font-medium leading-tight mt-0.5 max-w-[140px] truncate">{email}</p>
               </div>
@@ -726,7 +726,7 @@ export default function DispatchPage() {
 
             <Link
               href="/admin"
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors"
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors shrink-0"
             >
               <ArrowLeft size={13} />
               <span className="hidden sm:inline">Back to Admin</span>
@@ -734,15 +734,17 @@ export default function DispatchPage() {
 
             <Link
               href="/kitchen"
-              className="hidden md:flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors"
+              aria-label="Kitchen"
+              title="Kitchen"
+              className="flex items-center justify-center gap-2 h-10 w-10 md:w-auto md:px-3 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors shrink-0"
             >
-              <ChefHat size={13} />
-              Back to Kitchen
+              <UtensilsCrossed size={14} className="shrink-0" />
+              <span className="hidden md:inline whitespace-nowrap">Kitchen</span>
             </Link>
 
             <button
               onClick={fetchBoard}
-              className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors"
+              className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors shrink-0"
             >
               <RefreshCw size={13} />
               Refresh
@@ -750,13 +752,13 @@ export default function DispatchPage() {
 
             <button
               onClick={fetchBoard}
-              className="sm:hidden p-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors"
+              className="sm:hidden h-10 w-10 flex items-center justify-center rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors shrink-0"
               aria-label="Refresh"
             >
               <RefreshCw size={14} />
             </button>
 
-            <div className="text-right hidden sm:block">
+            <div className="text-right hidden xl:block">
               <p className="font-mono font-bold text-white text-lg sm:text-xl tabular-nums">
                 {mounted ? formatTimeFull(now) : ''}
               </p>
