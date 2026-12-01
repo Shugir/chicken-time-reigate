@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { validateMaintenanceFields } from '@/lib/maintenance/settings'
+import { resetMaintenanceCache } from '@/lib/maintenance/state'
 
 // Deliberately public: the site header and sign-in page read opening hours and
 // the open/closed flag before anyone has signed in.
@@ -64,5 +65,12 @@ export async function PATCH(request: NextRequest) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // The proxy caches maintenance_mode for a couple of seconds to absorb page-load bursts.
+  // Flushing it here means a toggle in /admin/settings takes effect on the very next
+  // request rather than waiting out the TTL. Cheap and harmless for other edits, so it
+  // is not gated on which columns the patch touched.
+  resetMaintenanceCache()
+
   return NextResponse.json(data)
 }

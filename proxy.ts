@@ -3,7 +3,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getStaffUser } from '@/lib/maintenance/staff'
 import { readMaintenanceState } from '@/lib/maintenance/state'
 import {
+  canSkipIdentityLookup,
   decideMaintenanceAccess,
+  hasSupabaseSessionCookie,
   MAINTENANCE_HEADERS,
   MAINTENANCE_PATH,
   MAINTENANCE_STATUS,
@@ -22,6 +24,31 @@ function isProtected(pathname: string) {
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request })
+
+  const { pathname, search } = request.nextUrl
+
+  // One settings read per request. It returns null when the shop is open, when the row
+  // cannot be read (fail open — never take the site down over a transient error), and
+  // for every path the gate would allow anyway. It is TTL-cached (lib/maintenance/state)
+  // and flushed by the admin settings save, so a toggle still lands on the next request.
+  const maintenanceOn = await readMaintenanceState()
+
+  const canSkipIdentity = canSkipIdentityLookup({
+    pathname,
+    maintenanceOn,
+    hasSessionCookie: hasSupabaseSessionCookie(request.cookies.getAll()),
+  })
+
+  if (canSkipIdentity) {
+    // Anonymous visitor, shop open, public route: the gate would allow it and there is
+    // no session to refresh, so no Supabase round trip is needed at all.
+    if (pathname === MAINTENANCE_PATH) {
+      // A stray /maintenance visit has to go home when the shop is open.
+      const decision = decideMaintenanceAccess({ pathname, search, maintenanceOn, signedIn: false, isStaff: false })
+      if (decision.type === 'redirect') return NextResponse.redirect(new URL(decision.to, request.url))
+    }
+    return response
+  }
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -48,17 +75,10 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const { pathname, search } = request.nextUrl
-
   // The back office keeps its own rule: no session means sign in first.
   if (!user && isProtected(pathname)) {
     return NextResponse.redirect(new URL('/sign-in', request.url))
   }
-
-  // One settings read per request. It returns null when the shop is open, when the row
-  // cannot be read (fail open — never take the site down over a transient error), and
-  // for every path the gate would allow anyway.
-  const maintenanceOn = await readMaintenanceState()
 
   if (!maintenanceOn) {
     // Still worth a decision: a stray /maintenance visit has to go home when the shop is open.

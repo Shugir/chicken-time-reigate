@@ -84,6 +84,64 @@ export function isPreview(search: string): boolean {
   return new URLSearchParams(search).get('preview') === '1'
 }
 
+/**
+ * Which routes the proxy spends a Supabase call on even when no session cookie is
+ * present.
+ *
+ * Kept in step with PROTECTED_PREFIXES in proxy.ts: every one of these either needs a
+ * signed-in user before it can render, or is a closed-shop surface the maintenance gate
+ * has to be able to redirect. `/maintenance` is included because a signed-in staff
+ * member visiting it with ?preview=1 must be recognised as staff.
+ */
+const SESSION_SENSITIVE_PREFIXES = ['/admin', '/kitchen', '/account', '/driver']
+
+export function needsIdentityLookup(pathname: string): boolean {
+  if (pathname === MAINTENANCE_PAGE) return true
+  return SESSION_SENSITIVE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  )
+}
+
+/**
+ * May the proxy skip `auth.getUser()` for this request?
+ *
+ * Only when all three hold, so the fast path can never add a permission check that
+ * did not already exist:
+ *  - the shop is open (a closed shop runs the full staff-bypass decision),
+ *  - the route is not one that needs an identity to render or to redirect,
+ *  - the browser sent no Supabase session cookie at all.
+ *
+ * The last condition matters: `createServerClient` sets `autoRefreshToken: false`, so
+ * `getUser()` is the only thing that refreshes an expiring token during SSR. Skipping it
+ * for a request that *has* a session would let a signed-in customer's token lapse.
+ */
+export function canSkipIdentityLookup(options: {
+  pathname: string
+  maintenanceOn: boolean
+  hasSessionCookie: boolean
+}): boolean {
+  const { pathname, maintenanceOn, hasSessionCookie } = options
+  if (maintenanceOn) return false
+  if (hasSessionCookie) return false
+  return !needsIdentityLookup(pathname)
+}
+
+/**
+ * Does the request carry a Supabase auth cookie?
+ *
+ * `@supabase/ssr` stores the session under `<storageKey>` and splits large tokens into
+ * `<storageKey>.0`, `<storageKey>.1`, …, where the default storageKey is
+ * `sb-<projectRef>-auth-token`. Matching on the `sb-` prefix and the `-auth-token`
+ * suffix covers the unsplit and chunked shapes without hard-coding the project ref.
+ */
+export function hasSupabaseSessionCookie(
+  cookies: readonly { name: string }[],
+): boolean {
+  return cookies.some(
+    (cookie) => cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token'),
+  )
+}
+
 export function decideMaintenanceAccess(input: MaintenanceGateInput): MaintenanceGateDecision {
   const { pathname, search, maintenanceOn, signedIn, isStaff } = input
 

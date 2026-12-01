@@ -45,7 +45,9 @@ export async function readMaintenanceState(now = Date.now()): Promise<boolean> {
   return cached.value
 }
 
-/** Test hook: forget the cached value. */
+/** Test hook: forget the cached value. Also called by the admin settings save so a
+ *  Maintenance Mode toggle takes effect on the very next request instead of waiting
+ *  out CACHE_MS. */
 export function resetMaintenanceCache() {
   cached = null
   loggedFailure = false

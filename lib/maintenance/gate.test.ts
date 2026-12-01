@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
+  canSkipIdentityLookup,
   decideMaintenanceAccess,
+  hasSupabaseSessionCookie,
   isAlwaysAllowed,
   isPreview,
   MAINTENANCE_HEADERS,
@@ -169,5 +171,64 @@ describe('maintenance gate — helpers', () => {
 
   it('has a warm default message', () => {
     expect(DEFAULT_MAINTENANCE_MESSAGE).toContain('check back shortly')
+  })
+})
+
+describe('proxy identity fast path', () => {
+  const skip = (over: Partial<{ pathname: string; maintenanceOn: boolean; hasSessionCookie: boolean }>) =>
+    canSkipIdentityLookup({ pathname: '/', maintenanceOn: false, hasSessionCookie: false, ...over })
+
+  it('skips auth on an anonymous public storefront request while the shop is open', () => {
+    for (const pathname of ['/', '/order', '/deals', '/deals/some-id', '/checkout', '/track', '/contact']) {
+      expect(skip({ pathname }), pathname).toBe(true)
+    }
+  })
+
+  it('skips auth for RSC data requests', () => {
+    expect(skip({ pathname: '/_next/data/build/order.json' })).toBe(true)
+  })
+
+  it.each(['/admin', '/admin/settings', '/kitchen', '/account', '/account/rewards', '/driver', '/driver/dashboard'])(
+    'never skips auth on the protected route %s',
+    (pathname) => {
+      expect(skip({ pathname })).toBe(false)
+    },
+  )
+
+  it('never skips auth while Maintenance Mode is on, because the staff bypass needs an identity', () => {
+    expect(skip({ pathname: '/order', maintenanceOn: true })).toBe(false)
+  })
+
+  it('never skips auth while a session cookie is present, because getUser refreshes the token', () => {
+    expect(skip({ pathname: '/order', hasSessionCookie: true })).toBe(false)
+  })
+
+  it('never skips auth on /maintenance, so a staff ?preview=1 visit is recognised', () => {
+    expect(skip({ pathname: '/maintenance' })).toBe(false)
+  })
+
+  it('is not fooled by a path that merely starts with a protected name', () => {
+    expect(skip({ pathname: '/orders' })).toBe(true)
+    expect(skip({ pathname: '/administrators' })).toBe(true)
+    expect(skip({ pathname: '/kitchenware' })).toBe(true)
+  })
+})
+
+describe('supabase session cookie detection', () => {
+  it('detects the unsplit auth-token cookie', () => {
+    expect(hasSupabaseSessionCookie([{ name: 'sb-abcdefgh-auth-token' }])).toBe(true)
+  })
+
+  it('detects a chunked auth-token cookie', () => {
+    expect(hasSupabaseSessionCookie([
+      { name: 'theme' },
+      { name: 'sb-abcdefgh-auth-token.0' },
+      { name: 'sb-abcdefgh-auth-token.1' },
+    ])).toBe(true)
+  })
+
+  it('ignores unrelated cookies', () => {
+    expect(hasSupabaseSessionCookie([{ name: 'theme' }, { name: 'cart' }])).toBe(false)
+    expect(hasSupabaseSessionCookie([])).toBe(false)
   })
 })
