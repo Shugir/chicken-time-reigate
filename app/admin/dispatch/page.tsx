@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase-browser'
 import { usePermissions } from '@/components/admin/permissions-provider'
@@ -18,6 +18,8 @@ import { orderUrgency } from '@/lib/utils/order-urgency'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import { buildTicket, dealPricesOf } from '@/lib/orders/ticket-model'
 import { attachGestureUnlock, fireCue, unlockAudio } from '@/lib/kitchen/audio'
+import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
+import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 
 interface OrderItem {
   id: string
@@ -529,28 +531,37 @@ export default function DispatchPage() {
 
   const fetchBoard = useCallback(async () => {
     const res = await fetch('/api/admin/dispatch')
-    if (!res.ok) { setError('Failed to load dispatch board'); setLoading(false); return }
+    if (!res.ok) {
+      setError('Failed to load dispatch board')
+      setLoading(false)
+      // Reported to the keep-alive so the pill never says "Live" over a board that
+      // could not load (a 403 for a non-Fleet account, or a 500).
+      throw new Error(`dispatch board: ${res.status}`)
+    }
     const data = await res.json()
     setBoard(data)
     setLoading(false)
     setError(null)
   }, [])
 
-  useEffect(() => {
-    // The initial fetch is async: its setState calls land after the await, never in the
-    // effect body. The channel's setState calls only ever run from its callbacks.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch, not a synchronous setState
+  /** Same rule as before: a status change to `ready` rings the shared preparing chime. */
+  const handleOrderChange = useCallback((payload: { new: unknown }) => {
+    const updated = payload.new as { status?: string }
+    if (updated.status === 'ready') playAlert()
     void fetchBoard()
-    const channel = supabase
-      .channel('dispatch-board')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
-        const updated = payload.new as { status?: string }
-        if (updated.status === 'ready') playAlert()
-        void fetchBoard()
-      })
-      .subscribe()
-    return () => { supabase.removeChannel(channel) }
   }, [fetchBoard])
+
+  const dispatchChannel: KeepAliveChannelSpec = useMemo(() => ({
+    name: 'dispatch-board',
+    create: () => supabase
+      .channel('dispatch-board')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' },
+        (payload) => handleOrderChange(payload as unknown as { new: unknown })),
+  }), [handleOrderChange])
+
+  // Keeps the board live for a whole shift: reconnect, safety-net poll, wake lock and
+  // token recovery. The manual Refresh button now calls `syncNow`.
+  const live = useOpsKeepAlive(fetchBoard, { channel: dispatchChannel })
 
   async function patch(body: Record<string, unknown>) {
     return fetch('/api/admin/dispatch', {
@@ -743,7 +754,7 @@ export default function DispatchPage() {
             </Link>
 
             <button
-              onClick={fetchBoard}
+              onClick={() => void live.syncNow()}
               className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors shrink-0"
             >
               <RefreshCw size={13} />
@@ -751,7 +762,7 @@ export default function DispatchPage() {
             </button>
 
             <button
-              onClick={fetchBoard}
+              onClick={() => void live.syncNow()}
               className="sm:hidden h-10 w-10 flex items-center justify-center rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors shrink-0"
               aria-label="Refresh"
             >
@@ -768,6 +779,13 @@ export default function DispatchPage() {
             </div>
           </div>
         </header>
+
+        {/* A slim status line of its own: the header row is already flush at 375px, so
+            the live indicator gets its own row rather than competing for that space. */}
+        <div className="px-4 pb-2 shrink-0 flex items-center gap-2">
+          <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
+        </div>
+        <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} />
 
         {/* Content below header — flex col, takes remaining height */}
         <div className="flex flex-col flex-1 min-h-0 w-full overflow-hidden px-4 pb-4">

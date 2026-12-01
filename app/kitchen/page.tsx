@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { usePermissions } from '@/components/admin/permissions-provider'
@@ -22,6 +22,8 @@ import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, type AlertCue } from
 import {
   attachGestureUnlock, audioBannerVisible, fireCue, getAudioContext, unlockAudio,
 } from '@/lib/kitchen/audio'
+import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
+import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 
 interface Extra { name: string; price: number; qty?: number; category?: string }
 
@@ -592,6 +594,9 @@ export default function KitchenDashboard() {
 
   const fetchOrders = useCallback(async () => {
     const res = await fetch('/api/kitchen/orders')
+    // Throw on a failed response rather than rendering an empty board: the keep-alive
+    // turns this into "Reconnecting" instead of a silently blank kitchen.
+    if (!res.ok) throw new Error(`kitchen orders: ${res.status}`)
     const data = await res.json()
     setOrders(data ?? [])
     setLoading(false)
@@ -680,43 +685,56 @@ export default function KitchenDashboard() {
     void fetchAutoAccept()
   }, [fetchOrders, fetchAutoAccept])
 
-  useEffect(() => {
-    const channel = supabase
+  // ── Live sync ─────────────────────────────────────────────────────────────
+  // The board must stay correct for a whole shift: a socket that drops while the
+  // tablet sleeps, or a phone coming back from Maps, has to catch up on its own.
+  // `useOpsKeepAlive` owns the reconnect, the safety-net poll, the wake lock and the
+  // token recovery; the alarm rules below are unchanged.
+
+  /**
+   * One order row changed, as delivered by Realtime. Identical rule to the previous
+   * inline handler, so the sounds, the refetch and the local state patches behave the
+   * same. Polls go through `fetchOrders` instead, which is deliberately sound-free.
+   */
+  const handleOrderChange = useCallback((payload: { new: unknown }) => {
+    const updated = payload.new as { id: string; status: string; scheduled_for?: string | null }
+    const cue = parseAlertCue(updated.status)
+    if (cue === 'incoming') {
+      // The repeating loop owns this sound. Refetching is what feeds the queue the
+      // loop reads, so accepting or rejecting the last order silences it at once.
+      fetchOrders()
+    } else if (cue === 'preparing') {
+      // A short, distinct chime, once: this order is in the kitchen, no decision
+      // needed. Future-scheduled orders wait for their slot before chiming.
+      if (!isInFutureQueue(updated.scheduled_for ?? null, new Date())) {
+        if (alertsOnRef.current) fire('preparing')
+      }
+      fetchOrders()
+    } else if (updated.status === 'ready') {
+      setOrders((prev) =>
+        prev.map((o) => o.id === updated.id ? { ...o, status: 'ready' as const } : o),
+      )
+    } else if (updated.status === 'dispatched') {
+      setOrders((prev) =>
+        prev.map((o) => o.id === updated.id ? { ...o, status: 'dispatched' as const } : o),
+      )
+    } else {
+      setOrders((prev) => prev.filter((o) => o.id !== updated.id))
+    }
+  }, [fetchOrders])
+
+  const kitchenChannel: KeepAliveChannelSpec = useMemo(() => ({
+    name: 'kitchen-orders',
+    create: () => supabase
       .channel('kitchen-orders')
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'orders' },
-        (payload) => {
-          const updated = payload.new as { id: string; status: string; scheduled_for?: string | null }
-          const cue = parseAlertCue(updated.status)
-          if (cue === 'incoming') {
-            // The repeating loop owns this sound. Refetching is what feeds the queue the
-            // loop reads, so accepting or rejecting the last order silences it at once.
-            fetchOrders()
-          } else if (cue === 'preparing') {
-            // A short, distinct chime, once: this order is in the kitchen, no decision
-            // needed. Future-scheduled orders wait for their slot before chiming.
-            if (!isInFutureQueue(updated.scheduled_for ?? null, new Date())) {
-              if (alertsOnRef.current) fire('preparing')
-            }
-            fetchOrders()
-          } else if (updated.status === 'ready') {
-            setOrders((prev) =>
-              prev.map((o) => o.id === updated.id ? { ...o, status: 'ready' as const } : o),
-            )
-          } else if (updated.status === 'dispatched') {
-            setOrders((prev) =>
-              prev.map((o) => o.id === updated.id ? { ...o, status: 'dispatched' as const } : o),
-            )
-          } else {
-            setOrders((prev) => prev.filter((o) => o.id !== updated.id))
-          }
-        },
-      )
-      .subscribe()
+        (payload) => handleOrderChange(payload as unknown as { new: unknown }),
+      ),
+  }), [handleOrderChange])
 
-    return () => { supabase.removeChannel(channel) }
-  }, [fetchOrders, fetchAutoAccept])
+  const live = useOpsKeepAlive(fetchOrders, { channel: kitchenChannel })
 
   async function updateStatus(id: string, status: 'ready' | 'dispatched' | 'delivered') {
     setUpdating(id)
@@ -974,6 +992,7 @@ export default function KitchenDashboard() {
 
           {/* Live controls: own row below lg so the state pills never squish. */}
           <div className="flex items-center gap-1.5 sm:gap-3 w-full lg:flex-1 lg:w-auto order-last lg:order-none shrink-0">
+            <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
             <button
               onClick={toggleAudio}
               className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${alertsOn
@@ -1013,6 +1032,9 @@ export default function KitchenDashboard() {
             </div>
           </div>
         </header>
+
+        {/* A dead network or an expired session must never look like a quiet kitchen. */}
+        <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} />
 
         {/* Cold-load only: the browser is holding audio suspended, so say so and let the
             first click anywhere start the alarm. It is not the operator's fault and it is

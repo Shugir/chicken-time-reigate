@@ -1,8 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase-browser'
+import { useOpsKeepAlive, type KeepAliveChannelSpec, type AuthorizedFetcher } from '@/lib/ops/use-ops-keep-alive'
+import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import {
   MapPin, Phone, MessageSquare, Truck, CheckCircle,
   Loader2, RefreshCw, LogOut, User, StickyNote, AlertCircle,
@@ -49,43 +51,51 @@ export default function DriverDashboard() {
   const [returnModal, setReturnModal] = useState<string | null>(null) // orderId
   const [returnReason, setReturnReason] = useState('')
 
+  // The 401-healing fetch supplied by the keep-alive hook. The driver's shift is long
+  // enough that the access token will expire mid-shift, so a plain fetch would drop them
+  // on the sign-in page instead of quietly renewing.
+  const fetcherRef = useRef<AuthorizedFetcher>((input, init) => fetch(input, init))
+  const rememberFetcher = useCallback((f: AuthorizedFetcher) => { fetcherRef.current = f }, [])
+
   const fetchOrders = useCallback(async () => {
-    const res = await fetch('/api/driver/orders')
+    const res = await fetcherRef.current('/api/driver/orders')
     if (res.status === 401) { router.push('/sign-in'); return }
     if (res.status === 403) { setAccessDenied(true); setLoading(false); return }
-    if (res.ok) {
-      const data = await res.json()
-      setOrders(
-        (data.orders ?? []).slice().sort(
-          (a: Order, b: Order) => (a.stop_sequence ?? 1) - (b.stop_sequence ?? 1),
-        ),
-      )
-      setDriverId((prev) => prev ?? (data.driver_id as string | null) ?? null)
-      setDriverName((prev) => prev ?? (data.driver_name as string | null) ?? null)
-    }
+    if (!res.ok) throw new Error(`driver orders: ${res.status}`)
+    const data = await res.json()
+    setOrders(
+      (data.orders ?? []).slice().sort(
+        (a: Order, b: Order) => (a.stop_sequence ?? 1) - (b.stop_sequence ?? 1),
+      ),
+    )
+    setDriverId((prev) => prev ?? (data.driver_id as string | null) ?? null)
+    setDriverName((prev) => prev ?? (data.driver_name as string | null) ?? null)
     setLoading(false)
   }, [router])
 
-  useEffect(() => {
-    fetchOrders()
-  }, [fetchOrders])
-
-  // Dedicated subscription effect — must bind .on() BEFORE .subscribe()
-  useEffect(() => {
-    if (!driverId) return
-    const channel = supabase
-      .channel(`driver-orders-${driverId}`)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'orders',
-        filter: `driver_id=eq.${driverId}`,
-      }, () => { fetchOrders() })
-      .subscribe()
-    return () => { supabase.removeChannel(channel) }
+  const driverChannel: KeepAliveChannelSpec | null = useMemo(() => {
+    if (!driverId) return null
+    return {
+      name: `driver-orders-${driverId}`,
+      create: () => supabase
+        .channel(`driver-orders-${driverId}`)
+        .on('postgres_changes', {
+          event: '*', schema: 'public', table: 'orders',
+          filter: `driver_id=eq.${driverId}`,
+        }, () => { void fetchOrders() }),
+    }
   }, [driverId, fetchOrders])
+
+  // Live for the whole shift: reconnect after a dead socket or a Maps round-trip,
+  // safety-net poll so an assignment can never be missed, wake lock while on screen.
+  const live = useOpsKeepAlive(fetchOrders, {
+    channel: driverChannel,
+    onAuthorizedFetch: rememberFetcher,
+  })
 
   async function handleAction(orderId: string, action: 'delivered' | 'return_to_kitchen', return_reason?: string) {
     setUpdating(orderId)
-    const res = await fetch(`/api/driver/orders/${orderId}`, {
+    const res = await fetcherRef.current(`/api/driver/orders/${orderId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, ...(return_reason ? { return_reason } : {}) }),
@@ -145,6 +155,8 @@ export default function DriverDashboard() {
     <div className="fixed inset-0 z-[200] bg-zinc-950 text-white overflow-auto">
       <div className="max-w-md mx-auto px-4 pb-10">
 
+        <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} className="-mx-4" />
+
         {/* Header */}
         <header className="flex items-center justify-between py-5 border-b border-zinc-800 sticky top-0 bg-zinc-950 z-10">
           <div className="flex items-center gap-3">
@@ -158,9 +170,9 @@ export default function DriverDashboard() {
               <p className="text-sm text-zinc-500 mt-0.5">Chicken Time Reigate</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={fetchOrders}
+              onClick={() => void live.syncNow()}
               className="w-11 h-11 rounded-2xl bg-zinc-800 active:bg-zinc-700 flex items-center justify-center"
               aria-label="Refresh"
             >
@@ -175,6 +187,12 @@ export default function DriverDashboard() {
             </button>
           </div>
         </header>
+
+        {/* Its own slim row, so the driver's name and restaurant keep the header space
+            they had before and the live state is still unmissable at a glance. */}
+        <div className="pt-3 flex items-center gap-2">
+          <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
+        </div>
 
         {/* Flash message */}
         {flash && (
@@ -197,7 +215,7 @@ export default function DriverDashboard() {
               <p className="text-zinc-300 font-black text-2xl">No active deliveries</p>
               <p className="text-zinc-600 text-base mt-2">You&apos;re all clear. Check back soon.</p>
               <button
-                onClick={fetchOrders}
+                onClick={() => void live.syncNow()}
                 className="mt-8 flex items-center gap-2 px-6 py-3 rounded-xl bg-zinc-800 active:bg-zinc-700 text-zinc-300 font-bold text-base"
               >
                 <RefreshCw className="w-4 h-4" />
