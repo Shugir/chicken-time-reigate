@@ -10,6 +10,9 @@ import {
 } from 'lucide-react'
 import AdminSidebar from '@/components/admin/admin-sidebar'
 import { DEFAULT_SELECT_MODES, hasNoCustomization, toModifierConfig, type ModifierConfig } from '@/lib/order-modifiers'
+import {
+  dealGroupKeys, isDealGroupKey, type DealGroupKey,
+} from '@/lib/deals/deal-customisation-filter'
 import { customizerLayout, type LayoutSection } from '@/lib/customizer-layout'
 import type { DbCategory, Extra, MenuItem, SelectMode } from './types'
 import {
@@ -113,42 +116,90 @@ export default function MenuItemEditor({ itemId, fromId }: { itemId?: string; fr
 // ─── Layout of the options, in the store customizer's order ──────────────────
 
 type SectionKey = PricedKey | 'ingredients'
-interface GroupDef { number: string; title: string; subtitle: string; sections: { key: SectionKey; title: string }[] }
+interface GroupDef { number: string; key: DealGroupKey; title: string; subtitle: string; sections: { key: SectionKey; title: string }[] }
 
 // Mirrors lib/customizer-layout.ts. The admin shows all 7 groups; the store hides empty ones and renumbers.
+// `key` is the customizer-layout group key, which is also what `show_in_deals` stores.
 const GROUPS: GroupDef[] = [
   {
-    number: '01', title: 'Item Customize', subtitle: 'Heat, included ingredients and extras.',
+    number: '01', key: 'item', title: 'Item Customize', subtitle: 'Heat, included ingredients and extras.',
     sections: [
       { key: 'spicy_levels', title: 'Spicy Level' },
       { key: 'ingredients', title: 'Ingredients' },
       { key: 'extra_ingredients', title: 'Extra Ingredients' },
     ],
   },
-  { number: '02', title: 'Drinks', subtitle: 'A regular drink or a large upgrade.', sections: [{ key: 'drinks_regular', title: 'Regular Drinks' }, { key: 'drinks_large', title: 'Large Drinks' }] },
-  { number: '03', title: 'Sides', subtitle: 'Something extra on the side.', sections: [{ key: 'sides', title: 'Sides' }] },
-  { number: '04', title: 'Fries', subtitle: 'Portion and seasoning.', sections: [{ key: 'fries_regular', title: 'Regular Fries' }, { key: 'fries_large', title: 'Large Fries' }] },
-  { number: '05', title: 'Dips', subtitle: 'House sauces for dipping.', sections: [{ key: 'dips', title: 'Dips' }] },
-  { number: '06', title: 'Add-ons', subtitle: 'Extras customers can add.', sections: [{ key: 'add_ons', title: 'Add-ons' }] },
-  { number: '07', title: 'Other Extras', subtitle: 'Anything that fits no other group.', sections: [{ key: 'other_extras', title: 'Other Extras' }] },
+  { number: '02', key: 'drinks', title: 'Drinks', subtitle: 'A regular drink or a large upgrade.', sections: [{ key: 'drinks_regular', title: 'Regular Drinks' }, { key: 'drinks_large', title: 'Large Drinks' }] },
+  { number: '03', key: 'sides', title: 'Sides', subtitle: 'Something extra on the side.', sections: [{ key: 'sides', title: 'Sides' }] },
+  { number: '04', key: 'fries', title: 'Fries', subtitle: 'Portion and seasoning.', sections: [{ key: 'fries_regular', title: 'Regular Fries' }, { key: 'fries_large', title: 'Large Fries' }] },
+  { number: '05', key: 'dips', title: 'Dips', subtitle: 'House sauces for dipping.', sections: [{ key: 'dips', title: 'Dips' }] },
+  { number: '06', key: 'add_ons', title: 'Add-ons', subtitle: 'Extras customers can add.', sections: [{ key: 'add_ons', title: 'Add-ons' }] },
+  { number: '07', key: 'other', title: 'Other Extras', subtitle: 'Anything that fits no other group.', sections: [{ key: 'other_extras', title: 'Other Extras' }] },
 ]
 
 const INGREDIENTS_HINT = 'Included — customers can remove'
 const hintOf = (key: SectionKey) => key === 'ingredients' ? INGREDIENTS_HINT : PRICED_CATEGORIES.find((c) => c.key === key)!.hint
 
 // Collapsible group card: #1A1A1A header with a red number chip, like the store. Empty groups start collapsed.
-function GroupCard({ number, title, subtitle, count, children }: { number: string; title: string; subtitle: string; count: number; children: React.ReactNode }) {
+// The header also carries the per-group "In deal" switch. The switch sits inside the
+// <summary>, so its click would otherwise also toggle the accordion: the button stops
+// propagation on click and keydown, and is kept out of the summary's own hit area.
+function GroupCard({
+  number, title, subtitle, count, inDeals, onToggleInDeals, children,
+}: {
+  number: string
+  title: string
+  subtitle: string
+  count: number
+  inDeals: boolean
+  onToggleInDeals: () => void
+  children: React.ReactNode
+}) {
   const [initiallyOpen] = useState(count > 0)
   return (
     <details open={initiallyOpen} className="group rounded-2xl border border-zinc-800 bg-zinc-900 overflow-hidden">
-      <summary className={`flex items-center gap-3 bg-brand-dark px-4 sm:px-5 py-4 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-red`}>
+      <summary className={`flex items-center gap-3 bg-brand-dark px-4 sm:px-5 py-4 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-red flex-wrap sm:flex-nowrap`}>
         <span aria-hidden="true" className="w-8 h-8 shrink-0 rounded-full bg-brand-red text-white text-xs font-bold flex items-center justify-center tabular-nums">
           {number}
         </span>
-        <span className="min-w-0 flex-1">
-          <h3 className="font-heading font-bold text-white">{title}</h3>
+        <span className="min-w-[9rem] flex-1">
+          <h3 className="font-heading font-bold text-white break-words">{title}</h3>
           <span className="block text-sm text-white/70 sm:truncate">{subtitle}</span>
         </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={inDeals}
+          aria-label={`Show ${title} in deals`}
+          data-deal-toggle={number}
+          onClick={(e) => { e.stopPropagation(); e.preventDefault(); onToggleInDeals() }}
+          onKeyDown={(e) => {
+            // Space and Enter would otherwise reach the <summary> and fold the section.
+            if (e.key === ' ' || e.key === 'Enter') {
+              e.preventDefault()
+              e.stopPropagation()
+              if (e.key === ' ') onToggleInDeals()
+            }
+          }}
+          className={`shrink-0 inline-flex items-center gap-2 min-h-11 sm:min-h-9 rounded-full pl-2.5 pr-1 py-1 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70 ${inDeals
+            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+            : 'bg-white/5 text-white/50 border border-white/10 hover:text-white/75'}`}
+        >
+          <span className={`hidden md:inline ${inDeals ? '' : 'line-through decoration-white/40'}`}>
+            {inDeals ? 'In deal' : 'Hidden in deals'}
+          </span>
+          <span className={`hidden sm:inline md:hidden ${inDeals ? '' : 'line-through decoration-white/40'}`}>
+            {inDeals ? 'In deal' : 'Hidden'}
+          </span>
+          <span
+            aria-hidden="true"
+            className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${inDeals ? 'bg-emerald-500' : 'bg-white/20'}`}
+          >
+            <span
+              className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${inDeals ? 'left-[1.125rem]' : 'left-0.5'}`}
+            />
+          </span>
+        </button>
         <span className={`shrink-0 text-xs font-medium rounded-full px-2.5 py-1 tabular-nums ${count > 0 ? 'bg-white/10 text-white' : 'text-white/60'}`}>
           {count > 0 ? `${count} option${count === 1 ? '' : 's'}` : 'Empty'}
         </span>
@@ -232,6 +283,13 @@ function EditorForm({ source, isEdit, categories }: { source: MenuItem | null; i
     ...(source?.additions?.length && !source.extra_ingredients?.length ? { extra_ingredients: 'pick' as const } : {}),
   }))
   const [frees, setFrees] = useState<Record<string, number>>(() => source?.modifier_free_counts ?? {})
+  // Per-group "show this group inside a deal". Starts from the stored map; a group left
+  // untouched keeps following the Smart Default Rule rather than being pinned to it, so
+  // only real choices are saved.
+  const [inDeals, setInDeals] = useState<DealGroupKey[]>(() =>
+    dealGroupKeys(source?.show_in_deals ?? null))
+  const [touchedDealGroups, setTouchedDealGroups] = useState<DealGroupKey[]>(() =>
+    Object.keys(source?.show_in_deals ?? {}).filter(isDealGroupKey))
   const [soldOutExtras, setSoldOutExtras] = useState<string[]>(() => source?.sold_out_extras ?? [])
   const [dietaryFlags, setDietaryFlags] = useState<string[]>(() => source?.dietary_flags ?? [])
   const [allergens, setAllergens] = useState<string[]>(() => source?.allergens ?? [])
@@ -247,7 +305,7 @@ function EditorForm({ source, isEdit, categories }: { source: MenuItem | null; i
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Dirty when anything differs from how the page opened
-  const snapshot = JSON.stringify([form, isAvailable, ingredients, priced, modes, frees, soldOutExtras, dietaryFlags, allergens, imageFile && `${imageFile.name}:${imageFile.size}`])
+  const snapshot = JSON.stringify([form, isAvailable, ingredients, priced, modes, frees, soldOutExtras, dietaryFlags, allergens, inDeals, imageFile && `${imageFile.name}:${imageFile.size}`])
   const [baseline] = useState(snapshot)
   const dirty = snapshot !== baseline && !saving
 
@@ -261,6 +319,22 @@ function EditorForm({ source, isEdit, categories }: { source: MenuItem | null; i
 
   const guardLeave = (e: { preventDefault: () => void }) => {
     if (dirty && !window.confirm('You have unsaved changes. Leave without saving?')) e.preventDefault()
+  }
+
+  /**
+   * The `show_in_deals` map to save: only groups the employee has flipped (or that were
+   * already stored), never a snapshot of the defaults. That keeps a new group's default
+   * meaningful for products nobody has configured.
+   */
+  function dealOverrides(): Record<string, boolean> {
+    const out: Record<string, boolean> = {}
+    for (const key of touchedDealGroups) out[key] = inDeals.includes(key)
+    return out
+  }
+
+  function toggleInDeals(key: DealGroupKey) {
+    setInDeals((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
+    setTouchedDealGroups((prev) => (prev.includes(key) ? prev : [...prev, key]))
   }
 
   useEffect(() => {
@@ -368,6 +442,9 @@ function EditorForm({ source, isEdit, categories }: { source: MenuItem | null; i
         ...priced,
         modifier_select_modes: modes,
         modifier_free_counts: frees,
+        // Only the groups the employee actually flipped, so untouched groups keep
+        // following the Smart Default Rule. Saved even when no child option changed.
+        show_in_deals: dealOverrides(),
         dietary_flags: dietaryFlags,
         allergens,
       }
@@ -737,13 +814,21 @@ function EditorForm({ source, isEdit, categories }: { source: MenuItem | null; i
         <section aria-labelledby="options-title" className="space-y-3 lg:col-start-1 lg:col-span-8">
           <div className="px-0.5">
             <h2 id="options-title" className="text-base font-semibold text-white">Customer options</h2>
-            <p className="text-xs text-zinc-400">Same order as the store&rsquo;s customize page. Empty groups are hidden from customers and the rest renumber.</p>
+            <p className="text-xs text-zinc-400">Same order as the store&rsquo;s customize page. Empty groups are hidden from customers and the rest renumber. <span className="text-white/70">In deal</span> decides whether a group appears when this item is chosen inside a deal.</p>
           </div>
           {GROUPS.map((g) => {
             const count = g.sections.reduce((n, s) => n + (s.key === 'ingredients' ? ingredients.length : priced[s.key].length), 0)
             const nested = g.sections.length > 1
             return (
-              <GroupCard key={g.number} number={g.number} title={g.title} subtitle={g.subtitle} count={count}>
+              <GroupCard
+                key={g.number}
+                number={g.number}
+                title={g.title}
+                subtitle={g.subtitle}
+                count={count}
+                inDeals={inDeals.includes(g.key)}
+                onToggleInDeals={() => toggleInDeals(g.key)}
+              >
                 {g.sections.map((s, i) => (
                   <div key={s.key} className="space-y-3">
                     {/* #626262 bar: white 6.1:1, white/90 hint 5.3:1 */}

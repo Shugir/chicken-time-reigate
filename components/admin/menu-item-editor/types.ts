@@ -34,6 +34,12 @@ export interface MenuItem {
   modifier_select_modes: Record<string, SelectMode>
   /** "First N free" per option group, e.g. { dips: 1 } */
   modifier_free_counts?: Record<string, number> | null
+  /**
+   * Per-group "show inside a deal", e.g. { dips: true }. Only groups an employee has
+   * actually flipped are stored; the rest follow the Smart Default Rule
+   * (lib/deals/deal-customisation-filter.ts).
+   */
+  show_in_deals?: Record<string, boolean> | null
   dietary_flags: string[]
   allergens: string[]
   created_at: string

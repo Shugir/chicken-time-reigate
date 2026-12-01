@@ -11,6 +11,7 @@ import QtyStepper from '@/components/Menu/QtyStepper'
 import { countedQty, isSelectionComplete, preselectQty, setItemQty, slotOptionCount, stepperState, unitNumbers, upgradesTotal } from '@/components/Deals/deal-slot-picker-logic'
 import { canToggleSlot, defaultOpenSlots, slotExtrasLabel } from '@/components/Deals/receipt-slot-logic'
 import { customizerLayout, groupSelectedCount, receiptLines } from '@/lib/customizer-layout'
+import { filterOptionsForDeal } from '@/lib/deals/deal-customisation-filter'
 import type { Deal } from '@/lib/deal-engine'
 import { matchDeals } from '@/lib/deal-engine'
 import { dealsForItem, dealView, lockedSlotIndex, slotItems, type DealView, type PageDeal } from '@/lib/deal-page'
@@ -245,9 +246,15 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
 
   const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const available = useMemo(() => items.filter((i) => i.is_available !== false), [items])
-  // An item's optional groups; empty means the card has no Customise button to offer
+  // An item's optional groups *as offered inside a deal*: only the groups the employee
+  // left switched on for deals, and only if they are actually configured. Empty means
+  // the card has no Customise button to offer. Standalone /order is unaffected: it keeps
+  // using the full layout.
   const optionsLayouts = useMemo(
-    () => new Map(items.map((i) => [i.id, customizerLayout(itemConfig(i))])),
+    () => new Map(items.map((i) => [
+      i.id,
+      filterOptionsForDeal({ groups: customizerLayout(itemConfig(i)), showInDeals: i.show_in_deals ?? null }),
+    ])),
     [items],
   )
   const hasOptions = (itemId: string) => (optionsLayouts.get(itemId)?.length ?? 0) > 0
@@ -417,11 +424,14 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
     const name = same.length === 1 ? same[0].name : g.label
     return `${pad2(pos + 1)}. ${name} x ${g.min_qty}`
   })
-  // The tapped item's add-ons (drinks, sides, fries, dips, add-ons, other extras) and its note get
-  // their own "Optional" group after the deal's slots; its own options (01 Item Customize) stay under it.
+  // The tapped item's add-ons and its note get their own "Optional" group after the deal's
+  // slots; its own options (01 Item Customize) stay under it. Only groups visible in deals
+  // appear here: a group switched off for deals must not reappear as "Optional".
   const lockedUnit = lockedIndex >= 0 ? (picks[lockedIndex] ?? []).find((u) => u.uid === LOCKED_UID) : undefined
+  // Which groups appear comes from `optionsLayouts` (already filtered for deals);
+  // `lockedConfig` only supplies the option data those sections read.
   const lockedConfig = locked ? itemConfig(locked) : null
-  const optionalLayout = lockedConfig ? customizerLayout(lockedConfig).filter((g) => g.key !== 'item') : []
+  const optionalLayout = locked ? (optionsLayouts.get(locked.id) ?? []).filter((g) => g.key !== 'item') : []
   const showOptional = Boolean(locked && lockedUnit)
   const optionalNumber = pad2(order.length + 1)
   const upgradesNumber = pad2(order.length + (showOptional ? 2 : 1))
