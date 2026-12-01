@@ -10,7 +10,7 @@
 // Everything here is browser-only and fails silent: with no Web Audio the screens still
 // work, they just make no sound.
 
-import type { AlertCue } from './alerts'
+import type { AlertCue, AlertTone } from './alerts'
 import { playCue } from './alerts'
 
 type AudioCtor = new () => AudioContext
@@ -103,6 +103,39 @@ export function fireCue(cue: AlertCue): boolean {
   }
   try {
     playCue(ctx, cue)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Plays an arbitrary tone list through the same shared context — the driver's new-job
+ * chime, say. Exists so a second screen can have its own sound without opening a second
+ * AudioContext, which is exactly how the kitchen alarm once rang into nothing.
+ */
+export function fireTones(tones: AlertTone[], gain: number): boolean {
+  const ctx = getAudioContext()
+  if (!ctx) return false
+  if (ctx.state === 'suspended') {
+    Promise.resolve(ctx.resume?.()).catch(() => {})
+  }
+  try {
+    const start = ctx.currentTime
+    for (const tone of tones) {
+      const osc = ctx.createOscillator()
+      const envelope = ctx.createGain()
+      osc.type = tone.type
+      osc.frequency.value = tone.freq
+      const t0 = start + tone.at
+      envelope.gain.setValueAtTime(0, t0)
+      envelope.gain.linearRampToValueAtTime(gain, t0 + 0.02)
+      envelope.gain.exponentialRampToValueAtTime(0.0001, t0 + tone.dur)
+      osc.connect(envelope)
+      envelope.connect(ctx.destination)
+      osc.start(t0)
+      osc.stop(t0 + tone.dur + 0.02)
+    }
     return true
   } catch {
     return false

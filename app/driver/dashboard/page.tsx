@@ -5,9 +5,14 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase-browser'
 import { useOpsKeepAlive, type KeepAliveChannelSpec, type AuthorizedFetcher } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
+import BagManifest from '@/components/driver/BagManifest'
+import { useNewAssignmentAlert } from '@/lib/driver/use-new-assignment-alert'
+import { shiftStripLabel, type DriverCompletedOrder, type DriverOrderItem, type ShiftSummary } from '@/lib/driver/view'
+import { londonTime } from '@/lib/track/london-time'
 import {
   MapPin, Phone, MessageSquare, Truck, CheckCircle,
   Loader2, RefreshCw, LogOut, User, StickyNote, AlertCircle,
+  Bell, BellOff, Clock,
 } from 'lucide-react'
 
 interface Order {
@@ -21,7 +26,12 @@ interface Order {
   total_amount: number
   created_at: string
   stop_sequence: number
+  /** Deal and standalone lines, grouped for the bag check by lib/orders/packing-view. */
+  order_items: DriverOrderItem[]
 }
+
+/** Why the board refused to load, so the phone can say which one it is. */
+type DeniedReason = 'unlinked' | 'inactive' | null
 
 function mapsUrl(address: string | null, postcode: string | null) {
   const dest = [address, postcode].filter(Boolean).join(', ')
@@ -39,11 +49,67 @@ function multiStopMapsUrl(orders: Order[]) {
   return `https://www.google.com/maps/dir/?api=1&destination=${destination}&waypoints=${waypoints}`
 }
 
+/** Finished drops, newest first. Read-only: the money is a badge, not an action. */
+function CompletedList({ completed }: { completed: DriverCompletedOrder[] }) {
+  if (completed.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <div className="w-20 h-20 bg-zinc-800 rounded-3xl flex items-center justify-center mb-5">
+          <CheckCircle className="w-10 h-10 text-zinc-600" />
+        </div>
+        <p className="text-zinc-300 font-black text-xl">No deliveries completed yet today</p>
+        <p className="text-zinc-600 text-base mt-2">Finished drops appear here as you deliver.</p>
+      </div>
+    )
+  }
+
+  return (
+    <ul className="space-y-3" data-driver-completed>
+      {completed.map((order) => (
+        <li
+          key={order.id}
+          data-completed-order={order.id}
+          className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3"
+        >
+          <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 flex items-center justify-center shrink-0">
+            <CheckCircle className="w-5 h-5 text-emerald-400" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2">
+              <p className="font-mono font-black text-white text-base tracking-wide">#{order.id.slice(-6).toUpperCase()}</p>
+              {order.delivery_postcode && (
+                <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest truncate">{order.delivery_postcode}</p>
+              )}
+            </div>
+            <p className="text-xs text-zinc-500 truncate">{order.customer_name ?? 'Customer'}</p>
+          </div>
+          <div className="text-right shrink-0">
+            <p className="text-sm font-black text-white tabular-nums inline-flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
+              {londonTime(order.delivered_at)}
+            </p>
+            <p className="text-[11px] text-zinc-500 tabular-nums">
+              {order.itemCount} {order.itemCount === 1 ? 'item' : 'items'}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default function DriverDashboard() {
   const router = useRouter()
   const [orders, setOrders] = useState<Order[]>([])
+  const [completedToday, setCompletedToday] = useState<DriverCompletedOrder[]>([])
+  const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null)
+  const [dealNames, setDealNames] = useState<Record<string, string>>({})
+  const [tab, setTab] = useState<'active' | 'completed'>('active')
+  const [alertsOn, setAlertsOn] = useState(true)
+  const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [accessDenied, setAccessDenied] = useState(false)
+  const [deniedReason, setDeniedReason] = useState<DeniedReason>(null)
   const [updating, setUpdating] = useState<string | null>(null)
   const [flash, setFlash] = useState<{ id: string; msg: string } | null>(null)
   const [driverId, setDriverId] = useState<string | null>(null)
@@ -60,7 +126,15 @@ export default function DriverDashboard() {
   const fetchOrders = useCallback(async () => {
     const res = await fetcherRef.current('/api/driver/orders')
     if (res.status === 401) { router.push('/sign-in'); return }
-    if (res.status === 403) { setAccessDenied(true); setLoading(false); return }
+    if (res.status === 403) {
+      // 'unlinked' and 'inactive' need different words: call your manager about a missing
+      // profile, or about a paused one before starting a shift.
+      const body = await res.json().catch(() => ({} as { reason?: DeniedReason }))
+      setDeniedReason(body.reason === 'unlinked' || body.reason === 'inactive' ? body.reason : null)
+      setAccessDenied(true)
+      setLoading(false)
+      return
+    }
     if (!res.ok) throw new Error(`driver orders: ${res.status}`)
     const data = await res.json()
     setOrders(
@@ -68,8 +142,12 @@ export default function DriverDashboard() {
         (a: Order, b: Order) => (a.stop_sequence ?? 1) - (b.stop_sequence ?? 1),
       ),
     )
+    setCompletedToday(data.completedToday ?? [])
+    setShiftSummary(data.shiftSummary ?? null)
+    setDealNames(data.dealNames ?? {})
     setDriverId((prev) => prev ?? (data.driver_id as string | null) ?? null)
     setDriverName((prev) => prev ?? (data.driver_name as string | null) ?? null)
+    setLoaded(true)
     setLoading(false)
   }, [router])
 
@@ -92,6 +170,10 @@ export default function DriverDashboard() {
     channel: driverChannel,
     onAuthorizedFetch: rememberFetcher,
   })
+
+  // One chime per genuinely new stop — never on first paint, never on an unchanged poll.
+  const orderIds = useMemo(() => orders.map((o) => o.id), [orders])
+  const { notifyNow } = useNewAssignmentAlert({ orderIds, alertsOn, ready: loaded })
 
   async function handleAction(orderId: string, action: 'delivered' | 'return_to_kitchen', return_reason?: string) {
     setUpdating(orderId)
@@ -131,14 +213,32 @@ export default function DriverDashboard() {
   }
 
   if (accessDenied) {
+    // Two different problems, two different fixes: a missing profile is an admin job, a
+    // paused one is the manager's call before the shift starts. Saying "not linked" to a
+    // paused driver (or the reverse) sends them to the wrong person.
+    const copy = deniedReason === 'inactive'
+      ? {
+          title: 'Driver Profile Paused',
+          body: 'Your driver profile is currently paused/inactive. Contact your manager before starting a shift.',
+        }
+      : deniedReason === 'unlinked'
+        ? {
+            title: 'No Driver Profile',
+            body: 'Your account is not linked to a driver profile yet. Contact your manager.',
+          }
+        : {
+            title: 'Not a Driver',
+            body: 'Your account does not have access to the driver board. Contact your manager.',
+          }
+
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center px-6">
         <div className="max-w-md w-full text-center">
           <div className="w-20 h-20 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-5">
             <Truck className="w-10 h-10 text-red-400" />
           </div>
-          <h1 className="text-2xl font-black text-white mb-3">Not a Driver</h1>
-          <p className="text-zinc-400 text-lg">Your account is not linked to a driver profile. Contact your manager.</p>
+          <h1 className="text-2xl font-black text-white mb-3">{copy.title}</h1>
+          <p className="text-zinc-400 text-lg" data-driver-denied-reason={deniedReason ?? 'unknown'}>{copy.body}</p>
           <button
             onClick={handleSignOut}
             className="mt-8 flex items-center gap-3 mx-auto px-8 py-4 rounded-2xl bg-zinc-800 text-white font-bold text-lg active:bg-zinc-700"
@@ -158,19 +258,35 @@ export default function DriverDashboard() {
         <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} className="-mx-4" />
 
         {/* Header */}
-        <header className="flex items-center justify-between py-5 border-b border-zinc-800 sticky top-0 bg-zinc-950 z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 bg-brand-red rounded-2xl flex items-center justify-center">
-              <Truck className="w-6 h-6 text-white" />
+        <header className="flex items-center justify-between gap-2 py-4 border-b border-zinc-800 sticky top-0 bg-zinc-950 z-10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 bg-brand-red rounded-2xl flex items-center justify-center shrink-0">
+              <Truck className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <p className="font-black text-white text-lg leading-none">
+            <div className="min-w-0">
+              <p className="font-black text-white text-base leading-none truncate">
                 {driverName ?? 'Driver'}
               </p>
-              <p className="text-sm text-zinc-500 mt-0.5">Chicken Time Reigate</p>
+              <p className="text-xs text-zinc-500 mt-1 truncate">Chicken Time Reigate</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Alerts: the one control a driver must be able to hit with gloves on, so it
+                is a labelled 44px target rather than a bare icon. The tap also unlocks
+                audio, which is how a phone allows the chime at all. */}
+            <button
+              type="button"
+              onClick={() => { setAlertsOn((v) => !v); notifyNow() }}
+              aria-pressed={alertsOn}
+              aria-label={alertsOn ? 'Alerts on. Tap to mute.' : 'Alerts off. Tap to turn on.'}
+              data-driver-alerts={alertsOn ? 'on' : 'off'}
+              className={`h-11 min-w-11 px-2.5 rounded-2xl inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide transition-colors ${
+                alertsOn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'
+              }`}
+            >
+              {alertsOn ? <Bell className="w-4 h-4" aria-hidden="true" /> : <BellOff className="w-4 h-4" aria-hidden="true" />}
+              <span>{alertsOn ? 'On' : 'Off'}</span>
+            </button>
             <button
               onClick={() => void live.syncNow()}
               className="w-11 h-11 rounded-2xl bg-zinc-800 active:bg-zinc-700 flex items-center justify-center"
@@ -201,8 +317,50 @@ export default function DriverDashboard() {
           </div>
         )}
 
+        {/* Tabs + shift strip. Completed deliveries are one tap away rather than a second
+            stack under the live stops a driver is working through. */}
+        <div className="mt-4 grid grid-cols-2 gap-2" role="tablist" aria-label="Deliveries">
+          <button
+            role="tab"
+            type="button"
+            aria-selected={tab === 'active'}
+            onClick={() => setTab('active')}
+            data-driver-tab="active"
+            className={`min-h-11 rounded-2xl px-2 text-sm font-black tracking-wide whitespace-nowrap transition-colors ${
+              tab === 'active' ? 'bg-white text-black' : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
+            }`}
+          >
+            Active ({orders.length})
+          </button>
+          <button
+            role="tab"
+            type="button"
+            aria-selected={tab === 'completed'}
+            onClick={() => setTab('completed')}
+            data-driver-tab="completed"
+            className={`min-h-11 rounded-2xl px-2 text-sm font-black tracking-wide whitespace-nowrap transition-colors ${
+              tab === 'completed' ? 'bg-white text-black' : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
+            }`}
+          >
+            Completed ({completedToday.length})
+          </button>
+        </div>
+
+        {shiftSummary && (
+          <div className="mt-2 flex items-center justify-between rounded-xl bg-zinc-900/70 border border-zinc-800 px-3 py-2">
+            <span className="text-[11px] font-black uppercase tracking-widest text-zinc-500">Today&apos;s shift</span>
+            <span className="text-sm font-black text-white tabular-nums" data-driver-shift>
+              {shiftStripLabel(shiftSummary)}
+            </span>
+          </div>
+        )}
+
         {/* Deliveries */}
-        <div className="mt-5">
+        <div className="mt-4">
+          {tab === 'completed' ? (
+            <CompletedList completed={completedToday} />
+          ) : (
+          <>
           <p className="text-sm font-bold text-zinc-500 uppercase tracking-widest mb-4">
             Active Deliveries ({orders.length})
           </p>
@@ -333,6 +491,12 @@ export default function DriverDashboard() {
                       )}
                     </div>
 
+                    {/* What must be in the bag: deal boxes and their contents, then the
+                        standalone items, grouped by the same rules the kitchen packs by. */}
+                    <div className="px-5 pb-5">
+                      <BagManifest items={order.order_items ?? []} dealNames={dealNames} />
+                    </div>
+
                     {/* Action buttons */}
                     <div className="px-5 pb-5 space-y-3">
 
@@ -383,6 +547,8 @@ export default function DriverDashboard() {
                 ))}
               </div>
             </>
+          )}
+          </>
           )}
         </div>
 
