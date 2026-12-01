@@ -31,6 +31,9 @@ let loyaltyTxns: Record<string, unknown>[]
 let stripeSessionCreated = false
 let currentTierId: string | null = null
 let tiers: Record<string, { multiplier: number }> = {}
+let maintenanceMode = false
+let authEmail: string | null = 'a@b.test'
+let staffEmails: Set<string> = new Set()
 
 let orderSeq = 0
 
@@ -52,7 +55,7 @@ vi.mock('@/lib/email', () => ({ sendOrderStatusEmail: vi.fn() }))
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: vi.fn(() => ({
-    auth: { getUser: async () => ({ data: { user: { id: USER_ID, email: 'a@b.test' } } }) },
+    auth: { getUser: async () => ({ data: { user: authEmail ? { id: USER_ID, email: authEmail } : null } }) },
   })),
 }))
 
@@ -72,7 +75,10 @@ vi.mock('@/lib/supabase-admin', () => ({
 
       const one = () => {
         if (table === 'store_settings') {
-          return { data: { is_accepting_orders: true, business_hours: null, holidays: null }, error: null }
+          return { data: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: maintenanceMode }, error: null }
+        }
+        if (table === 'staff_permissions') {
+          return { data: staffEmails.has(String(filters.email)) ? { role: 'owner' } : null, error: null }
         }
         if (table === 'profiles') {
           return { data: { loyalty_points: balance, current_tier_id: currentTierId }, error: null }
@@ -212,6 +218,9 @@ function resetFixtures() {
   stripeSessionCreated = false
   currentTierId = null
   tiers = { std: { multiplier: 1 }, gold: { multiplier: 1.5 } }
+  maintenanceMode = false
+  authEmail = 'a@b.test'
+  staffEmails = new Set(['admin@b.test'])
 }
 
 describe('POST /api/checkout — reward redemption', () => {
@@ -760,5 +769,56 @@ describe('POST /api/checkout — server-side pricing', () => {
   it('rejects an empty cart and a line with no menu item', async () => {
     expect((await POST(checkoutRequest({ items: [] }))).status).toBe(400)
     expect((await POST(checkoutRequest({ items: [{ ...CART[0], menu_item_id: undefined }] }))).status).toBe(400)
+  })
+})
+
+describe('POST /api/checkout — maintenance guard', () => {
+  beforeEach(resetFixtures)
+
+  it('takes orders as usual while maintenance is off', async () => {
+    const res = await POST(checkoutRequest({}))
+    expect(res.status).toBe(200)
+    expect(insertedOrder).not.toBeNull()
+  })
+
+  it('refuses a signed-in customer with 503 maintenance_mode and creates no order', async () => {
+    maintenanceMode = true
+
+    const res = await POST(checkoutRequest({}))
+
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({
+      error: 'maintenance_mode',
+      message: 'Store is currently under maintenance.',
+    })
+    expect(insertedOrder).toBeNull()
+    expect(stripeSessionCreated).toBe(false)
+  })
+
+  it('refuses a signed-out guest the same way', async () => {
+    maintenanceMode = true
+    authEmail = null
+
+    const res = await POST(checkoutRequest({}))
+
+    expect(res.status).toBe(503)
+    expect(insertedOrder).toBeNull()
+  })
+
+  it('lets a staff member test checkout while the shop is closed', async () => {
+    maintenanceMode = true
+    authEmail = 'admin@b.test'
+
+    const res = await POST(checkoutRequest({}))
+
+    expect(res.status).toBe(200)
+    expect(insertedOrder).not.toBeNull()
+  })
+
+  it('refuses a customer whose email is not a staff row', async () => {
+    maintenanceMode = true
+    authEmail = 'someone@b.test'
+
+    expect((await POST(checkoutRequest({}))).status).toBe(503)
   })
 })

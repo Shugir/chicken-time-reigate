@@ -10,6 +10,7 @@ import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
 import { formatExtra, type SelectedExtra } from '@/lib/order-modifiers'
 import { priceCartLines, deliveryFeeFor, type PricingMenuRow } from '@/lib/checkout-pricing'
 import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
+import { getStaffUser } from '@/lib/maintenance/staff'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2026-05-27.dahlia',
@@ -80,10 +81,24 @@ export async function POST(request: NextRequest) {
       }>,
       supabaseAdmin
         .from('store_settings')
-        .select('is_accepting_orders, business_hours, holidays, auto_accept_orders')
+        .select('is_accepting_orders, business_hours, holidays, auto_accept_orders, maintenance_mode')
         .eq('id', 1)
         .single(),
     ])
+
+    // Maintenance guard: an already-open checkout tab must not be able to submit while
+    // the shop is closed. proxy.ts rewrites customer traffic before it reaches here, but
+    // a tab opened earlier, a retried request or a direct POST would bypass that, so the
+    // rule is enforced at the boundary too. Staff keep the ability to test checkout.
+    if (storeSettings?.maintenance_mode === true) {
+      const isStaff = authUser?.email ? await getStaffUser(authUser.email) : false
+      if (!isStaff) {
+        return NextResponse.json(
+          { error: 'maintenance_mode', message: 'Store is currently under maintenance.' },
+          { status: 503 },
+        )
+      }
+    }
 
     // `delivery_fee` and the per-line prices in the body are never used: amounts are recomputed below.
     const { items: rawItems, postcode, promo_code, reward_promotion_id, customer_name, customer_phone, customer_email, delivery_address, delivery_postcode, customer_notes, order_type, scheduled_for } = bodyRaw
