@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { NewsletterForm } from './NewsletterForm'
+import { getStoreSettings } from '@/lib/store-settings-client'
 
 const QUICK_LINKS = [
   { label: 'Home',     href: '/' },
@@ -54,9 +55,8 @@ export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null)
 
   useEffect(() => {
-    fetch('/api/store-settings')
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setSettings(d) })
+    getStoreSettings()
+      .then(d => { if (d) setSettings(d as unknown as StoreSettings) })
       .catch(() => {})
   }, [])
 

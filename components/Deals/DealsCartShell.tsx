@@ -8,6 +8,7 @@ import { CartEntry } from '@/components/Cart/types'
 import { changeLineQty } from '@/lib/cart-lines'
 import { dbToMenuItem, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
 import { useCart } from '@/lib/use-cart'
+import { getStoreSettings } from '@/lib/store-settings-client'
 import type { Deal as EngineDeal } from '@/lib/deal-engine'
 
 /**
@@ -32,8 +33,7 @@ export function DealsCartShell({ children }: { children: React.ReactNode }) {
       .then((r) => (r.ok ? r.json() : []))
       .then((rows: EngineDeal[]) => setDeals(Array.isArray(rows) ? rows : []))
       .catch(() => {})
-    fetch('/api/store-settings')
-      .then((r) => (r.ok ? r.json() : null))
+    getStoreSettings()
       .then((data) => { if (data) setStoreOpen(data.isCurrentlyOpen ?? data.is_open ?? true) })
       .catch(() => {})
   }, [])

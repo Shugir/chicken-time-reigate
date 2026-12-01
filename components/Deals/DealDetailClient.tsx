@@ -18,6 +18,7 @@ import { dbToMenuItem, FALLBACK_IMG, itemConfig, lineUnitPrice, type DbMenuItem,
 import { formatExtra } from '@/lib/order-modifiers'
 import { useCart as useCartState, queueCartLine, queueDealLine, loadCart, saveCart } from '@/lib/use-cart'
 import { changeLineQty } from '@/lib/cart-lines'
+import { getStoreSettings } from '@/lib/store-settings-client'
 import { CartPill } from '@/components/Cart/CartPill'
 import { CartDrawer } from '@/components/Cart/CartDrawer'
 import { cartCount, cartTotal } from '@/components/Cart/totals'
@@ -237,8 +238,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
   const cartTotalValue = cartTotal(cart, items)
 
   useEffect(() => {
-    fetch('/api/store-settings')
-      .then((r) => (r.ok ? r.json() : null))
+    getStoreSettings()
       .then((data) => { if (data) setStoreOpen(data.isCurrentlyOpen ?? data.is_open ?? true) })
       .catch(() => {})
   }, [])

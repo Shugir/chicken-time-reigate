@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { getStoreSettings } from '@/lib/store-settings-client'
 
 /**
  * Reminds staff that the shop is closed to customers while they browse it.
@@ -19,10 +20,9 @@ export function MaintenanceBanner() {
 
     async function check() {
       try {
-        const settings = await fetch('/api/store-settings', { cache: 'no-store' })
-        if (!settings.ok) return
-        const { maintenance_mode } = await settings.json() as { maintenance_mode?: boolean }
-        if (maintenance_mode !== true) return
+        const settings = await getStoreSettings({ force: true })
+        if (!settings) return
+        if (settings.maintenance_mode !== true) return
 
         const viewer = await fetch('/api/viewer', { cache: 'no-store' })
         if (!viewer.ok) return

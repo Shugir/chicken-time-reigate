@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
+import { getStoreSettings } from '@/lib/store-settings-client'
 
 interface StoreData {
   isCurrentlyOpen: boolean
@@ -14,9 +15,8 @@ export function StoreStatusBanner() {
   const [dismissed, setDismissed] = useState(false)
 
   useEffect(() => {
-    fetch('/api/store-settings')
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setStatus({ isCurrentlyOpen: d.isCurrentlyOpen, closedUntil: d.closedUntil, closedReason: d.closedReason }) })
+    getStoreSettings()
+      .then(d => { if (d) setStatus({ isCurrentlyOpen: d.isCurrentlyOpen ?? d.is_open ?? true, closedUntil: d.closedUntil ?? null, closedReason: d.closedReason ?? '' }) })
       .catch(() => {})
   }, [])
 
