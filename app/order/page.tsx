@@ -31,12 +31,15 @@ interface MenuRow {
 
 /** Menu schema built from live menu_items, so it tracks the kitchen's own data. */
 export default async function OrderPage() {
-  const context = await loadSeoContext()
-
-  const { data } = await supabaseAdmin
-    .from('menu_items')
-    .select('name, price, description, category, is_available')
-    .order('category')
+  // The SEO context and the menu query are independent, so issue them together rather
+  // than paying one Supabase round trip after another.
+  const [context, { data }] = await Promise.all([
+    loadSeoContext(),
+    supabaseAdmin
+      .from('menu_items')
+      .select('name, price, description, category, is_available')
+      .order('category'),
+  ])
 
   const menu = buildMenuSchema({
     siteUrl: context.siteUrl,

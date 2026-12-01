@@ -162,7 +162,7 @@ const listGap = (count: number) => (count >= 4 ? 'gap-0.5' : 'gap-1.5')
  * The deal list picks its density tier from the number of deals, so a
  * single-deal category reads large and a five-deal category stays compact.
  */
-function CategoryRow({ category, headerHeight }: { category: CategoryNode; headerHeight: number }) {
+function CategoryRow({ category, headerHeight, eager }: { category: CategoryNode; headerHeight: number; eager: boolean }) {
   const tier = tierFor(category.deals.length)
   const [stickyImage, setStickyImage] = useState(false)
   useEffect(() => {
@@ -182,13 +182,24 @@ function CategoryRow({ category, headerHeight }: { category: CategoryNode; heade
       >
         {category.image_url && isPrivateImageUrl(category.image_url) ? (
           // eslint-disable-next-line @next/next/no-img-element -- local storage URLs are rejected by the optimiser (400)
-          <img src={category.image_url} alt={category.name} className="absolute inset-0 h-full w-full object-cover" />
+          <img
+            src={category.image_url}
+            alt={category.name}
+            // Only the first category sits above the fold; the rest are deferred so a
+            // single page view does not pull every full-size original up front.
+            loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : 'low'}
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
         ) : category.image_url ? (
           <Image
             src={category.image_url}
             alt={category.name}
             fill
             sizes="(min-width: 768px) 50vw, 100vw"
+            priority={eager}
+            loading={eager ? 'eager' : 'lazy'}
             className="object-cover"
           />
         ) : null}
@@ -262,7 +273,7 @@ function useHeaderHeight() {
  * One section: its sticky #800000 title bar, then each category as a row
  * separated by a rule. The bar docks flush under the site header.
  */
-function SectionPanel({ section, headerHeight }: { section: SectionNode; headerHeight: number }) {
+function SectionPanel({ section, headerHeight, first }: { section: SectionNode; headerHeight: number; first: boolean }) {
   return (
     // overflow-x-clip, not overflow-hidden: any hidden overflow on an ancestor
     // stops the heading below from sticking.
@@ -280,8 +291,13 @@ function SectionPanel({ section, headerHeight }: { section: SectionNode; headerH
         {section.name}
       </h2>
       <div className="divide-y divide-zinc-800/80 rounded-b-[20px] px-3 py-4 sm:px-6 sm:py-5">
-        {section.categories.map((category) => (
-          <CategoryRow key={category.id} category={category} headerHeight={headerHeight} />
+        {section.categories.map((category, index) => (
+          <CategoryRow
+            key={category.id}
+            category={category}
+            headerHeight={headerHeight}
+            eager={first && index === 0}
+          />
         ))}
       </div>
     </section>
@@ -404,8 +420,8 @@ export function DealBrowser({ sections }: { sections: SectionNode[] }) {
         </div>
       ) : (
         <div className="space-y-4">
-          {shownSections.map((section) => (
-            <SectionPanel key={section.id} section={section} headerHeight={headerHeight} />
+          {shownSections.map((section, index) => (
+            <SectionPanel key={section.id} section={section} headerHeight={headerHeight} first={index === 0} />
           ))}
         </div>
       )}
