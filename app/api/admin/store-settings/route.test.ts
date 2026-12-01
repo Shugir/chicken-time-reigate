@@ -114,3 +114,56 @@ describe('PATCH /api/admin/store-settings field allow-list', () => {
     expect(mockUpdate).toHaveBeenCalledWith(body)
   })
 })
+
+describe('PATCH /api/admin/store-settings maintenance mode', () => {
+  it('saves the three maintenance fields together', async () => {
+    const body = { maintenance_mode: true, maintenance_message: 'Back soon', maintenance_eta: '6pm' }
+    const res = await PATCH(patchReq(body))
+    expect(res.status).toBe(200)
+    expect(mockUpdate).toHaveBeenCalledWith(body)
+  })
+
+  it('trims the copy and turns a blank message into null', async () => {
+    const res = await PATCH(patchReq({ maintenance_message: '   ', maintenance_eta: '  Back at 6  ' }))
+    expect(res.status).toBe(200)
+    expect(mockUpdate).toHaveBeenCalledWith({ maintenance_message: null, maintenance_eta: 'Back at 6' })
+  })
+
+  it('leaves the other settings alone when only the mode changes', async () => {
+    const res = await PATCH(patchReq({ maintenance_mode: false }))
+    expect(res.status).toBe(200)
+    expect(mockUpdate).toHaveBeenCalledWith({ maintenance_mode: false })
+  })
+
+  it('rejects a non-boolean mode', async () => {
+    const res = await PATCH(patchReq({ maintenance_mode: 'yes' }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'Invalid maintenance setting' })
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('rejects an over-long message without saving anything', async () => {
+    const res = await PATCH(patchReq({ maintenance_mode: true, maintenance_message: 'x'.repeat(401) }))
+    expect(res.status).toBe(400)
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('rejects an over-long ETA', async () => {
+    const res = await PATCH(patchReq({ maintenance_eta: 'x'.repeat(61) }))
+    expect(res.status).toBe(400)
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('still refuses someone without the StoreSettings permission', async () => {
+    mockGetUserPermissions.mockResolvedValue({ email: 'x@y.z', role: 'staff', permissions: [], isOwner: false })
+    const res = await PATCH(patchReq({ maintenance_mode: true }))
+    expect(res.status).toBe(403)
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('refuses a signed-out caller', async () => {
+    mockGetUserPermissions.mockResolvedValue(null)
+    const res = await PATCH(patchReq({ maintenance_mode: true }))
+    expect(res.status).toBe(403)
+  })
+})

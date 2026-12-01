@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   const { data, error } = await supabaseAdmin
     .from('store_settings')
-    .select('is_open, prep_time_minutes, is_accepting_orders, contact_email, contact_phone, store_address, business_hours, holidays, show_vat, vat_rate')
+    .select('is_open, prep_time_minutes, is_accepting_orders, contact_email, contact_phone, store_address, business_hours, holidays, show_vat, vat_rate, logo_url, maintenance_mode, maintenance_message, maintenance_eta')
     .eq('id', 1)
     .single()
 

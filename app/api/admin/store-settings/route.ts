@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
+import { validateMaintenanceFields } from '@/lib/maintenance/settings'
 
 // Deliberately public: the site header and sign-in page read opening hours and
 // the open/closed flag before anyone has signed in.
@@ -16,13 +17,14 @@ export async function GET() {
 }
 
 // Every column app/admin/settings/page.tsx saves. Anything else (id, future columns)
-// can't be written through this route.
+// can't be written through this route. `*` covers maintenance_mode and friends.
 const EDITABLE = new Set([
   'is_accepting_orders', 'is_open', 'prep_time_minutes',
   'contact_email', 'contact_phone', 'store_address',
   'email_sender_name', 'email_sender_address',
   'business_hours', 'holidays', 'logo_url',
   'show_vat', 'vat_rate',
+  'maintenance_mode', 'maintenance_message', 'maintenance_eta',
 ])
 
 export async function PATCH(request: NextRequest) {
@@ -47,9 +49,16 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid VAT setting' }, { status: 400 })
   }
 
+  // Reject the whole patch if any maintenance field is bad, then save the trimmed value.
+  const maintenance = validateMaintenanceFields(body)
+  if (!maintenance.ok) {
+    return NextResponse.json({ error: maintenance.error }, { status: 400 })
+  }
+  const patch = { ...body, ...maintenance.patch }
+
   const { data, error } = await supabaseAdmin
     .from('store_settings')
-    .update(body)
+    .update(patch)
     .eq('id', 1)
     .select()
     .single()
