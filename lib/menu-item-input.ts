@@ -18,6 +18,9 @@ const MODE_KEYS = new Set(['spicy_levels', ...PRICED_CATEGORIES.map((c) => c.key
 const MAX_OPTIONS = 50
 const FREE_KEYS = new Set<string>(PRICED_CATEGORIES.map((c) => c.key))
 const MAX_FREE = 20
+// Customer options groups a product can switch in or out of deals (see
+// lib/deals/deal-customisation-filter.ts). Keys match the customizer layout.
+const DEAL_GROUP_KEYS = new Set(['item', 'drinks', 'sides', 'fries', 'dips', 'add_ons', 'other'])
 
 type Result = { ok: true; value: Record<string, unknown> } | { ok: false; error: string }
 
@@ -59,6 +62,13 @@ function checkField(key: string, v: unknown): string | null {
       const bad = Object.values(v).find((n) => !Number.isInteger(n) || (n as number) < 0 || (n as number) > MAX_FREE)
       return bad === undefined ? null : `Free count must be a whole number from 0 to ${MAX_FREE}`
     }
+    case 'show_in_deals': {
+      if (!isObj(v)) return 'In-deal visibility must be an object'
+      const badKey = Object.keys(v).find((k) => !DEAL_GROUP_KEYS.has(k))
+      if (badKey !== undefined) return `Unknown option group in deal visibility: ${badKey}`
+      const bad = Object.values(v).find((on) => typeof on !== 'boolean')
+      return bad === undefined ? null : 'In-deal visibility must be true or false'
+    }
   }
   if (key in STRING_LISTS) {
     return Array.isArray(v) && v.every((s) => typeof s === 'string') ? null : `${STRING_LISTS[key]} must be a list of text`
@@ -84,6 +94,8 @@ function normalize(key: string, v: unknown): unknown {
   if (key === 'modifier_select_modes') return Object.fromEntries(Object.entries(v as Record<string, string>))
   // 0 means no free units, so it is not stored
   if (key === 'modifier_free_counts') return Object.fromEntries(Object.entries(v as Record<string, number>).filter(([, n]) => n > 0))
+  // Only groups the employee actually set are stored; absent means "use the default".
+  if (key === 'show_in_deals') return Object.fromEntries(Object.entries(v as Record<string, boolean>))
   if (key in OPTION_LISTS) {
     return (v as Option[]).map(({ name, price, description, badge }) => ({
       name: name.trim(),
@@ -96,7 +108,7 @@ function normalize(key: string, v: unknown): unknown {
 }
 
 const ALLOWED = new Set([
-  'name', 'price', 'compare_at_price', 'category', 'description', 'image_url', 'is_available', 'modifier_select_modes', 'modifier_free_counts',
+  'name', 'price', 'compare_at_price', 'category', 'description', 'image_url', 'is_available', 'modifier_select_modes', 'modifier_free_counts', 'show_in_deals',
   ...Object.keys(STRING_LISTS), ...Object.keys(OPTION_LISTS),
 ])
 

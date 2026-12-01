@@ -151,3 +151,25 @@ describe('validateMenuItemInput (free counts)', () => {
     expect(check([1]).ok).toBe(false)
   })
 })
+
+describe('validateMenuItemInput (in-deal visibility)', () => {
+  const check = (v: unknown) => validateMenuItemInput({ show_in_deals: v }, { partial: true })
+  it('stores only the groups that were set, as real booleans', () => {
+    expect(check({ item: false, dips: true })).toEqual({
+      ok: true, value: { show_in_deals: { item: false, dips: true } },
+    })
+  })
+  it('accepts an empty object (every group on its default)', () => {
+    expect(check({})).toEqual({ ok: true, value: { show_in_deals: {} } })
+  })
+  it('rejects an unknown group key, a non-boolean value, or a non-object', () => {
+    expect(check({ spicy_levels: true }).ok).toBe(false)
+    expect(check({ dips: 'yes' }).ok).toBe(false)
+    expect(check({ dips: 1 }).ok).toBe(false)
+    expect(check([true]).ok).toBe(false)
+    expect(check(null).ok).toBe(false)
+  })
+  it('does not let the flag leak into a create without a name', () => {
+    expect(validateMenuItemInput({ show_in_deals: { dips: true } }, { partial: false }).ok).toBe(false)
+  })
+})

@@ -6,6 +6,11 @@ export type MenuItem = ProductItem & {
   compare_at_price?: number | null
   is_available?: boolean
   sold_out_extras?: string[]
+  /**
+   * Per-group "show inside a deal" flags. Absent means the Smart Default Rule applies
+   * (01 on, 02–07 off) — resolved in lib/deals/deal-customisation-filter.ts.
+   */
+  show_in_deals?: Record<string, boolean> | null
 }
 
 export const FALLBACK_IMG = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=200&q=80'
@@ -24,6 +29,8 @@ export type DbMenuItem = ModifierSource & {
   sold_out_extras: string[]
   dietary_flags: string[] | null
   allergens: string[] | null
+  /** Per-group in-deal visibility, e.g. { dips: true }. Absent ⇒ Smart Default Rule. */
+  show_in_deals?: Record<string, boolean> | null
   custom_options: {
     emoji?: string
     badge?: string
@@ -53,6 +60,7 @@ export function dbToMenuItem(item: DbMenuItem): MenuItem {
     dietaryFlags: item.dietary_flags ?? [],
     is_available: item.is_available,
     sold_out_extras: item.sold_out_extras ?? [],
+    show_in_deals: item.show_in_deals ?? null,
   }
 }
 
