@@ -207,4 +207,13 @@ test.describe('Driver keep-alive', () => {
       expect(overflow, `/driver @ ${vp.name} overflows by ${overflow}px`).toBeLessThanOrEqual(1)
     }
   })
+
+  // Regression: /driver used to 404 even though the board lives one segment below it.
+  test('/driver lands on the board rather than 404ing', async ({ page }) => {
+    await signIn(page, DRIVER_EMAIL!, DRIVER_PASSWORD!)
+    const res = await page.goto('/driver', { waitUntil: 'domcontentloaded' })
+    expect(res?.status(), '/driver must not answer 404').toBeLessThan(400)
+    await page.waitForURL(/\/driver\/dashboard/, { timeout: 25_000 })
+    await expect(pill(page)).toBeVisible()
+  })
 })
