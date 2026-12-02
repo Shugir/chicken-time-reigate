@@ -47,4 +47,10 @@ SET config = jsonb_set(
 )
 WHERE d.type = 'bundle'
   AND d.config ? 'groups'
-  AND jsonb_typeof(d.config->'groups') = 'array';
+  AND jsonb_typeof(d.config->'groups') = 'array'
+  -- deals_catalog_fields_check (20261125000000) is NOT VALID, so bundles not yet filed
+  -- into a section/category still exist, and any UPDATE to them is rejected. Skip them;
+  -- they get cleaned up once filed. Without this a fresh `supabase db reset` fails here.
+  AND d.section_id IS NOT NULL
+  AND d.category_id IS NOT NULL
+  AND d.image_url IS NOT NULL;
