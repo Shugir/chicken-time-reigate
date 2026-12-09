@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendOrderStatusEmail } from '@/lib/email'
 
@@ -28,7 +28,7 @@ export async function PATCH(
     .from('orders')
     .update(updates)
     .eq('id', id)
-    .select('id, customer_name, total_amount, delivery_address, user_id, order_items(item_name, quantity)')
+    .select('id, customer_name, total_amount, delivery_address, user_id, customer_email, order_items(item_name, quantity)')
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -53,21 +53,29 @@ export async function PATCH(
     : delivery_status === 'out_for_delivery' ? 'out_for_delivery'
     : null
 
-  if (emailStatus && updatedOrder?.user_id) {
-    supabaseAdmin.auth.admin.getUserById(updatedOrder.user_id).then(({ data }) => {
-      if (!data.user?.email) return
-      const items = (updatedOrder.order_items as Array<{ item_name: string | null; quantity: number }> ?? [])
+  if (emailStatus && updatedOrder) {
+    // Receipt address typed at checkout first, else the account email. after() keeps
+    // the function alive until the send finishes.
+    const target = updatedOrder
+    after(async () => {
+      let email: string | null = target.customer_email ?? null
+      if (!email && target.user_id) {
+        const { data } = await supabaseAdmin.auth.admin.getUserById(target.user_id)
+        email = data.user?.email ?? null
+      }
+      if (!email) return
+      const items = (target.order_items as Array<{ item_name: string | null; quantity: number }> ?? [])
         .map((i) => ({ name: i.item_name ?? 'Item', quantity: i.quantity }))
-      sendOrderStatusEmail(
+      await sendOrderStatusEmail(
         {
-          id:               updatedOrder.id,
-          customer_name:    updatedOrder.customer_name,
-          total_amount:     Number(updatedOrder.total_amount),
-          delivery_address: updatedOrder.delivery_address,
+          id:               target.id,
+          customer_name:    target.customer_name,
+          total_amount:     Number(target.total_amount),
+          delivery_address: target.delivery_address,
           items,
         },
         emailStatus,
-        data.user.email,
+        email,
       )
     })
   }

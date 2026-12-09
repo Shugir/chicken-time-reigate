@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { sendOrderStatusEmail } from '@/lib/email'
@@ -26,7 +26,7 @@ export async function POST(
 
   const { data: order, error } = await supabaseAdmin
     .from('orders')
-    .select('id, status, stripe_payment_intent_id, stripe_session_id, user_id, customer_name, total_amount, delivery_address, order_items(item_name, quantity)')
+    .select('id, status, stripe_payment_intent_id, stripe_session_id, user_id, customer_email, customer_name, total_amount, delivery_address, order_items(item_name, quantity)')
     .eq('id', id)
     .single()
 
@@ -83,21 +83,29 @@ export async function POST(
   }
   if (!updated) return NextResponse.json({ error: 'Order was already handled' }, { status: 409 })
 
-  if (order.user_id) {
-    supabaseAdmin.auth.admin.getUserById(order.user_id).then(({ data }) => {
-      if (!data.user?.email) return
-      const items = (order.order_items as Array<{ item_name: string | null; quantity: number }> ?? [])
+  {
+    // Receipt address typed at checkout first, else the account email. after() keeps
+    // the function alive until the send finishes.
+    const target = order
+    after(async () => {
+      let email: string | null = target.customer_email ?? null
+      if (!email && target.user_id) {
+        const { data } = await supabaseAdmin.auth.admin.getUserById(target.user_id)
+        email = data.user?.email ?? null
+      }
+      if (!email) return
+      const items = (target.order_items as Array<{ item_name: string | null; quantity: number }> ?? [])
         .map((i) => ({ name: i.item_name ?? 'Item', quantity: i.quantity }))
-      sendOrderStatusEmail(
+      await sendOrderStatusEmail(
         {
-          id: order.id,
-          customer_name: order.customer_name,
-          total_amount: Number(order.total_amount),
-          delivery_address: order.delivery_address,
+          id: target.id,
+          customer_name: target.customer_name,
+          total_amount: Number(target.total_amount),
+          delivery_address: target.delivery_address,
           items,
         },
         'cooking',
-        data.user.email,
+        email,
       )
     })
   }

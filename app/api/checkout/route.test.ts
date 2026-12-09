@@ -53,6 +53,12 @@ vi.mock('stripe', () => ({
 
 vi.mock('@/lib/email', () => ({ sendOrderStatusEmail: vi.fn() }))
 
+// after() needs a live request scope; run the deferred work inline so tests can see it.
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { void task() },
+}))
+
 vi.mock('@supabase/ssr', () => ({
   createServerClient: vi.fn(() => ({
     auth: { getUser: async () => ({ data: { user: authEmail ? { id: USER_ID, email: authEmail } : null } }) },
@@ -173,6 +179,7 @@ vi.mock('@/lib/supabase-admin', () => ({
 }))
 
 import { POST } from './route'
+import { sendOrderStatusEmail } from '@/lib/email'
 
 const CART = [{
   menu_item_id: 'item-1',
@@ -222,6 +229,30 @@ function resetFixtures() {
   authEmail = 'a@b.test'
   staffEmails = new Set(['admin@b.test'])
 }
+
+describe('POST /api/checkout — order received email', () => {
+  beforeEach(() => { resetFixtures(); vi.mocked(sendOrderStatusEmail).mockClear() })
+
+  it('emails a guest at the receipt address they entered', async () => {
+    authEmail = null
+    const res = await POST(checkoutRequest({ customer_email: 'guest@b.test' }))
+
+    expect(res.status).toBe(200)
+    expect(sendOrderStatusEmail).toHaveBeenCalledWith(expect.anything(), 'received', 'guest@b.test')
+  })
+
+  it('prefers the receipt address over the account email', async () => {
+    await POST(checkoutRequest({ customer_email: 'receipt@b.test' }))
+
+    expect(sendOrderStatusEmail).toHaveBeenCalledWith(expect.anything(), 'received', 'receipt@b.test')
+  })
+
+  it('falls back to the account email when no receipt address is given', async () => {
+    await POST(checkoutRequest({}))
+
+    expect(sendOrderStatusEmail).toHaveBeenCalledWith(expect.anything(), 'received', 'a@b.test')
+  })
+})
 
 describe('POST /api/checkout — reward redemption', () => {
   beforeEach(resetFixtures)
