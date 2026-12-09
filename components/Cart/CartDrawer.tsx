@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ShoppingCart, X, Minus, Plus, ChevronRight, Pencil } from 'lucide-react'
 import { itemIdOfKey } from '@/lib/cart-lines'
@@ -83,6 +84,22 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
               <ShoppingCart size={40} strokeWidth={1} />
               <p className="text-sm font-medium text-zinc-400">Your cart is empty</p>
               <p className="text-xs text-zinc-300 text-center">Add items from the menu to get started</p>
+              <div className="flex gap-2 pt-2">
+                <Link
+                  href="/order"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-lg bg-brand-red text-white text-sm font-semibold hover:bg-red-700 transition-colors"
+                >
+                  Browse menu
+                </Link>
+                <Link
+                  href="/deals"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-lg border border-zinc-200 text-zinc-700 text-sm font-semibold hover:bg-zinc-50 transition-colors"
+                >
+                  See deals
+                </Link>
+              </div>
             </div>
           ) : (
             lineItems.map(({ key, item, entry, deal }) => deal ? (

@@ -8,6 +8,7 @@ import { CartEntry } from '@/components/Cart/types'
 import { changeLineQty } from '@/lib/cart-lines'
 import { dbToMenuItem, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
 import { useCart } from '@/lib/use-cart'
+import { useOpenCartListener } from '@/lib/cart-events'
 import { getStoreSettings } from '@/lib/store-settings-client'
 import type { Deal as EngineDeal } from '@/lib/deal-engine'
 
@@ -19,6 +20,7 @@ import type { Deal as EngineDeal } from '@/lib/deal-engine'
 export function DealsCartShell({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useCart<CartEntry>()
   const [cartOpen, setCartOpen] = useState(false)
+  useOpenCartListener(() => setCartOpen(true))
   const [menuItems, setMenuItems] = useState<MenuItem[]>([])
   const [deals, setDeals] = useState<EngineDeal[]>([])
   const [storeOpen, setStoreOpen] = useState(true)

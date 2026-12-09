@@ -6,6 +6,9 @@ import { usePathname } from 'next/navigation'
 import { useState, useEffect } from 'react'
 import { Menu, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase-browser'
+import { HeaderCartButton } from '@/components/Cart/HeaderCartButton'
+import { StandaloneCartDrawer } from '@/components/Cart/StandaloneCartDrawer'
+import { CART_CHANGED_EVENT, requestOpenCart, storedCartCount } from '@/lib/cart-events'
 
 const NAV_LINKS = [
   { label: 'Home',     href: '/' },
@@ -21,6 +24,25 @@ export function SiteHeader() {
   const [logoUrl, setLogoUrl]         = useState<string | null>(null)
   const [isLoggedIn, setIsLoggedIn]   = useState(false)
   const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null)
+  const [cartCount, setCartCount]     = useState(0)
+  const [cartOpen, setCartOpen]       = useState(false)
+
+  // The cart lives in sessionStorage, owned by whichever page is showing; the badge
+  // re-reads it after every save and on navigation.
+  useEffect(() => {
+    function sync() {
+      try { setCartCount(storedCartCount(sessionStorage)) } catch { setCartCount(0) }
+    }
+    sync()
+    window.addEventListener(CART_CHANGED_EVENT, sync)
+    return () => window.removeEventListener(CART_CHANGED_EVENT, sync)
+  }, [pathname])
+
+  function openCart() {
+    setOpen(false)
+    // A page with its own drawer (menu, deals) opens it; elsewhere the header shows one.
+    if (!requestOpenCart()) setCartOpen(true)
+  }
 
   useEffect(() => {
     fetch('/api/admin/store-settings')
@@ -88,6 +110,7 @@ export function SiteHeader() {
           ))}
         </nav>
 
+        <div className="flex shrink-0 items-center gap-1 lg:gap-2">
         {/* Desktop auth UI */}
         <div className="hidden lg:flex shrink-0 items-center gap-2">
           {isLoggedIn && loyaltyPoints !== null && (
@@ -123,15 +146,18 @@ export function SiteHeader() {
           )}
         </div>
 
+        <HeaderCartButton count={cartCount} onClick={openCart} />
+
         {/* Mobile hamburger */}
         <button
-          className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+          className="lg:hidden w-10 h-10 flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           onClick={() => setOpen((o) => !o)}
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
         >
           {open ? <X size={20} /> : <Menu size={20} />}
         </button>
+        </div>
       </div>
 
       {/* Mobile drawer */}
@@ -187,6 +213,7 @@ export function SiteHeader() {
           </div>
         </div>
       )}
+      {cartOpen && <StandaloneCartDrawer onClose={() => setCartOpen(false)} />}
     </header>
   )
 }

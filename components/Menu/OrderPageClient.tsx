@@ -29,6 +29,7 @@ import type { Deal, BogoConfig, OrderDiscountConfig } from '@/lib/deal-engine'
 import { hasNoCustomization } from '@/lib/order-modifiers'
 import { dbToMenuItem, itemConfig, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
 import { useCart } from '@/lib/use-cart'
+import { useOpenCartListener } from '@/lib/cart-events'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -366,6 +367,7 @@ export default function OrderPageClient() {
 
   const router = useRouter()
   const [cartOpen, setCartOpen] = useState(false)
+  useOpenCartListener(() => setCartOpen(true))
   const [categories, setCategories] = useState<DbCategory[]>([])
   // '' means "nothing picked yet": the first category counts as active until the
   // reader scrolls or taps, so the pill is highlighted without an effect writing state.

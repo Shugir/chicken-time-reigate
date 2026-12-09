@@ -11,6 +11,8 @@ export const PENDING_KEY = 'pendingCartEntries'
 export const PROMO_PREFILL_KEY = 'checkoutPromoCode'
 /** Deals in the cart, for checkout display only. `pendingCart` is what gets charged. */
 export const PENDING_DEALS_KEY = 'pendingDeals'
+/** Fired whenever useCart saves, so the header badge follows the page's cart. */
+export const CART_CHANGED_EVENT = 'ct:cart-changed'
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -98,6 +100,7 @@ export function useCart<E extends CartEntryLike>() {
     } catch {
       // blocked storage: the cart still works in memory
     }
+    window.dispatchEvent(new Event(CART_CHANGED_EVENT))
   }, [cart, loaded])
 
   return [cart, setCart] as const

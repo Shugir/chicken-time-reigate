@@ -18,6 +18,7 @@ import { dealsForItem, dealView, lockedSlotIndex, slotItems, type DealView, type
 import { dbToMenuItem, FALLBACK_IMG, itemConfig, lineUnitPrice, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
 import { formatExtra } from '@/lib/order-modifiers'
 import { useCart as useCartState, queueCartLine, queueDealLine, loadCart, saveCart } from '@/lib/use-cart'
+import { useOpenCartListener } from '@/lib/cart-events'
 import { changeLineQty } from '@/lib/cart-lines'
 import { getStoreSettings } from '@/lib/store-settings-client'
 import { CartPill } from '@/components/Cart/CartPill'
@@ -234,6 +235,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
   // The cart itself lives on /order; this page shows what's already in it
   const [cart, setCart] = useCartState<CartEntry>()
   const [cartOpen, setCartOpen] = useState(false)
+  useOpenCartListener(() => setCartOpen(true))
   const [storeOpen, setStoreOpen] = useState(true)
   const count = cartCount(cart)
   const cartTotalValue = cartTotal(cart, items)
