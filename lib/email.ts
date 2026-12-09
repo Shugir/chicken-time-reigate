@@ -150,7 +150,7 @@ export async function sendOrderStatusEmail(
     const resend = new Resend(apiKey)
     await resend.emails.send({
       from:    'Chicken Time <orders@newchickentime.com>',
-      replyTo: 'newchickentime@gmail.com',
+      replyTo: 'contact@newchickentime.com',
       to:      [recipientEmail],
       subject: cfg.subject,
       html:    buildHtml(order, status),

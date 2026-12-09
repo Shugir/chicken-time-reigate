@@ -196,7 +196,7 @@ export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
             {[
               { Icon: MapPin, label: '12 High Street, Reigate, Surrey, RH2 9AZ' },
               { Icon: Phone, label: '01737 000 000'                              },
-              { Icon: Mail,  label: 'newchickentime@gmail.com'                  },
+              { Icon: Mail,  label: 'contact@newchickentime.com'                },
             ].map(({ Icon, label }) => (
               <div key={label} className="flex items-start gap-3">
                 <Icon size={17} className="text-brand-red shrink-0 mt-0.5" />
