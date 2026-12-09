@@ -13,7 +13,7 @@ import { CART_CHANGED_EVENT, requestOpenCart, storedCartCount } from '@/lib/cart
 const NAV_LINKS = [
   { label: 'Home',     href: '/' },
   { label: 'Deals',    href: '/deals' },
-  { label: 'Our Menu', href: '/order' },
+  { label: 'Menu',     href: '/order' },
   { label: 'About',    href: '/about' },
   { label: 'Contact',  href: '/contact' },
 ]

@@ -9,7 +9,7 @@ import { getStoreSettings } from '@/lib/store-settings-client'
 const QUICK_LINKS = [
   { label: 'Home',     href: '/' },
   { label: 'Deals',    href: '/deals' },
-  { label: 'Our Menu', href: '/order' },
+  { label: 'Menu',     href: '/order' },
   { label: 'About',    href: '/about' },
   { label: 'Contact',  href: '/contact' },
 ]

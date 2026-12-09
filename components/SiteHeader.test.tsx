@@ -23,9 +23,10 @@ describe('SiteHeader cart button', () => {
     expect(cartAt).toBeLessThan(html.indexOf('aria-label="Open menu"'))
   })
 
-  it('lists Deals before Our Menu', () => {
+  it('lists Deals before Menu', () => {
     const html = renderToStaticMarkup(<SiteHeader />)
-    expect(html.indexOf('>Deals<')).toBeLessThan(html.indexOf('>Our Menu<'))
+    expect(html.indexOf('>Menu<')).toBeGreaterThan(-1)
+    expect(html.indexOf('>Deals<')).toBeLessThan(html.indexOf('>Menu<'))
   })
 })
 
