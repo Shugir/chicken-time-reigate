@@ -1,8 +1,8 @@
 import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
-import { supabaseAdmin } from '@/lib/supabase-admin'
-import { applyPaidTransition, type PaidSession } from '@/lib/kitchen/webhook-transition'
+import { type PaidSession } from '@/lib/kitchen/webhook-transition'
+import { markPaidAndNotify } from '@/lib/checkout/received-email'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,9 +29,8 @@ export async function POST(req: Request) {
     // `pending`, so Stripe re-delivering the event (it retries for 3 days) cannot
     // re-run the transition. The same shared transition serves the redirect
     // confirmation in /api/checkout/confirm, so the two paths never double-process.
-    await applyPaidTransition(event.data.object as unknown as PaidSession, (orderId, update) =>
-      supabaseAdmin.from('orders').update(update).eq('id', orderId).eq('status', 'pending'),
-    )
+    // The "Order received" email is sent here, after payment, by whichever path moves the order.
+    await markPaidAndNotify(event.data.object as unknown as PaidSession)
   }
 
   return NextResponse.json({ received: true })

@@ -1,8 +1,7 @@
-import { NextRequest, NextResponse, after } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createServerClient } from '@supabase/ssr'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { sendOrderStatusEmail } from '@/lib/email'
 import { checkStoreStatus, BusinessHours, Holiday, DayKey } from '@/lib/store-status'
 import { validateScheduledFor } from '@/lib/utils/schedule-utils'
 import { matchDeals, pinnedCartDiscount, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
@@ -643,26 +642,6 @@ export async function POST(request: NextRequest) {
         ...(paymentIntentId && { stripe_payment_intent_id: paymentIntentId }),
       })
       .eq('id', order.id)
-
-    // "Order Received" email, sent after the response. after() keeps the serverless
-    // function alive until it finishes; a bare promise can be frozen mid-send.
-    // Goes to the receipt address typed at checkout, else the account email.
-    const typedEmail   = typeof customer_email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer_email.trim()) ? customer_email.trim() : null
-    const receiptEmail = typedEmail || authUser?.email || null
-    after(() => sendOrderStatusEmail(
-      {
-        id:               order.id,
-        customer_name:    customer_name    ?? null,
-        total_amount:     total,
-        delivery_address: delivery_address ?? null,
-        items: [
-          ...items.map((i) => ({ name: i.name, quantity: i.quantity })),
-          ...(rewardFreeItem ? [{ name: `${rewardFreeItem.name} (${FREE_ITEM_NOTE})`, quantity: 1 }] : []),
-        ],
-      },
-      'received',
-      receiptEmail,
-    ))
 
     // Save the customer's contact and address for next time. Silently skips guests, and
     // can never fail the checkout: it runs after the Stripe session already exists.

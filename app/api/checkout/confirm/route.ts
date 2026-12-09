@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { applyPaidTransition } from '@/lib/kitchen/webhook-transition'
+import { markPaidAndNotify } from '@/lib/checkout/received-email'
 import { retrieveCheckoutSession } from '@/lib/kitchen/stripe-adapter'
 import {
   decideConfirmation,
@@ -83,11 +83,7 @@ export async function POST(request: NextRequest) {
   // Narrowed by the decision: a non-null session was required to get here.
   const confirmed = session as EditablePaidSession
 
-  await applyPaidTransition(
-    confirmed,
-    (id, update) => supabaseAdmin.from('orders').update(update).eq('id', id).eq('status', 'pending'),
-    { authorised: isAuthorisedSession(confirmed) },
-  )
+  await markPaidAndNotify(confirmed, { authorised: isAuthorisedSession(confirmed) })
 
   return NextResponse.json({
     ok: true,
