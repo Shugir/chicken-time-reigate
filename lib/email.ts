@@ -1,4 +1,5 @@
 import { Resend } from 'resend'
+import { getStoreBasics } from '@/lib/marketing-settings-server'
 
 export interface EmailOrderData {
   id: string
@@ -8,52 +9,38 @@ export interface EmailOrderData {
   items?: Array<{ name: string; quantity: number }>
 }
 
-export type OrderEmailStatus = 'received' | 'cooking' | 'out_for_delivery'
+// Absolute so Gmail and other clients can load the logo and follow the link.
+const SITE = 'https://newchickentime.com'
+const LOGO_URL = `${SITE}/email-logo.png`
+const FROM = 'Chicken Time <orders@newchickentime.com>'
+const SUBJECT = 'Order Confirmed – Chicken Time Reigate'
 
-const STATUS_CONFIG: Record<OrderEmailStatus, {
-  subject: string
-  headline: string
-  subheadline: string
-  icon: string
-  color: string
-  message: string
-}> = {
-  received: {
-    subject:     '🍗 Order Confirmed – Chicken Time Reigate',
-    headline:    'Order Confirmed!',
-    subheadline: "We've got your order and we're getting started.",
-    icon:        '🍗',
-    color:       '#dc2626',
-    message:     "Your order has been received. We'll send you another update as soon as we start cooking.",
-  },
-  cooking: {
-    subject:     '👨‍🍳 Your Order is Being Prepared – Chicken Time Reigate',
-    headline:    "We're Cooking!",
-    subheadline: 'Your food is being freshly prepared right now.',
-    icon:        '👨‍🍳',
-    color:       '#d97706',
-    message:     "Our kitchen team are working on your order. It won't be long — we'll let you know when it's on its way.",
-  },
-  out_for_delivery: {
-    subject:     '🛵 Your Order is On Its Way! – Chicken Time Reigate',
-    headline:    "On Its Way!",
-    subheadline: 'Your driver is heading to you right now.',
-    icon:        '🛵',
-    color:       '#16a34a',
-    message:     "Your hot, fresh order is out for delivery. Please make sure someone is available to receive it.",
-  },
+/** Contact-form submissions go straight to the owner's inbox, not through IONOS forwarding. */
+export const CONTACT_INBOX = 'newchickentime@gmail.com'
+
+export function trackingUrl(orderId: string): string {
+  return `${SITE}/track/${orderId}`
 }
 
-function buildHtml(order: EmailOrderData, status: OrderEmailStatus): string {
-  const cfg   = STATUS_CONFIG[status]
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | null): string {
   const ref   = `#${order.id.slice(-6).toUpperCase()}`
-  const name  = order.customer_name ?? 'Valued Customer'
+  const name  = escapeHtml(order.customer_name ?? 'Valued Customer')
   const total = `£${Number(order.total_amount).toFixed(2)}`
+  const track = trackingUrl(order.id)
 
   const itemRows = order.items && order.items.length > 0
     ? order.items.map((i) =>
         `<tr>
-           <td style="font-size:14px;color:#374151;padding:7px 0;border-bottom:1px solid #f3f4f6;">${i.name}</td>
+           <td style="font-size:14px;color:#374151;padding:7px 0;border-bottom:1px solid #f3f4f6;">${escapeHtml(i.name)}</td>
            <td style="font-size:14px;color:#374151;padding:7px 0;border-bottom:1px solid #f3f4f6;text-align:right;">×${i.quantity}</td>
          </tr>`,
       ).join('')
@@ -74,32 +61,37 @@ function buildHtml(order: EmailOrderData, status: OrderEmailStatus): string {
     : `<p style="font-size:14px;color:#6b7280;margin:0 0 20px;">Order ${ref} &middot; ${total}</p>`
 
   const addrLine = order.delivery_address
-    ? `<p style="margin:4px 0 0;font-size:13px;color:#6b7280;">📍 ${order.delivery_address}</p>`
+    ? `<p style="margin:4px 0 0;font-size:13px;color:#6b7280;">${escapeHtml(order.delivery_address)}</p>`
     : ''
+
+  const callLine = phone?.trim()
+    ? `Call <strong style="color:#374151;">${escapeHtml(phone.trim())}</strong> or reply to this email.`
+    : 'Reply to this email.'
 
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${cfg.subject}</title></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${SUBJECT}</title></head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px;">
   <tr><td align="center">
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
 
       <tr><td style="background:#111;padding:24px 32px;text-align:center;">
-        <p style="margin:0;font-size:26px;">🍗</p>
-        <p style="margin:4px 0 0;font-size:17px;font-weight:800;color:#fff;letter-spacing:1px;text-transform:uppercase;">Chicken Time</p>
-        <p style="margin:2px 0 0;font-size:11px;color:#9ca3af;letter-spacing:3px;text-transform:uppercase;">Reigate</p>
+        <img src="${LOGO_URL}" width="120" alt="Chicken Time Reigate" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
       </td></tr>
 
-      <tr><td style="background:${cfg.color};padding:22px 32px;text-align:center;">
-        <p style="margin:0;font-size:34px;">${cfg.icon}</p>
-        <p style="margin:6px 0 0;font-size:21px;font-weight:800;color:#fff;">${cfg.headline}</p>
-        <p style="margin:4px 0 0;font-size:13px;color:rgba(255,255,255,.85);">${cfg.subheadline}</p>
+      <tr><td style="background:#dc2626;padding:22px 32px;text-align:center;">
+        <p style="margin:0;font-size:21px;font-weight:800;color:#fff;">Order Confirmed!</p>
+        <p style="margin:4px 0 0;font-size:13px;color:rgba(255,255,255,.85);">Our kitchen has accepted your order.</p>
       </td></tr>
 
       <tr><td style="padding:28px 32px;">
         <p style="margin:0 0 6px;font-size:16px;color:#111827;">Hi ${name},</p>
-        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">${cfg.message}</p>
+        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">Good news: the kitchen has confirmed your order and is getting it ready. Follow its live progress, from the kitchen to your door, on your tracking page.</p>
+
+        <table cellpadding="0" cellspacing="0" style="margin:0 auto 24px;"><tr><td align="center" style="border-radius:8px;background:#dc2626;">
+          <a href="${track}" target="_blank" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:700;color:#fff;text-decoration:none;border-radius:8px;">Track Your Order</a>
+        </td></tr></table>
 
         <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:14px 18px;margin-bottom:22px;">
           <p style="margin:0 0 2px;font-size:11px;font-weight:700;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Order Reference</p>
@@ -109,7 +101,8 @@ function buildHtml(order: EmailOrderData, status: OrderEmailStatus): string {
 
         ${itemsSection}
 
-        <p style="margin:0;font-size:13px;color:#9ca3af;">Questions? Call <strong style="color:#374151;">01737 000 000</strong> or reply to this email.</p>
+        <p style="margin:0 0 6px;font-size:13px;color:#9ca3af;">Button not working? Open <a href="${track}" style="color:#dc2626;">${track}</a></p>
+        <p style="margin:0;font-size:13px;color:#9ca3af;">Questions? ${callLine}</p>
       </td></tr>
 
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 32px;text-align:center;">
@@ -124,38 +117,59 @@ function buildHtml(order: EmailOrderData, status: OrderEmailStatus): string {
 </html>`
 }
 
-export async function sendOrderStatusEmail(
+/** Sends through Resend, or logs a dry run when no key is configured. Never throws. */
+async function send(label: string, message: Parameters<Resend['emails']['send']>[0]): Promise<void> {
+  try {
+    const apiKey = process.env.RESEND_API_KEY
+    if (!apiKey) {
+      console.log(`📧  [EMAIL DRY-RUN — set RESEND_API_KEY to send] ${label} → ${String(message.to)}: ${message.subject}`)
+      return
+    }
+    // Resend reports most failures in the result rather than by throwing.
+    const { error } = await new Resend(apiKey).emails.send(message)
+    if (error) console.error(`[email] Resend rejected ${label}:`, error)
+  } catch (err) {
+    console.error(`[email] Failed to send ${label}:`, err)
+  }
+}
+
+/** The one customer email per order, sent when the kitchen accepts it. */
+export async function sendOrderConfirmedEmail(
   order: EmailOrderData,
-  status: OrderEmailStatus,
   recipientEmail: string | null,
 ): Promise<void> {
   if (!recipientEmail) return
+  const { contact_phone } = await getStoreBasics()
+  await send(`order confirmation ${order.id}`, {
+    from:    FROM,
+    replyTo: 'contact@newchickentime.com',
+    to:      [recipientEmail],
+    subject: SUBJECT,
+    html:    buildOrderConfirmedHtml(order, contact_phone),
+  })
+}
 
-  const cfg = STATUS_CONFIG[status]
-  const ref = `#${order.id.slice(-6).toUpperCase()}`
+export interface ContactMessage {
+  name: string
+  email: string
+  subject: string
+  message: string
+}
 
-  try {
-    const apiKey = process.env.RESEND_API_KEY
+export function buildContactHtml(m: ContactMessage): string {
+  return `<p><strong>From:</strong> ${escapeHtml(m.name)} &lt;${escapeHtml(m.email)}&gt;</p>
+<p><strong>Subject:</strong> ${escapeHtml(m.subject)}</p>
+<p style="white-space:pre-wrap;">${escapeHtml(m.message)}</p>
+<hr><p style="color:#9ca3af;font-size:12px;">Sent from the newchickentime.com contact form. Reply to answer the customer directly.</p>`
+}
 
-    if (!apiKey) {
-      console.log('\n──────────────────────────────────────────────────')
-      console.log('📧  [EMAIL DRY-RUN — set RESEND_API_KEY to send]')
-      console.log(`    To:      ${recipientEmail}`)
-      console.log(`    Subject: ${cfg.subject}`)
-      console.log(`    Order:   ${ref}  Status: ${status}`)
-      console.log('──────────────────────────────────────────────────\n')
-      return
-    }
-
-    const resend = new Resend(apiKey)
-    await resend.emails.send({
-      from:    'Chicken Time <orders@newchickentime.com>',
-      replyTo: 'contact@newchickentime.com',
-      to:      [recipientEmail],
-      subject: cfg.subject,
-      html:    buildHtml(order, status),
-    })
-  } catch (err) {
-    console.error(`[email] Failed to send "${status}" email to ${recipientEmail}:`, err)
-  }
+/** A /contact form submission, delivered to the owner with Reply-To set to the customer. */
+export async function sendContactEmail(m: ContactMessage): Promise<void> {
+  await send('contact form', {
+    from:    FROM,
+    replyTo: m.email,
+    to:      [CONTACT_INBOX],
+    subject: `Contact form: ${m.subject} – ${m.name}`,
+    html:    buildContactHtml(m),
+  })
 }

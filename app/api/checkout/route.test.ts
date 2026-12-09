@@ -51,7 +51,7 @@ vi.mock('stripe', () => ({
   },
 }))
 
-vi.mock('@/lib/email', () => ({ sendOrderStatusEmail: vi.fn() }))
+vi.mock('@/lib/email', () => ({ sendOrderConfirmedEmail: vi.fn() }))
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: vi.fn(() => ({
@@ -173,7 +173,7 @@ vi.mock('@/lib/supabase-admin', () => ({
 }))
 
 import { POST } from './route'
-import { sendOrderStatusEmail } from '@/lib/email'
+import { sendOrderConfirmedEmail } from '@/lib/email'
 
 const CART = [{
   menu_item_id: 'item-1',
@@ -225,14 +225,14 @@ function resetFixtures() {
 }
 
 describe('POST /api/checkout — order received email', () => {
-  beforeEach(() => { resetFixtures(); vi.mocked(sendOrderStatusEmail).mockClear() })
+  beforeEach(() => { resetFixtures(); vi.mocked(sendOrderConfirmedEmail).mockClear() })
 
   // The email waits for payment: it is sent from the webhook / confirm path.
   it('sends no email before the customer has paid', async () => {
     const res = await POST(checkoutRequest({ customer_email: 'guest@b.test' }))
 
     expect(res.status).toBe(200)
-    expect(sendOrderStatusEmail).not.toHaveBeenCalled()
+    expect(sendOrderConfirmedEmail).not.toHaveBeenCalled()
   })
 })
 

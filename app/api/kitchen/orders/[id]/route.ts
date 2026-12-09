@@ -1,6 +1,5 @@
-import { NextRequest, NextResponse, after } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { sendOrderStatusEmail } from '@/lib/email'
 
 export async function PATCH(
   request: NextRequest,
@@ -24,12 +23,10 @@ export async function PATCH(
   if (driver_id       !== undefined) updates.driver_id       = driver_id
   if (delivery_status !== undefined) updates.delivery_status = delivery_status
 
-  const { data: updatedOrder, error } = await supabaseAdmin
+  const { error } = await supabaseAdmin
     .from('orders')
     .update(updates)
     .eq('id', id)
-    .select('id, customer_name, total_amount, delivery_address, user_id, customer_email, order_items(item_name, quantity)')
-    .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
@@ -46,38 +43,6 @@ export async function PATCH(
       await supabaseAdmin.from('drivers').update({ status: 'available' }).eq('id', oldDriverId)
     }
     await supabaseAdmin.from('drivers').update({ status: 'on_delivery' }).eq('id', driver_id)
-  }
-
-  // Fire status emails — skip revert (preparing) and reassign-only patches
-  const emailStatus = status === 'dispatched' ? 'out_for_delivery'
-    : delivery_status === 'out_for_delivery' ? 'out_for_delivery'
-    : null
-
-  if (emailStatus && updatedOrder) {
-    // Receipt address typed at checkout first, else the account email. after() keeps
-    // the function alive until the send finishes.
-    const target = updatedOrder
-    after(async () => {
-      let email: string | null = target.customer_email ?? null
-      if (!email && target.user_id) {
-        const { data } = await supabaseAdmin.auth.admin.getUserById(target.user_id)
-        email = data.user?.email ?? null
-      }
-      if (!email) return
-      const items = (target.order_items as Array<{ item_name: string | null; quantity: number }> ?? [])
-        .map((i) => ({ name: i.item_name ?? 'Item', quantity: i.quantity }))
-      await sendOrderStatusEmail(
-        {
-          id:               target.id,
-          customer_name:    target.customer_name,
-          total_amount:     Number(target.total_amount),
-          delivery_address: target.delivery_address,
-          items,
-        },
-        emailStatus,
-        email,
-      )
-    })
   }
 
   return NextResponse.json({ success: true })

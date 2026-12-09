@@ -54,15 +54,34 @@ function InputField({
 export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
   const [form, setForm] = useState<FormState>(EMPTY)
   const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   function set(field: keyof FormState) {
     return (value: string) => setForm((f) => ({ ...f, [field]: value }))
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    // Placeholder — wire to API route or email service
-    setSubmitted(true)
+    setSending(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null) as { error?: string } | null
+        setError(data?.error ?? 'Your message could not be sent. Please try again.')
+        return
+      }
+      setSubmitted(true)
+    } catch {
+      setError('Your message could not be sent. Check your connection and try again.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -169,13 +188,18 @@ export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
                 />
               </div>
 
+              {error && (
+                <p role="alert" className="text-sm text-red-400">{error}</p>
+              )}
+
               <button
                 type="submit"
-                className="w-full flex items-center justify-center gap-2.5 bg-brand-red hover:bg-red-700 active:bg-red-800 text-white font-black py-4 rounded-xl transition-colors shadow-red-500/20"
+                disabled={sending}
+                className="w-full flex items-center justify-center gap-2.5 bg-brand-red hover:bg-red-700 active:bg-red-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-black py-4 rounded-xl transition-colors shadow-red-500/20"
               >
                 <Send size={17} />
                 <span style={{ fontFamily: 'var(--font-oswald)', fontSize: '18px', letterSpacing: '0.06em' }}>
-                  SEND MESSAGE
+                  {sending ? 'SENDING…' : 'SEND MESSAGE'}
                 </span>
               </button>
             </form>

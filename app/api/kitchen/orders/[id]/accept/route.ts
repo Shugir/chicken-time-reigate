@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
-import { sendOrderStatusEmail } from '@/lib/email'
+import { sendOrderConfirmation } from '@/lib/checkout/confirmation-email'
 import { canAccept, buildAcceptUpdate, type AcceptableOrder } from '@/lib/kitchen/accept'
 import { settlePayment } from '@/lib/kitchen/stripe-capture'
 import { livePaymentApi } from '@/lib/kitchen/stripe-adapter'
@@ -26,7 +26,7 @@ export async function POST(
 
   const { data: order, error } = await supabaseAdmin
     .from('orders')
-    .select('id, status, stripe_payment_intent_id, stripe_session_id, user_id, customer_email, customer_name, total_amount, delivery_address, order_items(item_name, quantity)')
+    .select('id, status, stripe_payment_intent_id, stripe_session_id, user_id')
     .eq('id', id)
     .single()
 
@@ -83,32 +83,9 @@ export async function POST(
   }
   if (!updated) return NextResponse.json({ error: 'Order was already handled' }, { status: 409 })
 
-  {
-    // Receipt address typed at checkout first, else the account email. after() keeps
-    // the function alive until the send finishes.
-    const target = order
-    after(async () => {
-      let email: string | null = target.customer_email ?? null
-      if (!email && target.user_id) {
-        const { data } = await supabaseAdmin.auth.admin.getUserById(target.user_id)
-        email = data.user?.email ?? null
-      }
-      if (!email) return
-      const items = (target.order_items as Array<{ item_name: string | null; quantity: number }> ?? [])
-        .map((i) => ({ name: i.item_name ?? 'Item', quantity: i.quantity }))
-      await sendOrderStatusEmail(
-        {
-          id: target.id,
-          customer_name: target.customer_name,
-          total_amount: Number(target.total_amount),
-          delivery_address: target.delivery_address,
-          items,
-        },
-        'cooking',
-        email,
-      )
-    })
-  }
+  // The customer's one email: the kitchen has confirmed the order. after() keeps
+  // the function alive until the send finishes.
+  after(() => sendOrderConfirmation(order.id, order.user_id))
 
   return NextResponse.json({ success: true, outcome: settlement.outcome })
 }

@@ -1,16 +1,17 @@
-// The "Order received" email goes out once payment succeeds, never at session
-// creation. The webhook and the redirect confirmation both try the same
-// pending -> paid update; only the call whose update actually changes the row
-// sends, so the customer gets exactly one email whichever path wins.
+// One customer email per order: "Order Confirmed", sent the moment the order is
+// accepted. Normally that is the kitchen pressing Accept. When the shop runs with
+// auto-accept, payment moves the order straight to accepted, so the paid
+// transition sends it instead. Nothing is sent at checkout or for later steps.
 
 import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { sendOrderStatusEmail, type EmailOrderData } from '@/lib/email'
+import { sendOrderConfirmedEmail, type EmailOrderData } from '@/lib/email'
 import { applyPaidTransition, type LocalDevFallback, type PaidSession } from '@/lib/kitchen/webhook-transition'
+import { ACCEPTED_STATUS } from '@/lib/kitchen/accept'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export interface ReceivedOrderRow {
+export interface ConfirmationOrderRow {
   id: string
   customer_name: string | null
   customer_email: string | null
@@ -20,12 +21,12 @@ export interface ReceivedOrderRow {
 }
 
 /** The receipt address typed at checkout, if it looks like an email. */
-export function receiptAddressOf(order: Pick<ReceivedOrderRow, 'customer_email'>): string | null {
+export function receiptAddressOf(order: Pick<ConfirmationOrderRow, 'customer_email'>): string | null {
   const email = order.customer_email?.trim()
   return email && EMAIL_RE.test(email) ? email : null
 }
 
-export function receivedEmailData(order: ReceivedOrderRow): EmailOrderData {
+export function confirmationEmailData(order: ConfirmationOrderRow): EmailOrderData {
   return {
     id: order.id,
     customer_name: order.customer_name,
@@ -39,34 +40,39 @@ export function receivedEmailData(order: ReceivedOrderRow): EmailOrderData {
   }
 }
 
-async function sendReceivedEmail(orderId: string, userId: string | null): Promise<void> {
+/**
+ * Loads the order and emails the receipt address typed at checkout, falling back
+ * to the account email for signed-in customers.
+ */
+export async function sendOrderConfirmation(orderId: string, userId: string | null): Promise<void> {
   const { data: order, error } = await supabaseAdmin
     .from('orders')
     .select('id, customer_name, customer_email, total_amount, delivery_address, order_items(item_name, quantity, notes, unit_price)')
     .eq('id', orderId)
     .maybeSingle()
   if (error || !order) {
-    console.error('Order received email: could not load order', orderId, error)
+    console.error('Order confirmation email: could not load order', orderId, error)
     return
   }
-  let email = receiptAddressOf(order as ReceivedOrderRow)
+  let email = receiptAddressOf(order as ConfirmationOrderRow)
   if (!email && userId) {
     const { data } = await supabaseAdmin.auth.admin.getUserById(userId)
     email = data.user?.email ?? null
   }
-  await sendOrderStatusEmail(receivedEmailData(order as ReceivedOrderRow), 'received', email)
+  await sendOrderConfirmedEmail(confirmationEmailData(order as ConfirmationOrderRow), email)
 }
 
 /**
- * Applies the paid transition (only while the order is still `pending`) and, when
- * this call is the one that moved it, schedules the "Order received" email.
- * after() keeps the serverless function alive until the send finishes.
+ * Applies the paid transition (only while the order is still `pending`). The
+ * webhook and the redirect confirmation both call this; only the call whose update
+ * actually changed the row may send, and only when the order skipped the kitchen's
+ * Accept step. after() keeps the serverless function alive until the send finishes.
  */
-export async function markPaidAndNotify(
+export async function markPaid(
   session: PaidSession,
   options: { fallback?: LocalDevFallback; authorised?: boolean } = {},
 ): Promise<void> {
-  let flipped: { id: string; user_id: string | null } | null = null
+  let flipped: { id: string; user_id: string | null; status: string } | null = null
   await applyPaidTransition(
     session,
     async (orderId, update) => {
@@ -75,12 +81,12 @@ export async function markPaidAndNotify(
         .update(update)
         .eq('id', orderId)
         .eq('status', 'pending')
-        .select('id, user_id')
+        .select('id, user_id, status')
       if (error) console.error('Paid transition failed', orderId, error)
       flipped = data?.[0] ?? null
     },
     options,
   )
-  const moved = flipped as { id: string; user_id: string | null } | null
-  if (moved) after(() => sendReceivedEmail(moved.id, moved.user_id))
+  const moved = flipped as { id: string; user_id: string | null; status: string } | null
+  if (moved?.status === ACCEPTED_STATUS) after(() => sendOrderConfirmation(moved.id, moved.user_id))
 }

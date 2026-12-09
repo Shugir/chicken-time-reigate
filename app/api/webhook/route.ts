@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { type PaidSession } from '@/lib/kitchen/webhook-transition'
-import { markPaidAndNotify } from '@/lib/checkout/received-email'
+import { markPaid } from '@/lib/checkout/confirmation-email'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,8 +29,8 @@ export async function POST(req: Request) {
     // `pending`, so Stripe re-delivering the event (it retries for 3 days) cannot
     // re-run the transition. The same shared transition serves the redirect
     // confirmation in /api/checkout/confirm, so the two paths never double-process.
-    // The "Order received" email is sent here, after payment, by whichever path moves the order.
-    await markPaidAndNotify(event.data.object as unknown as PaidSession)
+    // No customer email here unless auto-accept skips the kitchen: see lib/checkout/confirmation-email.ts.
+    await markPaid(event.data.object as unknown as PaidSession)
   }
 
   return NextResponse.json({ received: true })
