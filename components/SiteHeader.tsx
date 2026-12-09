@@ -9,8 +9,8 @@ import { supabase } from '@/lib/supabase-browser'
 
 const NAV_LINKS = [
   { label: 'Home',     href: '/' },
-  { label: 'Our Menu', href: '/order' },
   { label: 'Deals',    href: '/deals' },
+  { label: 'Our Menu', href: '/order' },
   { label: 'About',    href: '/about' },
   { label: 'Contact',  href: '/contact' },
 ]
