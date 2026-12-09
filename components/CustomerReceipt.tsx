@@ -50,7 +50,7 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
         <p className="font-black text-sm tracking-widest uppercase">Chicken Time</p>
         <p className="font-black text-sm tracking-widest uppercase">Reigate</p>
         <p className="text-xs mt-1">01737 000 000</p>
-        <p className="text-xs">chickentimesurrey.co.uk</p>
+        <p className="text-xs">newchickentime.com</p>
       </div>
       <div className="border-t border-dashed border-black my-2" />
       <div className="flex justify-between mb-0.5">

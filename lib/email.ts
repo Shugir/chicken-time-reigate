@@ -114,7 +114,7 @@ function buildHtml(order: EmailOrderData, status: OrderEmailStatus): string {
 
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 32px;text-align:center;">
         <p style="margin:0;font-size:12px;color:#9ca3af;">Chicken Time &middot; Reigate &middot; Surrey</p>
-        <p style="margin:3px 0 0;font-size:12px;color:#9ca3af;">chickentimesurrey.co.uk</p>
+        <p style="margin:3px 0 0;font-size:12px;color:#9ca3af;">newchickentime.com</p>
       </td></tr>
 
     </table>

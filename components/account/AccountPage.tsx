@@ -352,7 +352,7 @@ export default function AccountPage() {
         ${delivery > 0 ? `<tr><td style="padding:4px 0;color:#555">Delivery</td><td style="text-align:right">£${delivery.toFixed(2)}</td></tr>` : ''}
         <tr class="total"><td style="padding:8px 0;border-top:2px solid #1a1a1a">Total</td><td style="text-align:right;border-top:2px solid #1a1a1a">£${Number(order.total_amount).toFixed(2)}</td></tr>
       </tbody></table>
-      <div class="footer"><p>Thank you for ordering with Chicken Time Reigate!</p><p>chickentimereigate.co.uk</p></div>
+      <div class="footer"><p>Thank you for ordering with Chicken Time Reigate!</p><p>newchickentime.com</p></div>
     </body></html>`)
     win.document.close()
   }

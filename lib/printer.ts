@@ -69,7 +69,7 @@ export function generateReceiptBuffer(order: PrintableOrder, driverName?: string
   chunks.push('CHICKEN TIME\nREIGATE\n')
   chunks.push(GS + '!\x00')  // Normal size
   chunks.push(ESC + 'E\x00') // Bold Off
-  chunks.push('01737 000 000\nchickentimesurrey.co.uk\n')
+  chunks.push('01737 000 000\nnewchickentime.com\n')
   
   // 3. Order Info
   chunks.push(ESC + 'a\x00') // Left
