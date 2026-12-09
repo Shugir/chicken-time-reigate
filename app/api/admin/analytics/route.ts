@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { ABANDONED_STATUS, countsAsRevenue } from '@/lib/admin/pipeline'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,8 +45,9 @@ export async function GET(request: NextRequest) {
     .gte('created_at', since.toISOString())
     .order('created_at', { ascending: true })
 
-  const all       = orders ?? []
-  const confirmed = all.filter(o => o.status !== 'pending')
+  // Abandoned checkouts are not orders; revenue is money actually taken (lib/admin/pipeline).
+  const all       = (orders ?? []).filter(o => o.status !== ABANDONED_STATUS)
+  const confirmed = all.filter(o => countsAsRevenue(o.status))
 
   // ── Summary ────────────────────────────────────────────────────────────────
   const total_revenue   = confirmed.reduce((s, o) => s + Number(o.total_amount), 0)

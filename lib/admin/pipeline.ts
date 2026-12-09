@@ -33,3 +33,25 @@ export function countPipeline(rows: { status: string }[]): Pipeline {
   }
   return counts
 }
+
+/** A Stripe checkout that was opened but never paid. Not an order: never alert or count it. */
+export const ABANDONED_STATUS = 'pending'
+
+/**
+ * Orders where money was actually taken. Excludes abandoned checkouts, authorised cards
+ * still waiting for the shop to accept (manual capture), and rejected/cancelled orders
+ * whose authorisation was released.
+ */
+const NO_REVENUE = new Set([ABANDONED_STATUS, 'pending_approval', 'cancelled'])
+export const countsAsRevenue = (status: string) => !NO_REVENUE.has(status)
+
+/**
+ * The Dispatch inbox (app/api/admin/dispatch/route.ts): delivery orders the kitchen has
+ * marked ready that have no driver yet. The dashboard's "not assigned to a driver" alert
+ * uses the same filter, so the two screens can never disagree.
+ */
+export const NEEDS_DRIVER = { status: 'ready', order_type: 'delivery' } as const
+
+export function needsDriver(o: { status: string; order_type: string | null; driver_id?: string | null }): boolean {
+  return o.status === NEEDS_DRIVER.status && o.order_type === NEEDS_DRIVER.order_type && !o.driver_id
+}

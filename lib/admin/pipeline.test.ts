@@ -34,3 +34,29 @@ describe('countPipeline', () => {
     expect(countPipeline([{ status: 'cancelled' }]).pending_approval).toBe(0)
   })
 })
+
+import { countsAsRevenue, needsDriver } from './pipeline'
+
+describe('needsDriver (Dispatch inbox rule)', () => {
+  const base = { order_type: 'delivery', driver_id: null }
+  it('is true only for a ready delivery with no driver', () => {
+    expect(needsDriver({ ...base, status: 'ready' })).toBe(true)
+  })
+  it('ignores an unpaid, abandoned checkout', () => {
+    expect(needsDriver({ ...base, status: 'pending' })).toBe(false)
+  })
+  it('ignores orders not yet ready, finished, cancelled, collected or already assigned', () => {
+    for (const status of ['pending_approval', 'preparing', 'dispatched', 'delivered', 'cancelled', 'failed', 'returned']) {
+      expect(needsDriver({ ...base, status }), status).toBe(false)
+    }
+    expect(needsDriver({ status: 'ready', order_type: 'pickup', driver_id: null })).toBe(false)
+    expect(needsDriver({ status: 'ready', order_type: 'delivery', driver_id: 'd1' })).toBe(false)
+  })
+})
+
+describe('countsAsRevenue', () => {
+  it('excludes abandoned, awaiting-capture and cancelled orders', () => {
+    expect(['pending', 'pending_approval', 'cancelled'].map(countsAsRevenue)).toEqual([false, false, false])
+    expect(['preparing', 'ready', 'dispatched', 'delivered'].map(countsAsRevenue)).toEqual([true, true, true, true])
+  })
+})

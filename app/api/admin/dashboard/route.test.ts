@@ -1,0 +1,82 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+type Row = Record<string, unknown>
+const db: Record<string, Row[]> = { orders: [], promotions: [], drivers: [] }
+
+/** A tiny in-memory stand-in for the Supabase query builder: it applies the filters for real. */
+function query(table: string) {
+  let rows = [...(db[table] ?? [])]
+  let head = false
+  const q = {
+    select: (_f?: string, opts?: { count?: string; head?: boolean }) => { head = !!opts?.head; return q },
+    eq: (c: string, v: unknown) => { rows = rows.filter((r) => r[c] === v); return q },
+    neq: (c: string, v: unknown) => { rows = rows.filter((r) => r[c] !== v); return q },
+    is: (c: string, v: unknown) => { rows = rows.filter((r) => (r[c] ?? null) === v); return q },
+    gte: (c: string, v: string) => { rows = rows.filter((r) => String(r[c]) >= v); return q },
+    lt: (c: string, v: string) => { rows = rows.filter((r) => String(r[c]) < v); return q },
+    order: () => q,
+    limit: (n: number) => { rows = rows.slice(0, n); return q },
+    then: (resolve: (v: unknown) => unknown) =>
+      Promise.resolve(head ? { data: null, count: rows.length, error: null } : { data: rows, count: rows.length, error: null }).then(resolve),
+  }
+  return q
+}
+
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => query(t) } }))
+vi.mock('@/lib/get-user-permissions', async (orig) => ({
+  ...(await orig<typeof import('@/lib/get-user-permissions')>()),
+  getUserPermissions: async () => ({ email: 'o@x', role: 'owner', permissions: [], isOwner: true }),
+}))
+
+import { GET } from './route'
+
+const now = () => new Date().toISOString()
+const order = (over: Row): Row => ({
+  id: crypto.randomUUID(), status: 'preparing', order_type: 'delivery', total_amount: 10,
+  driver_id: null, created_at: now(), customer_name: 'A', order_items: [], ...over,
+})
+
+async function dashboard() {
+  return (await GET()).json() as Promise<Record<string, unknown> & { recent_orders: { status: string }[] }>
+}
+
+beforeEach(() => { db.orders = [] })
+
+describe('GET /api/admin/dashboard', () => {
+  it('does not raise the unassigned-driver alert for an unpaid, abandoned delivery checkout', async () => {
+    db.orders = [order({ status: 'pending', total_amount: 34.99 })]
+    const d = await dashboard()
+    expect(d.unassigned_deliveries).toBe(0)
+    expect(d.orders_today).toBe(0)
+    expect(d.revenue_today).toBe(0)
+    expect(d.recent_orders).toEqual([])
+  })
+
+  it('counts exactly what the Dispatch inbox shows: ready deliveries with no driver', async () => {
+    db.orders = [
+      order({ status: 'ready' }),                                  // in the inbox
+      order({ status: 'ready', created_at: '2020-01-01T12:00:00Z' }), // old, still in the inbox
+      order({ status: 'ready', driver_id: 'd1' }),                 // assigned
+      order({ status: 'ready', order_type: 'pickup' }),            // collection
+      order({ status: 'preparing' }),                              // kitchen still cooking
+      order({ status: 'pending_approval' }),                       // not accepted yet
+      order({ status: 'cancelled' }),
+      order({ status: 'delivered' }),
+    ]
+    expect((await dashboard()).unassigned_deliveries).toBe(2)
+  })
+
+  it('keeps abandoned, awaiting and cancelled orders out of revenue', async () => {
+    db.orders = [
+      order({ status: 'pending', total_amount: 50 }),
+      order({ status: 'pending_approval', total_amount: 20 }),
+      order({ status: 'cancelled', total_amount: 30 }),
+      order({ status: 'delivered', total_amount: 12.5 }),
+    ]
+    const d = await dashboard()
+    expect(d.revenue_today).toBe(12.5)
+    expect(d.orders_today_confirmed).toBe(1)
+    expect(d.orders_today).toBe(3)
+    expect(d.recent_orders.map((o) => o.status)).not.toContain('pending')
+  })
+})

@@ -22,20 +22,22 @@ function row(over: Partial<StoreSettingsRow> = {}): StoreSettingsRow {
 const render = (over: Partial<StoreSettingsRow> = {}) => renderToStaticMarkup(<StoreSettingsForm initial={row(over)} />)
 
 describe('StoreSettingsForm', () => {
-  it('groups every setting into the five sections with a jump link each', () => {
+  it('groups every setting into the four sections with a jump link each', () => {
     const html = render()
-    for (const id of ['status', 'contact', 'hours', 'orders', 'emails']) {
+    for (const id of ['status', 'contact', 'hours', 'orders']) {
       expect(html).toContain(`id="${id}"`)
       expect(html).toContain(`href="#${id}"`)
     }
     for (const field of [
       'maintenance-message', 'maintenance-eta', 'contact-phone', 'contact-email', 'store-address',
-      'prep-time', 'vat-rate', 'sender-name', 'sender-address', 'holiday-date', 'holiday-note',
+      'prep-time', 'vat-rate', 'holiday-date', 'holiday-note',
     ]) {
       expect(html, field).toContain(`for="${field}"`)
     }
     expect(html).toContain('placeholder="contact@newchickentime.com"')
     expect(html).toContain('Copy Monday to all days')
+    // Nothing sends SMTP status emails any more, so the sender fields are not offered.
+    expect(html).not.toContain('for="sender-name"')
   })
 
   it('badges the live store state', () => {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
-import { countPipeline } from '@/lib/admin/pipeline'
+import { ABANDONED_STATUS, NEEDS_DRIVER, countPipeline, countsAsRevenue } from '@/lib/admin/pipeline'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,8 +21,6 @@ function startOfDay(base: Date): Date {
   return d
 }
 
-const ACTIVE_STATUSES = new Set(['pending', 'preparing', 'ready', 'dispatched'])
-
 export async function GET() {
   // The menu manager renders the same metric tiles at the top of its page.
   const perms = await getUserPermissions()
@@ -35,7 +33,7 @@ export async function GET() {
   const yesterdayStart = startOfDay(new Date(todayStart.getTime() - 86_400_000))
   const weekStart      = startOfDay(new Date(todayStart.getTime() - 6 * 86_400_000))
 
-  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes] = await Promise.all([
+  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes, needsDriverRes] = await Promise.all([
     supabaseAdmin
       .from('orders')
       .select('id, status, order_type, total_amount, driver_id, created_at, order_items(item_name, quantity, unit_price)')
@@ -57,9 +55,11 @@ export async function GET() {
       .from('drivers')
       .select('id, status, is_active')
       .eq('is_active', true),
+    // Abandoned checkouts are not orders, so they never appear in the recent list.
     supabaseAdmin
       .from('orders')
       .select('id, status, order_type, total_amount, created_at, customer_name, order_items(item_name, quantity)')
+      .neq('status', ABANDONED_STATUS)
       .order('created_at', { ascending: false })
       .limit(8),
     // Every order still awaiting the shop, whatever day it was placed. "To accept" is a
@@ -68,6 +68,13 @@ export async function GET() {
       .from('orders')
       .select('id, status')
       .eq('status', 'pending_approval'),
+    // Exactly the Dispatch inbox, whatever day the order was placed.
+    supabaseAdmin
+      .from('orders')
+      .select('id', { count: 'exact', head: true })
+      .is('driver_id', null)
+      .eq('status', NEEDS_DRIVER.status)
+      .eq('order_type', NEEDS_DRIVER.order_type),
   ])
 
   const today     = (todayRes.data ?? []) as OrderRow[]
@@ -75,11 +82,11 @@ export async function GET() {
   const week      = (weekRes.data ?? []) as OrderRow[]
   const drivers   = driverRes.data ?? []
 
-  // Revenue counts every order that got past checkout (same rule as Analytics).
-  const isConfirmed = (status: string) => status !== 'pending'
-
-  const todayConfirmed     = today.filter((o) => isConfirmed(o.status))
-  const yesterdayConfirmed = yesterday.filter((o) => isConfirmed(o.status))
+  // Revenue is money actually taken (same rule as Analytics): no abandoned checkouts,
+  // no cards still awaiting the shop, no rejected/cancelled orders.
+  const todayPlaced        = today.filter((o) => o.status !== ABANDONED_STATUS)
+  const todayConfirmed     = today.filter((o) => countsAsRevenue(o.status))
+  const yesterdayConfirmed = yesterday.filter((o) => countsAsRevenue(o.status))
 
   const revenueToday     = todayConfirmed.reduce((s, o) => s + Number(o.total_amount), 0)
   const revenueYesterday = yesterdayConfirmed.reduce((s, o) => s + Number(o.total_amount), 0)
@@ -91,10 +98,7 @@ export async function GET() {
   const pipeline = countPipeline(today)
   pipeline.pending_approval = (awaitingRes.data ?? []).length
 
-  // Deliveries that still have no driver assigned and are not finished.
-  const unassignedDeliveries = today.filter(
-    (o) => o.order_type !== 'pickup' && !o.driver_id && ACTIVE_STATUSES.has(o.status),
-  ).length
+  const unassignedDeliveries = needsDriverRes.count ?? 0
 
   // ── Fleet ──────────────────────────────────────────────────────────────────
   const onShift      = drivers.filter((d) => d.status === 'available' || d.status === 'on_delivery')
@@ -109,7 +113,7 @@ export async function GET() {
     trendMap.set(d.toISOString().slice(0, 10), { revenue: 0, orders: 0 })
   }
   for (const o of week) {
-    if (!isConfirmed(o.status) || !o.created_at) continue
+    if (!countsAsRevenue(o.status) || !o.created_at) continue
     const bucket = trendMap.get(o.created_at.slice(0, 10))
     if (!bucket) continue
     bucket.revenue += Number(o.total_amount)
@@ -144,7 +148,7 @@ export async function GET() {
   return NextResponse.json({
     revenue_today:          Math.round(revenueToday * 100) / 100,
     revenue_yesterday:      Math.round(revenueYesterday * 100) / 100,
-    orders_today:           today.length,
+    orders_today:           todayPlaced.length,
     orders_today_confirmed: todayConfirmed.length,
     orders_yesterday:       yesterdayConfirmed.length,
     avg_order_value:        Math.round(avgOrderValue * 100) / 100,

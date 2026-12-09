@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Image from 'next/image'
 import toast from 'react-hot-toast'
 import {
-  AlertTriangle, Calendar, Clock, Copy, ExternalLink, Loader2, Mail, Plus,
+  AlertTriangle, Calendar, Clock, Copy, ExternalLink, Loader2, Plus,
   Power, Receipt, Store, Trash2, UploadCloud,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase-browser'
@@ -26,7 +26,6 @@ const SECTIONS = [
   { id: 'contact', label: 'Business & contact' },
   { id: 'hours',   label: 'Opening hours' },
   { id: 'orders',  label: 'Orders & receipts' },
-  { id: 'emails',  label: 'Customer emails' },
 ] as const
 
 type Instant = 'orders' | 'open' | 'maintenance' | 'vat' | 'logo' | 'holiday' | null
@@ -477,19 +476,6 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
           </ControlRow>
         </Section>
 
-        {/* ── Customer emails ── */}
-        <Section id="emails" icon={Mail} title="Customer emails" description="Sender shown on dispatched and delivered emails.">
-          <div className="grid gap-5 md:grid-cols-2">
-            <Field id="sender-name" label="Sender name">
-              <input id="sender-name" type="text" value={draft.email_sender_name}
-                onChange={(e) => edit('email_sender_name', e.target.value)} placeholder="Chicken Time Reigate" className={inputClass} />
-            </Field>
-            <Field id="sender-address" label="Sender email address" hint="Must match your SMTP_USER or be an alias on the same account.">
-              <input id="sender-address" type="email" value={draft.email_sender_address}
-                onChange={(e) => edit('email_sender_address', e.target.value)} placeholder="orders@newchickentime.com" className={inputClass} />
-            </Field>
-          </div>
-        </Section>
       </div>
 
       {showBar && (

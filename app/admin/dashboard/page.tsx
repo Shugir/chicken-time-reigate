@@ -77,8 +77,11 @@ function pctChange(current: number, previous: number): number | null {
   return ((current - previous) / previous) * 100
 }
 
-const STATUS_STYLES: Record<string, { pill: string; dot: string }> = {
-  pending:    { pill: 'bg-red-500/15 text-red-300',         dot: 'bg-red-400'     },
+// Abandoned (`pending`) checkouts are filtered out server-side, so they never show here.
+const STATUS_STYLES: Record<string, { pill: string; dot: string; label?: string }> = {
+  pending_approval: { pill: 'bg-red-500/15 text-red-300', dot: 'bg-red-400', label: 'Awaiting accept' },
+  cancelled:  { pill: 'bg-zinc-700/50 text-zinc-400',       dot: 'bg-zinc-500'    },
+  returned:   { pill: 'bg-zinc-700/50 text-zinc-400',       dot: 'bg-zinc-500'    },
   preparing:  { pill: 'bg-amber-500/15 text-amber-300',     dot: 'bg-amber-400'   },
   ready:      { pill: 'bg-blue-500/15 text-blue-300',       dot: 'bg-blue-400'    },
   dispatched: { pill: 'bg-violet-500/15 text-violet-300',   dot: 'bg-violet-400'  },
@@ -532,7 +535,7 @@ export default function DashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-zinc-800/40">
                       {data.recent_orders.map((order) => {
-                        const s = STATUS_STYLES[order.status] ?? STATUS_STYLES.pending
+                        const s = STATUS_STYLES[order.status] ?? STATUS_STYLES.failed
                         const href = canReceipts ? `/admin/receipts?q=${order.id}` : undefined
                         return (
                           <tr key={order.id} className="hover:bg-zinc-800/20 transition-colors group">
@@ -565,7 +568,7 @@ export default function DashboardPage() {
                             <td className="px-3 py-3 whitespace-nowrap">
                               <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${s.pill}`}>
                                 <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} aria-hidden="true" />
-                                {order.status}
+                                {s.label ?? order.status.replace(/_/g, ' ')}
                               </span>
                             </td>
                             <td className="px-3 py-3 text-right whitespace-nowrap">
