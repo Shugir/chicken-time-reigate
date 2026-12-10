@@ -57,7 +57,7 @@ export function formatCell(v: Cell, kind: Kind): string {
   if (typeof v === 'string') return v
   if (kind === 'money') return gbp.format(v / 100)
   if (kind === 'pct') return `${v.toFixed(1)}%`
-  if (kind === 'minutes') return `${Math.round(v)} min`
+  if (kind === 'minutes') return v > 0 && v < 1 ? '<1 min' : `${Math.round(v)} min`
   if (kind === 'int') return v.toLocaleString('en-GB')
   return String(v)
 }

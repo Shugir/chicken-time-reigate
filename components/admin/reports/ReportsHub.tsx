@@ -126,7 +126,7 @@ export function ReportsHub() {
 
   return (
     <div className="space-y-5">
-      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Reports">
+      <div className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible pb-1 -mx-1 px-1" role="tablist" aria-label="Reports">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={pill(tab === t.id)}>{t.label}</button>
         ))}
@@ -237,7 +237,7 @@ function ReportScreen({ doc, meta }: { doc: ReportDoc; meta: ReportMeta }) {
                 </thead>
                 <tbody className="divide-y divide-zinc-800">
                   {s.rows.map((r, i) => (
-                    <tr key={i}>{s.columns.map((c) => <td key={c.key} className={`px-2 py-2 ${c.kind === 'text' ? 'text-left text-zinc-200' : 'text-right tabular-nums text-white whitespace-nowrap'}`}>{formatCell(r[c.key] ?? null, c.kind)}</td>)}</tr>
+                    <tr key={i}>{s.columns.map((c, ci) => <td key={c.key} className={`px-2 py-2 ${ci === 0 ? 'whitespace-nowrap ' : ''}${c.kind === 'text' ? 'text-left text-zinc-200' : 'text-right tabular-nums text-white whitespace-nowrap'}`}>{formatCell(r[c.key] ?? null, c.kind)}</td>)}</tr>
                   ))}
                   {s.total && (
                     <tr className="font-bold border-t-2 border-zinc-700">{s.columns.map((c) => <td key={c.key} className={`px-2 py-2 text-white ${c.kind === 'text' ? 'text-left' : 'text-right tabular-nums whitespace-nowrap'}`}>{s.total![c.key] === undefined ? '' : formatCell(s.total![c.key], c.kind)}</td>)}</tr>

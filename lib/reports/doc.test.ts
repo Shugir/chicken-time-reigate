@@ -43,6 +43,7 @@ describe('formatCell', () => {
     expect(formatCell(-500, 'money')).toBe('-£5.00')
     expect(formatCell(12.345, 'pct')).toBe('12.3%')
     expect(formatCell(31.6, 'minutes')).toBe('32 min')
+    expect(formatCell(0.2, 'minutes')).toBe('<1 min')
     expect(formatCell(null, 'money')).toBe('—')
   })
 })
