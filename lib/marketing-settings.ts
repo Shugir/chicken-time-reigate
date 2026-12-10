@@ -305,6 +305,14 @@ const BOOLEAN_KEYS = [
   'whatsapp_enabled', 'whatsapp_show_floating', 'allow_ai_search_bots', 'allow_ai_training_bots', 'llms_txt_enabled',
 ]
 
+const BOOLEAN_LABELS: Record<string, string> = {
+  whatsapp_enabled:       'WhatsApp chat',
+  whatsapp_show_floating: 'Floating WhatsApp button',
+  allow_ai_search_bots:   'AI search crawlers',
+  allow_ai_training_bots: 'AI training crawlers',
+  llms_txt_enabled:       'llms.txt',
+}
+
 const TEXT_LIMITS: Record<string, [label: string, max: number]> = {
   og_title:              ['Share title', 90],
   og_description:        ['Share description', 200],
@@ -317,6 +325,16 @@ const TEXT_LIMITS: Record<string, [label: string, max: number]> = {
   seo_deals_description: ['Deals page description', 170],
   business_summary:      ['Business summary', 1000],
   service_areas:         ['Service areas', 500],
+}
+
+/** Human label for error messages: known labels first, else "postal_code" -> "Postal code". */
+function fieldLabel(key: string): string {
+  const social = SOCIAL_ENTRIES.find(([, p]) => p.column === key)?.[1].label
+  if (social) return `${social} link`
+  const known = TEXT_LIMITS[key]?.[0] ?? BOOLEAN_LABELS[key]
+  if (known) return known
+  const words = key.replace(/_/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 export type PatchResult =
@@ -343,11 +361,11 @@ export function validateMarketingPatch(body: unknown): PatchResult {
 
   for (const key of NULLABLE_TEXT_KEYS) {
     if (!(key in patch) || patch[key] === null) continue
-    if (typeof patch[key] !== 'string') return { ok: false, error: `${key} must be text` }
+    if (typeof patch[key] !== 'string') return { ok: false, error: `${fieldLabel(key)} must be text` }
     patch[key] = (patch[key] as string).trim() || null
   }
   for (const key of BOOLEAN_KEYS) {
-    if (key in patch && typeof patch[key] !== 'boolean') return { ok: false, error: `${key} must be true or false` }
+    if (key in patch && typeof patch[key] !== 'boolean') return { ok: false, error: `${fieldLabel(key)} must be on or off` }
   }
   for (const [key, [label, max]] of Object.entries(TEXT_LIMITS)) {
     if (typeof patch[key] === 'string' && (patch[key] as string).length > max) {
@@ -443,7 +461,6 @@ export function validateMarketingPatch(body: unknown): PatchResult {
 
   return { ok: true, patch }
 }
-
 
 /**
  * Keeps the five social columns and `same_as` describing the same profiles, so

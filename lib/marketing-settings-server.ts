@@ -35,6 +35,28 @@ export async function getMarketingSettings(): Promise<MarketingSettings> {
 }
 
 /**
+ * Strict read for write paths: a failed or missing read is reported, never
+ * replaced by defaults, so a PATCH cannot rebuild data from an empty baseline.
+ */
+export async function getMarketingSettingsStrict(): Promise<
+  { ok: true; data: MarketingSettings } | { ok: false; error: string }
+> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('marketing_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle()
+
+    if (error) return { ok: false, error: error.message }
+    if (!data) return { ok: false, error: 'Marketing settings row is missing' }
+    return { ok: true, data: normalizeMarketingRow(data as Record<string, unknown>) }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Could not read marketing settings' }
+  }
+}
+
+/**
  * The store_settings fields the Restaurant schema and the footer need.
  * Opening hours live here, not in marketing_settings: one source of truth.
  */

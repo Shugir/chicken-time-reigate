@@ -292,7 +292,9 @@ describe('validateMarketingPatch: new fields', () => {
 
   it('accepts null for nullable text fields and rejects non-string values', () => {
     expect(ok({ x_url: null })).toEqual({ x_url: null })
-    expect(err({ og_title: 42 })).toMatch(/og_title|title/i)
+    expect(err({ og_title: 42 })).toBe('Share title must be text')
+    expect(err({ postal_code: 42 })).toBe('Postal code must be text')
+    expect(err({ facebook_url: 42 })).toBe('Facebook link must be text')
   })
 
   it('stores a valid social URL in its normalised form and names the platform on failure', () => {
@@ -340,6 +342,7 @@ describe('validateMarketingPatch: new fields', () => {
       expect(validateMarketingPatch({ [key]: null }).ok, key).toBe(false)
       expect(validateMarketingPatch({ [key]: 1 }).ok, key).toBe(false)
     }
+    expect(err({ whatsapp_enabled: 'yes' })).toBe('WhatsApp chat must be on or off')
   })
 
   it('accepts an https or site-relative OG image and rejects anything else', () => {

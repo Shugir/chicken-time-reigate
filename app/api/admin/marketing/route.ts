@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireMarketing } from '@/lib/marketing/require-marketing'
-import { getMarketingSettings, updateMarketingSettings } from '@/lib/marketing-settings-server'
+import { getMarketingSettings, getMarketingSettingsStrict, updateMarketingSettings } from '@/lib/marketing-settings-server'
 import { syncSameAs, validateMarketingPatch } from '@/lib/marketing-settings'
 
 export const dynamic = 'force-dynamic'
@@ -24,9 +24,14 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: validated.error }, { status: 400 })
   }
 
-  // Social columns and same_as describe the same profiles; keep them in step.
-  const current = await getMarketingSettings()
-  const result = await updateMarketingSettings(syncSameAs(validated.patch, current))
+  // Social columns and same_as describe the same profiles; keep them in step. Strict read:
+  // syncing against fallback defaults would silently wipe the stored profiles.
+  const current = await getMarketingSettingsStrict()
+  if (!current.ok) {
+    console.error('Marketing settings read failed before save', current.error)
+    return NextResponse.json({ error: 'Could not load current settings; nothing was saved' }, { status: 500 })
+  }
+  const result = await updateMarketingSettings(syncSameAs(validated.patch, current.data))
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 500 })
 
   const settings = await getMarketingSettings()
