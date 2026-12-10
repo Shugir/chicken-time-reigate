@@ -3,6 +3,7 @@ import ContactPageClient from '@/components/Contact/ContactPageClient'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { buildFaqSchema } from '@/lib/seo/jsonld'
 import { loadSeoContext, pageMetadata } from '@/lib/seo/page-seo'
+import { toPublicMarketing } from '@/lib/marketing/public'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +37,7 @@ export default async function ContactPage() {
   return (
     <>
       <JsonLd data={faqSchema} />
-      <ContactPageClient faq={faq} />
+      <ContactPageClient faq={faq} socials={toPublicMarketing(context.settings).socials} />
     </>
   )
 }

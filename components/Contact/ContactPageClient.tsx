@@ -5,6 +5,8 @@ import { useState } from 'react'
 import '@fontsource-variable/oswald'
 import { MapPin, Phone, Mail, Clock, Send, CheckCircle, ChevronDown } from 'lucide-react'
 import type { FaqItem } from '@/lib/marketing-settings'
+import type { PublicSocialLink } from '@/lib/marketing/public'
+import { SocialLinks } from '@/components/marketing/SocialLinks'
 import { contactValue, useStoreSnapshot } from '@/lib/use-vat-display'
 
 const oswald = { variable: "[--font-oswald:'Oswald Variable']" }
@@ -52,7 +54,7 @@ function InputField({
   )
 }
 
-export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
+export default function ContactPageClient({ faq = [], socials = [] }: { faq?: FaqItem[]; socials?: PublicSocialLink[] }) {
   // Contact details come from /admin/settings; a blank one is left out, never faked.
   const store = useStoreSnapshot()
   const storeAddress = contactValue(store?.store_address)
@@ -234,6 +236,19 @@ export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
               </div>
             ))}
           </div>
+
+          {/* Follow us: only when marketing settings have at least one valid profile. */}
+          {socials.length > 0 && (
+            <div className="bg-[#171515] border border-white/8 text-white rounded-2xl p-7">
+              <h3
+                style={{ fontFamily: 'var(--font-oswald)', fontSize: '20px', fontWeight: 700, letterSpacing: '0.06em' }}
+                className="text-white mb-4"
+              >
+                FOLLOW US
+              </h3>
+              <SocialLinks socials={socials} />
+            </div>
+          )}
 
           {/* Opening hours */}
           <div className="bg-[#171515] rounded-2xl border border-white/8 p-7">

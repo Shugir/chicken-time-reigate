@@ -5,6 +5,9 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { NewsletterForm } from './NewsletterForm'
 import { getStoreSettings } from '@/lib/store-settings-client'
+import { getPublicMarketing } from '@/lib/marketing-public-client'
+import { SocialLinks } from '@/components/marketing/SocialLinks'
+import type { PublicSocialLink } from '@/lib/marketing/public'
 
 const QUICK_LINKS = [
   { label: 'Home',     href: '/' },
@@ -53,11 +56,13 @@ const FALLBACK_HOURS = [
 
 export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null)
+  const [socials, setSocials] = useState<PublicSocialLink[]>([])
 
   useEffect(() => {
     getStoreSettings()
       .then(d => { if (d) setSettings(d as unknown as StoreSettings) })
       .catch(() => {})
+    getPublicMarketing().then(m => setSocials(m.socials))
   }, [])
 
   const address   = settings?.store_address?.trim() || null
@@ -80,6 +85,7 @@ export function Footer() {
           {address && <p className="text-xs text-white/40">📍 {address}</p>}
           {phone && <p className="text-xs text-white/40">📞 {phone}</p>}
           {email && <p className="text-xs text-white/40">✉ {email}</p>}
+          <SocialLinks socials={socials} className="pt-1" />
         </div>
 
         {/* Quick links */}
