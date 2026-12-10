@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
-  Megaphone, Gauge, Undo2, ChartPie, Wallet, Blocks,
+  Megaphone, Gauge, Undo2, ChartPie, Wallet, Blocks, Search, Sparkles,
   Menu, X,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
@@ -19,9 +19,6 @@ const NAV_GROUPS = [
     items: [
       { id: 'dashboard',  label: 'Dashboard',      icon: LayoutDashboard, href: '/admin/dashboard',  permission: 'Dashboard'     },
       { id: 'analytics',  label: 'Analytics',      icon: TrendingUp,      href: '/admin/analytics',  permission: 'Analytics'     },
-      // Same gate as the page itself (app/admin/marketing checks StoreSettings), so the
-      // link is visible to exactly the people who can open it.
-      { id: 'marketing',  label: 'Marketing & SEO', icon: Megaphone,      href: '/admin/marketing',  permission: 'StoreSettings' },
     ],
   },
   {
@@ -50,6 +47,15 @@ const NAV_GROUPS = [
       { id: 'reports',    label: 'Reports Hub',     icon: ChartPie,        href: '/admin/reports',          permission: 'Reports' },
       { id: 'expenses',   label: 'Expenses',        icon: Wallet,          href: '/admin/reports/expenses', permission: 'Reports' },
       { id: 'builder',    label: 'Report Builder',  icon: Blocks,          href: '/admin/reports/builder',  permission: 'Reports' },
+    ],
+  },
+  {
+    // Same gate as the pages themselves (Marketing), so the links show to exactly who can open them.
+    label: 'Marketing Tools',
+    items: [
+      { id: 'marketing',  label: 'Social & Tracking',    icon: Megaphone, href: '/admin/marketing',            permission: 'Marketing' },
+      { id: 'seo',        label: 'SEO, AEO & GEO',       icon: Search,    href: '/admin/marketing/seo',        permission: 'Marketing' },
+      { id: 'visibility', label: 'AI Visibility Check',  icon: Sparkles,  href: '/admin/marketing/visibility', permission: 'Marketing' },
     ],
   },
   {
@@ -96,10 +102,10 @@ export default function AdminSidebar() {
   }, [open])
 
   function isActive(href: string) {
-    // '/admin', '/admin/loyalty' and '/admin/reports' are prefixes of other nav entries, so they
-    // only light up on an exact match (plus the menu item editor pages for '/admin').
+    // '/admin', '/admin/loyalty', '/admin/reports' and '/admin/marketing' are prefixes of other nav
+    // entries, so they only light up on an exact match (plus the menu item editor pages for '/admin').
     if (href === '/admin' && pathname.startsWith('/admin/menu/')) return true
-    return href === '/admin' || href === '/admin/loyalty' || href === '/admin/reports'
+    return href === '/admin' || href === '/admin/loyalty' || href === '/admin/reports' || href === '/admin/marketing'
       ? pathname === href
       : pathname.startsWith(href)
   }

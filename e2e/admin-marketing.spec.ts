@@ -28,9 +28,9 @@ test.describe('Admin Marketing panel', () => {
     await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
   })
 
-  test('has the Marketing & SEO entry in the sidebar', async ({ page }) => {
+  test('has the Marketing Tools entry in the sidebar', async ({ page }) => {
     await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' })
-    const link = page.getByRole('link', { name: /marketing & seo/i })
+    const link = page.getByRole('link', { name: /social & tracking/i })
     // The sidebar collapses into a drawer on small screens; the link still exists.
     await expect(link.first()).toBeAttached()
   })

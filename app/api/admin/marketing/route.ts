@@ -1,26 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
+import { requireMarketing } from '@/lib/marketing/require-marketing'
 import { getMarketingSettings, updateMarketingSettings } from '@/lib/marketing-settings-server'
-import { validateMarketingPatch } from '@/lib/marketing-settings'
+import { syncSameAs, validateMarketingPatch } from '@/lib/marketing-settings'
 
 export const dynamic = 'force-dynamic'
 
-/** Reads the marketing row for the admin form. Permission-gated like the rest of /admin. */
+/** Reads the marketing row for the admin forms. Gated on the Marketing permission. */
 export async function GET() {
-  const perms = await getUserPermissions()
-  if (!perms || !hasPermission(perms, 'StoreSettings')) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const gate = await requireMarketing()
+  if ('response' in gate) return gate.response
 
   const settings = await getMarketingSettings()
   return NextResponse.json(settings)
 }
 
 export async function PATCH(request: NextRequest) {
-  const perms = await getUserPermissions()
-  if (!perms || !hasPermission(perms, 'StoreSettings')) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const gate = await requireMarketing()
+  if ('response' in gate) return gate.response
 
   const body = await request.json().catch(() => null)
   const validated = validateMarketingPatch(body)
@@ -28,7 +24,9 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: validated.error }, { status: 400 })
   }
 
-  const result = await updateMarketingSettings(validated.patch)
+  // Social columns and same_as describe the same profiles; keep them in step.
+  const current = await getMarketingSettings()
+  const result = await updateMarketingSettings(syncSameAs(validated.patch, current))
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 500 })
 
   const settings = await getMarketingSettings()

@@ -8,13 +8,13 @@ export const dynamic = 'force-dynamic'
 /**
  * Marketing and SEO settings.
  *
- * Server component: it gates on the same StoreSettings permission the rest of
- * the store configuration uses, and reads store_settings so the Business tab
- * can point at the existing hours editor instead of duplicating it.
+ * Server component: it gates on the Marketing permission (owners always pass),
+ * and reads store_settings so the Business tab can point at the existing hours
+ * editor instead of duplicating it.
  */
 export default async function MarketingPage() {
   const perms = await getUserPermissions()
-  if (!perms || !hasPermission(perms, 'StoreSettings')) {
+  if (!perms || !hasPermission(perms, 'Marketing')) {
     return <AccessDenied />
   }
 

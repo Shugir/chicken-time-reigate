@@ -35,6 +35,7 @@ const ALL_PERMISSIONS = [
   { key: 'PriceBooster',       label: 'Price Booster',       desc: 'Turn temporary menu price increases on and off (admins/managers)' },
   { key: 'Refunds',            label: 'Refunds',             desc: 'Issue full or partial Stripe refunds (admins/managers)' },
   { key: 'Reports',            label: 'Reports',             desc: 'Expenses, Stripe fees and financial reports (admins/managers)' },
+  { key: 'Marketing',          label: 'Marketing',           desc: 'Social links, WhatsApp, tracking pixels and SEO (admins/managers)' },
 ]
 
 interface StaffForm {

@@ -43,6 +43,29 @@ export interface MarketingSettings {
   ga4_measurement_id:    string | null
   gtm_container_id:      string | null
   meta_pixel_id:         string | null
+  facebook_url:          string | null
+  instagram_url:         string | null
+  tiktok_url:            string | null
+  x_url:                 string | null
+  youtube_url:           string | null
+  whatsapp_enabled:      boolean
+  whatsapp_number:       string | null
+  whatsapp_message:      string | null
+  whatsapp_show_floating: boolean
+  tiktok_pixel_id:       string | null
+  og_title:              string | null
+  og_description:        string | null
+  seo_home_title:        string | null
+  seo_home_description:  string | null
+  seo_menu_title:        string | null
+  seo_menu_description:  string | null
+  seo_deals_title:       string | null
+  seo_deals_description: string | null
+  business_summary:      string | null
+  service_areas:         string | null
+  allow_ai_search_bots:  boolean
+  allow_ai_training_bots: boolean
+  llms_txt_enabled:      boolean
 }
 
 export const DEFAULT_MARKETING_SETTINGS: MarketingSettings = {
@@ -68,6 +91,29 @@ export const DEFAULT_MARKETING_SETTINGS: MarketingSettings = {
   ga4_measurement_id:    null,
   gtm_container_id:      null,
   meta_pixel_id:         null,
+  facebook_url:          null,
+  instagram_url:         null,
+  tiktok_url:            null,
+  x_url:                 null,
+  youtube_url:           null,
+  whatsapp_enabled:      false,
+  whatsapp_number:       null,
+  whatsapp_message:      null,
+  whatsapp_show_floating: true,
+  tiktok_pixel_id:       null,
+  og_title:              null,
+  og_description:        null,
+  seo_home_title:        null,
+  seo_home_description:  null,
+  seo_menu_title:        null,
+  seo_menu_description:  null,
+  seo_deals_title:       null,
+  seo_deals_description: null,
+  business_summary:      null,
+  service_areas:         null,
+  allow_ai_search_bots:  true,
+  allow_ai_training_bots: false,
+  llms_txt_enabled:      true,
 }
 
 /** Accepts anything from JSONB and returns only complete, trimmed pairs. */
@@ -114,6 +160,8 @@ const number = (v: unknown): number | null => {
 const stringList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : []
 
+const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback)
+
 /** Maps a marketing_settings row onto the typed shape, filling defaults. */
 export function normalizeMarketingRow(row: Record<string, unknown> | null): MarketingSettings {
   if (!row) return { ...DEFAULT_MARKETING_SETTINGS }
@@ -140,6 +188,29 @@ export function normalizeMarketingRow(row: Record<string, unknown> | null): Mark
     ga4_measurement_id:    text(row.ga4_measurement_id),
     gtm_container_id:      text(row.gtm_container_id),
     meta_pixel_id:         text(row.meta_pixel_id),
+    facebook_url:          text(row.facebook_url),
+    instagram_url:         text(row.instagram_url),
+    tiktok_url:            text(row.tiktok_url),
+    x_url:                 text(row.x_url),
+    youtube_url:           text(row.youtube_url),
+    whatsapp_enabled:      bool(row.whatsapp_enabled, DEFAULT_MARKETING_SETTINGS.whatsapp_enabled),
+    whatsapp_number:       text(row.whatsapp_number),
+    whatsapp_message:      text(row.whatsapp_message),
+    whatsapp_show_floating: bool(row.whatsapp_show_floating, DEFAULT_MARKETING_SETTINGS.whatsapp_show_floating),
+    tiktok_pixel_id:       text(row.tiktok_pixel_id),
+    og_title:              text(row.og_title),
+    og_description:        text(row.og_description),
+    seo_home_title:        text(row.seo_home_title),
+    seo_home_description:  text(row.seo_home_description),
+    seo_menu_title:        text(row.seo_menu_title),
+    seo_menu_description:  text(row.seo_menu_description),
+    seo_deals_title:       text(row.seo_deals_title),
+    seo_deals_description: text(row.seo_deals_description),
+    business_summary:      text(row.business_summary),
+    service_areas:         text(row.service_areas),
+    allow_ai_search_bots:  bool(row.allow_ai_search_bots, DEFAULT_MARKETING_SETTINGS.allow_ai_search_bots),
+    allow_ai_training_bots: bool(row.allow_ai_training_bots, DEFAULT_MARKETING_SETTINGS.allow_ai_training_bots),
+    llms_txt_enabled:      bool(row.llms_txt_enabled, DEFAULT_MARKETING_SETTINGS.llms_txt_enabled),
   }
 }
 
@@ -149,11 +220,104 @@ export const EDITABLE_MARKETING_KEYS = new Set([
   'serves_cuisine', 'menu_path', 'same_as', 'faq', 'seo_overrides',
   'default_og_image_url', 'robots_extra_disallow',
   'gsc_verification', 'ga4_measurement_id', 'gtm_container_id', 'meta_pixel_id',
+  'facebook_url', 'instagram_url', 'tiktok_url', 'x_url', 'youtube_url',
+  'whatsapp_enabled', 'whatsapp_number', 'whatsapp_message', 'whatsapp_show_floating',
+  'tiktok_pixel_id', 'og_title', 'og_description',
+  'seo_home_title', 'seo_home_description', 'seo_menu_title', 'seo_menu_description',
+  'seo_deals_title', 'seo_deals_description', 'business_summary', 'service_areas',
+  'allow_ai_search_bots', 'allow_ai_training_bots', 'llms_txt_enabled',
 ])
 
 export const GA4_ID_PATTERN   = /^G-[A-Z0-9]{4,16}$/
 export const GTM_ID_PATTERN   = /^GTM-[A-Z0-9]{4,12}$/
 export const PIXEL_ID_PATTERN = /^\d{5,20}$/
+/** TikTok pixel IDs are uppercase alphanumeric, typically 20 chars. */
+export const TIKTOK_PIXEL_ID_PATTERN = /^[A-Z0-9]{16,24}$/
+/** Bare Google Search Console token: the content="" of the verification meta tag. */
+export const GSC_TOKEN_PATTERN = /^[A-Za-z0-9_-]{10,100}$/
+
+export const SOCIAL_PLATFORMS = {
+  facebook:  { label: 'Facebook',  column: 'facebook_url',  hosts: ['facebook.com', 'fb.com'] },
+  instagram: { label: 'Instagram', column: 'instagram_url', hosts: ['instagram.com'] },
+  tiktok:    { label: 'TikTok',    column: 'tiktok_url',    hosts: ['tiktok.com'] },
+  x:         { label: 'X',         column: 'x_url',         hosts: ['x.com', 'twitter.com'] },
+  youtube:   { label: 'YouTube',   column: 'youtube_url',   hosts: ['youtube.com', 'youtu.be'] },
+} as const
+
+export type SocialPlatform = keyof typeof SOCIAL_PLATFORMS
+type SocialColumn = (typeof SOCIAL_PLATFORMS)[SocialPlatform]['column']
+
+const SOCIAL_ENTRIES = Object.entries(SOCIAL_PLATFORMS) as [SocialPlatform, (typeof SOCIAL_PLATFORMS)[SocialPlatform]][]
+const SOCIAL_COLUMNS = SOCIAL_ENTRIES.map(([, p]) => p.column) as SocialColumn[]
+
+const SOCIAL_URL_MAX = 300
+
+/**
+ * Returns the normalised URL when `value` is an https link on the platform's own
+ * host (or a subdomain such as www./m.), otherwise null. No credentials, no
+ * explicit port, no characters that could break out of an HTML attribute.
+ */
+export function validateSocialUrl(platform: SocialPlatform, value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  if (!raw || raw.length > SOCIAL_URL_MAX || /[\s"'<>`\\]/.test(raw)) return null
+  let url: URL
+  try { url = new URL(raw) } catch { return null }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null
+  const host = url.hostname.toLowerCase()
+  const allowed = SOCIAL_PLATFORMS[platform].hosts.some((h) => host === h || host.endsWith(`.${h}`))
+  if (!allowed) return null
+  return url.href.length <= SOCIAL_URL_MAX ? url.href : null
+}
+
+/** Which platform a URL belongs to, if any (first match in SOCIAL_PLATFORMS order). */
+function socialPlatformOf(value: string): SocialPlatform | null {
+  return SOCIAL_ENTRIES.find(([key]) => validateSocialUrl(key, value) !== null)?.[0] ?? null
+}
+
+/**
+ * Normalises a WhatsApp number to international digits (wa.me form), or null.
+ * Accepts spaces, dashes, brackets, a leading +, 00, and the UK "+44 (0)" and
+ * national "07…" forms.
+ */
+export function normalizeWhatsAppNumber(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  let digits = value.trim().replace(/[\s().-]/g, '')
+  if (digits.startsWith('+')) digits = digits.slice(1)
+  else if (digits.startsWith('00')) digits = digits.slice(2)
+  if (!/^\d+$/.test(digits)) return null
+  if (digits.startsWith('440')) digits = `44${digits.slice(3)}`
+  else if (digits.startsWith('0')) digits = `44${digits.slice(1)}`
+  return /^\d{10,15}$/.test(digits) ? digits : null
+}
+
+/** Every nullable text column: blank strings are stored as null. */
+const NULLABLE_TEXT_KEYS = [
+  'legal_name', 'street_address', 'address_locality', 'address_region', 'postal_code',
+  'address_country', 'phone', 'email', 'price_range', 'menu_path', 'default_og_image_url',
+  'gsc_verification', 'ga4_measurement_id', 'gtm_container_id', 'meta_pixel_id',
+  ...SOCIAL_COLUMNS, 'whatsapp_number', 'whatsapp_message', 'tiktok_pixel_id',
+  'og_title', 'og_description', 'seo_home_title', 'seo_home_description', 'seo_menu_title',
+  'seo_menu_description', 'seo_deals_title', 'seo_deals_description', 'business_summary', 'service_areas',
+]
+
+const BOOLEAN_KEYS = [
+  'whatsapp_enabled', 'whatsapp_show_floating', 'allow_ai_search_bots', 'allow_ai_training_bots', 'llms_txt_enabled',
+]
+
+const TEXT_LIMITS: Record<string, [label: string, max: number]> = {
+  og_title:              ['Share title', 90],
+  og_description:        ['Share description', 200],
+  whatsapp_message:      ['WhatsApp message', 500],
+  seo_home_title:        ['Home page title', 70],
+  seo_menu_title:        ['Menu page title', 70],
+  seo_deals_title:       ['Deals page title', 70],
+  seo_home_description:  ['Home page description', 170],
+  seo_menu_description:  ['Menu page description', 170],
+  seo_deals_description: ['Deals page description', 170],
+  business_summary:      ['Business summary', 1000],
+  service_areas:         ['Service areas', 500],
+}
 
 export type PatchResult =
   | { ok: true; patch: Record<string, unknown> }
@@ -176,6 +340,52 @@ export function validateMarketingPatch(body: unknown): PatchResult {
   }
 
   const patch: Record<string, unknown> = Object.fromEntries(entries)
+
+  for (const key of NULLABLE_TEXT_KEYS) {
+    if (!(key in patch) || patch[key] === null) continue
+    if (typeof patch[key] !== 'string') return { ok: false, error: `${key} must be text` }
+    patch[key] = (patch[key] as string).trim() || null
+  }
+  for (const key of BOOLEAN_KEYS) {
+    if (key in patch && typeof patch[key] !== 'boolean') return { ok: false, error: `${key} must be true or false` }
+  }
+  for (const [key, [label, max]] of Object.entries(TEXT_LIMITS)) {
+    if (typeof patch[key] === 'string' && (patch[key] as string).length > max) {
+      return { ok: false, error: `${label} must be ${max} characters or fewer` }
+    }
+  }
+
+  for (const [platform, { label, column }] of SOCIAL_ENTRIES) {
+    if (typeof patch[column] !== 'string') continue
+    const url = validateSocialUrl(platform, patch[column])
+    if (!url) return { ok: false, error: `${label} link must be an https:// address on ${SOCIAL_PLATFORMS[platform].hosts.join(' or ')}` }
+    patch[column] = url
+  }
+  if (typeof patch.whatsapp_number === 'string') {
+    const digits = normalizeWhatsAppNumber(patch.whatsapp_number)
+    if (!digits) return { ok: false, error: 'WhatsApp number must be a phone number with 10 to 15 digits, e.g. 07… or +44…' }
+    patch.whatsapp_number = digits
+  }
+  if (typeof patch.tiktok_pixel_id === 'string' && !TIKTOK_PIXEL_ID_PATTERN.test(patch.tiktok_pixel_id)) {
+    return { ok: false, error: 'TikTok pixel ID must be 16 to 24 capital letters or digits' }
+  }
+  if (typeof patch.gsc_verification === 'string' && !GSC_TOKEN_PATTERN.test(patch.gsc_verification)) {
+    return { ok: false, error: 'Google verification must be the token only (the content="…" value), 10 to 100 letters, digits, _ or -' }
+  }
+  if (typeof patch.default_og_image_url === 'string') {
+    const v = patch.default_og_image_url
+    const relative = v.startsWith('/') && !v.startsWith('//') && !/[\s"'<>\\]/.test(v)
+    let https = false
+    try { https = new URL(v).protocol === 'https:' && !/[\s"'<>\\]/.test(v) } catch { /* not absolute */ }
+    if (!relative && !https) return { ok: false, error: 'Share image must be an https:// URL or a site path starting with /' }
+  }
+  if ('same_as' in patch) {
+    const list = patch.same_as
+    if (!Array.isArray(list) || list.some((x) => typeof x !== 'string')) {
+      return { ok: false, error: 'same_as must be a list of profile URLs' }
+    }
+    patch.same_as = stringList(list)
+  }
 
   if ('ga4_measurement_id' in patch && patch.ga4_measurement_id) {
     if (typeof patch.ga4_measurement_id !== 'string' || !GA4_ID_PATTERN.test(patch.ga4_measurement_id.trim())) {
@@ -234,3 +444,39 @@ export function validateMarketingPatch(body: unknown): PatchResult {
   return { ok: true, patch }
 }
 
+
+/**
+ * Keeps the five social columns and `same_as` describing the same profiles, so
+ * JSON-LD and the storefront icons never disagree.
+ *
+ * - Patch touches any social column: same_as = the non-null social URLs (platform
+ *   order) + existing non-social entries.
+ * - Patch touches only same_as: each social column = its first matching entry, or null.
+ *
+ * Expects an already-validated patch.
+ */
+export function syncSameAs(
+  patch: Record<string, unknown>,
+  current: Pick<MarketingSettings, SocialColumn | 'same_as'>,
+): Record<string, unknown> {
+  const touchesSocial = SOCIAL_COLUMNS.some((c) => c in patch)
+  const baseSameAs = 'same_as' in patch ? stringList(patch.same_as) : current.same_as
+
+  if (touchesSocial) {
+    const socials = SOCIAL_COLUMNS
+      .map((c) => (c in patch ? patch[c] : current[c]))
+      .filter((v): v is string => typeof v === 'string' && v !== '')
+    const others = baseSameAs.filter((v) => socialPlatformOf(v) === null)
+    return { ...patch, same_as: [...new Set([...socials, ...others])] }
+  }
+
+  if ('same_as' in patch) {
+    const next: Record<string, unknown> = { ...patch, same_as: [...new Set(baseSameAs)] }
+    for (const [platform, { column }] of SOCIAL_ENTRIES) {
+      next[column] = baseSameAs.map((v) => validateSocialUrl(platform, v)).find((v) => v !== null) ?? null
+    }
+    return next
+  }
+
+  return patch
+}
