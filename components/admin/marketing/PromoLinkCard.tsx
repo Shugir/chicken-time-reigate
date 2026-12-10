@@ -38,10 +38,10 @@ function download(href: string, filename: string) {
 /** Tagged promo link, QR downloads and a starter caption. Nothing here is saved. */
 export function PromoLinkCard({ deals }: { deals: DealOption[] }) {
   const destinations = useMemo(() => [
-    ...CAMPAIGN_DESTINATIONS.map((d) => ({ label: d.label, path: d.path as string, deal: false })),
+    ...CAMPAIGN_DESTINATIONS.map((d) => ({ label: d.label, path: d.path as string, caption: d.caption as string, deal: false })),
     ...deals.flatMap((d) => {
       const path = dealPath(d.id)
-      return path ? [{ label: d.name, path, deal: true }] : []
+      return path ? [{ label: d.name, path, caption: d.name, deal: true }] : []
     }),
   ], [deals])
 
@@ -56,7 +56,7 @@ export function PromoLinkCard({ deals }: { deals: DealOption[] }) {
   } catch {
     url = null
   }
-  const caption = url ? starterCaption({ platform, destinationLabel: destination.label, url }) : ''
+  const caption = url ? starterCaption({ platform, destinationLabel: destination.caption, url }) : ''
   const fileBase = `chicken-time-${platform}-${slugCampaign(campaign)}-qr`
 
   async function downloadSvg() {

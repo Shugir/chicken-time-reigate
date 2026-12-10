@@ -42,6 +42,7 @@ describe('constants', () => {
 
   it('lists home, deals and order destinations', () => {
     expect(CAMPAIGN_DESTINATIONS.map((d) => d.path)).toEqual(['/', '/deals', '/order'])
+    expect(CAMPAIGN_DESTINATIONS.map((d) => d.caption)).toEqual(['our website', 'our deals', 'our menu'])
   })
 
   it('dealPath builds /deals/<id> for safe ids only', () => {
@@ -119,21 +120,27 @@ describe('starterCaption', () => {
 
   it('ends with the url on every platform', () => {
     for (const platform of CAMPAIGN_PLATFORMS) {
-      expect(starterCaption({ platform, destinationLabel: 'Deals', url }).endsWith(url)).toBe(true)
+      expect(starterCaption({ platform, destinationLabel: 'our deals', url }).endsWith(url)).toBe(true)
     }
   })
 
   it('adds hashtags for instagram and tiktok', () => {
-    expect(starterCaption({ platform: 'instagram', destinationLabel: 'Deals', url })).toMatch(/#\w+/)
-    expect(starterCaption({ platform: 'tiktok', destinationLabel: 'Deals', url })).toMatch(/#\w+/)
+    expect(starterCaption({ platform: 'instagram', destinationLabel: 'our deals', url })).toMatch(/#\w+/)
+    expect(starterCaption({ platform: 'tiktok', destinationLabel: 'our deals', url })).toMatch(/#\w+/)
   })
 
   it('has no hashtags for whatsapp', () => {
-    expect(starterCaption({ platform: 'whatsapp', destinationLabel: 'Deals', url })).not.toContain('#')
+    expect(starterCaption({ platform: 'whatsapp', destinationLabel: 'our deals', url })).not.toContain('#')
   })
 
   it('mentions the destination', () => {
     expect(starterCaption({ platform: 'facebook', destinationLabel: 'our menu', url })).toContain('our menu')
+  })
+
+  it('reads naturally with each destination caption phrase', () => {
+    for (const d of CAMPAIGN_DESTINATIONS) {
+      expect(starterCaption({ platform: 'x', destinationLabel: d.caption, url })).toContain(`Check out ${d.caption} at`)
+    }
   })
 })
 

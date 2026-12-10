@@ -17,10 +17,11 @@ export function buildWhatsAppLink(number: unknown, message?: string | null): str
 export const CAMPAIGN_PLATFORMS = ['facebook', 'instagram', 'tiktok', 'x', 'youtube', 'whatsapp'] as const
 export type CampaignPlatform = (typeof CAMPAIGN_PLATFORMS)[number]
 
+/** `caption` is the phrase used in starter captions ("Check out our menu at …"). */
 export const CAMPAIGN_DESTINATIONS = [
-  { label: 'Home',       path: '/' },
-  { label: 'Deals',      path: '/deals' },
-  { label: 'Order/Menu', path: '/order' },
+  { label: 'Home',       path: '/',      caption: 'our website' },
+  { label: 'Deals',      path: '/deals', caption: 'our deals' },
+  { label: 'Order/Menu', path: '/order', caption: 'our menu' },
 ] as const
 
 const DEAL_ID = /^[A-Za-z0-9_-]+$/
@@ -72,6 +73,7 @@ export function buildCampaignUrl({ siteUrl = 'https://newchickentime.com', path,
 
 export interface CaptionInput {
   platform:         CampaignPlatform
+  /** Phrase completing "Check out … at": a destination's `caption`, or a deal's name. */
   destinationLabel: string
   url:              string
 }

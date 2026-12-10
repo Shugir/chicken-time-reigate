@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEFAULT_MARKETING_SETTINGS } from '@/lib/marketing-settings'
-import { SocialTrackingForm } from './SocialTrackingForm'
+import { Counter, SocialTrackingForm } from './SocialTrackingForm'
 
 const render = (overrides = {}, deals = [{ id: 'abc-123', name: 'Wing Wednesday' }, { id: 'bad id', name: 'Broken' }]) =>
   renderToStaticMarkup(<SocialTrackingForm initial={{ ...DEFAULT_MARKETING_SETTINGS, ...overrides }} deals={deals} />)
@@ -38,7 +38,39 @@ describe('SocialTrackingForm', () => {
     expect(html).not.toContain('Unsaved changes')
   })
 
+  it('starts the default caption with a natural phrase, not the page label', () => {
+    const html = render()
+    expect(html).toContain('Check out our website at Chicken Time Reigate')
+    expect(html).not.toContain('Check out Home')
+  })
+
+  it('opens clean on legacy saved values', () => {
+    const html = render({ facebook_url: 'https://facebook.com', gsc_verification: '<meta name="google-site-verification" content="abcDEF123_-xyz" />' })
+    expect(html).not.toContain('Unsaved changes')
+  })
+
+  it('does not show live social errors before the field is left', () => {
+    const html = render({ instagram_url: 'https://evil.example/instagram.com' })
+    expect(html).not.toContain('Instagram link must be')
+    expect(html).not.toContain('role="alert"')
+  })
+
   it('previews a saved WhatsApp number in +44 form', () => {
     expect(render({ whatsapp_number: '447123456789' })).toContain('+44 7123 456789')
+  })
+})
+
+describe('Counter', () => {
+  const live = (html: string) => html.match(/aria-live="polite">([^<]*)</)?.[1]
+
+  it('shows the count but announces nothing far from the limit', () => {
+    const html = renderToStaticMarkup(<Counter value="hello" max={90} />)
+    expect(html).toContain('5/90')
+    expect(live(html)).toBe('')
+  })
+
+  it('announces characters left near the limit and the overrun past it', () => {
+    expect(live(renderToStaticMarkup(<Counter value={'x'.repeat(80)} max={90} />))).toBe('10 characters left')
+    expect(live(renderToStaticMarkup(<Counter value={'x'.repeat(93)} max={90} />))).toBe('3 characters over the limit')
   })
 })

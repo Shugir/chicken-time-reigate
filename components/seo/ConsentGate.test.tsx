@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactNode } from 'react'
 import { ConsentGate } from './ConsentGate'
 import { Analytics } from './Analytics'
+import { resetCookieConsent } from './CookieConsent'
 
 /**
  * No tracker markup may reach the page before the visitor presses Accept All.
@@ -62,5 +63,23 @@ describe('ConsentGate', () => {
 
   it('renders nothing when no tracking is configured', () => {
     expect(renderToStaticMarkup(<ConsentGate config={CONFIG} enabled={false} />)).toBe('')
+  })
+})
+
+describe('resetCookieConsent', () => {
+  it('forgets the stored choice and reloads', () => {
+    const removeItem = vi.fn()
+    const reload = vi.fn()
+    vi.stubGlobal('window', { localStorage: { removeItem }, location: { reload } })
+    resetCookieConsent()
+    expect(removeItem).toHaveBeenCalledWith('ct-consent-v1')
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('still reloads when storage is blocked', () => {
+    const reload = vi.fn()
+    vi.stubGlobal('window', { localStorage: { removeItem: () => { throw new Error('blocked') } }, location: { reload } })
+    expect(() => resetCookieConsent()).not.toThrow()
+    expect(reload).toHaveBeenCalledOnce()
   })
 })

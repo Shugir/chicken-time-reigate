@@ -48,6 +48,27 @@ describe('buildMarketingPatch', () => {
     const draft = { ...draftFromSettings(saved), facebook_url: '', og_title: 'Hot wings', whatsapp_enabled: true }
     expect(buildMarketingPatch(saved, draft)).toEqual({ facebook_url: null, og_title: 'Hot wings', whatsapp_enabled: true })
   })
+  describe('legacy saved values do not open the form dirty', () => {
+    const legacy = (overrides: Partial<MarketingSettings>): MarketingSettings => ({ ...DEFAULT_MARKETING_SETTINGS, ...overrides })
+
+    it('bare-host social URL (no trailing slash)', () => {
+      const s = legacy({ facebook_url: 'https://facebook.com' })
+      expect(buildMarketingPatch(s, draftFromSettings(s))).toEqual({})
+    })
+    it('uppercase social host', () => {
+      const s = legacy({ instagram_url: 'https://WWW.Instagram.COM/chickentime' })
+      expect(buildMarketingPatch(s, draftFromSettings(s))).toEqual({})
+    })
+    it('whole <meta> tag stored in gsc_verification', () => {
+      const s = legacy({ gsc_verification: '<meta name="google-site-verification" content="abcDEF123_-xyz" />' })
+      expect(buildMarketingPatch(s, draftFromSettings(s))).toEqual({})
+    })
+    it('still sends a real change to a legacy field', () => {
+      const s = legacy({ facebook_url: 'https://facebook.com' })
+      const draft = { ...draftFromSettings(s), facebook_url: 'https://facebook.com/newpage' }
+      expect(buildMarketingPatch(s, draft)).toEqual({ facebook_url: 'https://facebook.com/newpage' })
+    })
+  })
   it('sends the extracted token for a changed pasted meta tag', () => {
     const draft = { ...draftFromSettings(saved), gsc_verification: '<meta name="google-site-verification" content="newToken_12345">' }
     expect(buildMarketingPatch(saved, draft)).toEqual({ gsc_verification: 'newToken_12345' })

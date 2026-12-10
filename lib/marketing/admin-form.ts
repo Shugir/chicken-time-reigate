@@ -67,12 +67,16 @@ function storedForm(key: TextKey, value: string): string | null {
   return raw
 }
 
-/** Only the keys whose stored value would change. Blank text becomes null. */
+/**
+ * Only the keys whose stored value would change. Blank text becomes null.
+ * The saved side is normalised too, so legacy rows (a bare-host social URL, an
+ * uppercase host, a whole <meta> tag in gsc_verification) do not open dirty.
+ */
 export function buildMarketingPatch(saved: MarketingSettings, draft: SocialTrackingDraft): Record<string, unknown> {
   const patch: Record<string, unknown> = {}
   for (const k of SOCIAL_TRACKING_TEXT_KEYS) {
     const next = storedForm(k, draft[k])
-    if (next !== (saved[k] ?? null)) patch[k] = next
+    if (next !== storedForm(k, saved[k] ?? '')) patch[k] = next
   }
   for (const k of SOCIAL_TRACKING_BOOL_KEYS) {
     if (draft[k] !== saved[k]) patch[k] = draft[k]

@@ -7,6 +7,7 @@ import { NewsletterForm } from './NewsletterForm'
 import { getStoreSettings } from '@/lib/store-settings-client'
 import { getPublicMarketing } from '@/lib/marketing-public-client'
 import { SocialLinks } from '@/components/marketing/SocialLinks'
+import { resetCookieConsent } from '@/components/seo/CookieConsent'
 import type { PublicSocialLink } from '@/lib/marketing/public'
 
 const QUICK_LINKS = [
@@ -57,12 +58,17 @@ const FALLBACK_HOURS = [
 export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null)
   const [socials, setSocials] = useState<PublicSocialLink[]>([])
+  // The banner only exists while a tracking ID is set, so only then offer to reopen it.
+  const [hasTracking, setHasTracking] = useState(false)
 
   useEffect(() => {
     getStoreSettings()
       .then(d => { if (d) setSettings(d as unknown as StoreSettings) })
       .catch(() => {})
-    getPublicMarketing().then(m => setSocials(m.socials))
+    getPublicMarketing().then(m => {
+      setSocials(m.socials)
+      setHasTracking(Object.values(m.tracking).some(Boolean))
+    })
   }, [])
 
   const address   = settings?.store_address?.trim() || null
@@ -125,10 +131,19 @@ export function Footer() {
       <div className="border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/35">
           <p suppressHydrationWarning>© {new Date().getFullYear()} Chicken Time Reigate. All rights reserved.</p>
-          <div className="flex gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-x-5">
             <Link href="/privacy"   className="hover:text-white/60 transition-colors">Privacy</Link>
             <Link href="/terms"     className="hover:text-white/60 transition-colors">Terms</Link>
             <Link href="/allergens" className="hover:text-white/60 transition-colors">Allergens</Link>
+            {hasTracking && (
+              <button
+                type="button"
+                onClick={resetCookieConsent}
+                className="min-h-11 rounded px-1 -mx-1 hover:text-white/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+              >
+                Cookie settings
+              </button>
+            )}
           </div>
         </div>
       </div>

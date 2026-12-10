@@ -37,12 +37,22 @@ const SOCIALS = Object.entries(SOCIAL_PLATFORMS) as [SocialPlatform, (typeof SOC
 
 const SHARE_DOMAIN = 'newchickentime.com'
 
-/** Live character count, turning red past the API limit. */
-function Counter({ value, max }: { value: string; max: number }) {
-  const over = value.length > max
+/** Within this many characters of the limit, screen readers hear the count. */
+const COUNTER_ANNOUNCE_FROM = 20
+
+/**
+ * Live character count, turning red past the API limit. Only the last stretch
+ * before the limit is announced, so screen readers are not told every keystroke.
+ */
+export function Counter({ value, max }: { value: string; max: number }) {
+  const remaining = max - value.length
+  const over = remaining < 0
+  const announcement = remaining > COUNTER_ANNOUNCE_FROM ? ''
+    : over ? `${-remaining} characters over the limit` : `${remaining} characters left`
   return (
-    <span className={`text-xs tabular-nums ${over ? 'text-red-400 font-semibold' : 'text-zinc-500'}`} aria-live="polite">
-      {value.length}/{max}
+    <span className={`text-xs tabular-nums ${over ? 'text-red-400 font-semibold' : 'text-zinc-500'}`}>
+      <span aria-hidden="true">{value.length}/{max}</span>
+      <span className="sr-only" aria-live="polite">{announcement}</span>
     </span>
   )
 }
@@ -54,6 +64,8 @@ export function SocialTrackingForm({ initial, deals }: { initial: MarketingSetti
   const [serverError, setServerError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
+  // Social links left (blurred) since their last edit: only these show live errors.
+  const [blurred, setBlurred] = useState<ReadonlySet<TextKey>>(() => new Set())
 
   const patch = useMemo(() => buildMarketingPatch(settings, draft), [settings, draft])
   const changed = Object.keys(patch).length
@@ -70,6 +82,12 @@ export function SocialTrackingForm({ initial, deals }: { initial: MarketingSetti
   function edit<K extends keyof SocialTrackingDraft>(key: K, value: SocialTrackingDraft[K]) {
     setDraft((d) => ({ ...d, [key]: value }))
     setErrors((e) => (key in e ? { ...e, [key]: undefined } : e))
+    setBlurred((b) => {
+      if (!b.has(key as TextKey)) return b
+      const next = new Set(b)
+      next.delete(key as TextKey)
+      return next
+    })
     setServerError(null)
     setJustSaved(false)
   }
@@ -125,7 +143,8 @@ export function SocialTrackingForm({ initial, deals }: { initial: MarketingSetti
     || TIKTOK_PIXEL_ID_PATTERN.test(draft.tiktok_pixel_id.trim())
     || GTM_ID_PATTERN.test(draft.gtm_container_id.trim())
   const preview = sharePreview(draft)
-  // Social links validate as you type so the icon and the error agree.
+  // Social links validate before saving, but the error only shows once the field
+  // is left, so the alert is not re-announced on every keystroke.
   const liveErrors = useMemo(() => validateDraft(draft), [draft])
   const showBar = dirty || saving || justSaved
 
@@ -172,7 +191,7 @@ export function SocialTrackingForm({ initial, deals }: { initial: MarketingSetti
           description="Blank profiles are hidden on the website. Saved links are also listed in the site’s search-engine business data.">
           {SOCIALS.map(([platform, { label, column }]) => {
             const valid = validateSocialUrl(platform, draft[column]) !== null
-            const error = errors[column] ?? liveErrors[column]
+            const error = errors[column] ?? (blurred.has(column) ? liveErrors[column] : undefined)
             const badge = SOCIAL_BADGES[platform]
             return (
               <Field key={column} id={column} label={label} error={error}>
@@ -183,7 +202,8 @@ export function SocialTrackingForm({ initial, deals }: { initial: MarketingSetti
                   </span>
                   <input {...bind(column)} aria-invalid={error ? true : undefined} aria-describedby={error ? `${column}-error` : undefined} type="url" inputMode="url" className={`${inputClass} min-w-0 flex-1`}
                     placeholder={badge.placeholder} autoComplete="off" spellCheck={false}
-                    onChange={(e) => edit(column, e.target.value)} />
+                    onChange={(e) => edit(column, e.target.value)}
+                    onBlur={() => setBlurred((b) => (b.has(column) ? b : new Set(b).add(column)))} />
                 </div>
               </Field>
             )
@@ -250,7 +270,7 @@ export function SocialTrackingForm({ initial, deals }: { initial: MarketingSetti
 
         {/* ── Share preview ── */}
         <Section id="share" icon={Share2} title="Social share preview"
-          description="How a link to the site looks when shared on Facebook, WhatsApp or X. Blank fields use the site defaults.">
+          description="How a link to the home page, or any page without its own title and description, looks when shared on Facebook, WhatsApp or X. Blank fields use the site defaults.">
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-5 min-w-0">
               <Field id="og_title" label="Share title" error={errors.og_title} hint="Defaults to Chicken Time Reigate."

@@ -92,3 +92,16 @@ export function hasStoredConsent(): boolean {
     return false
   }
 }
+
+/**
+ * Forgets the stored choice and reloads, so the banner asks again (ICO: changing
+ * your mind must be as easy as giving consent). Blocked storage just reloads.
+ */
+export function resetCookieConsent(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Storage blocked: nothing was stored, so the banner shows again anyway.
+  }
+  window.location.reload()
+}

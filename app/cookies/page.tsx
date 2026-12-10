@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { loadSeoContext, pageMetadata } from '@/lib/seo/page-seo'
-import { isAnalyticsEnabled } from '@/lib/seo/analytics'
+import { sanitizeGa4Id, sanitizeGtmId, sanitizePixelId, sanitizeTikTokId } from '@/lib/seo/analytics'
 
 export async function generateMetadata(): Promise<Metadata> {
   const context = await loadSeoContext()
@@ -38,12 +38,15 @@ const NECESSARY: NecessaryCookie[] = [
  */
 export default async function CookiesPage() {
   const context = await loadSeoContext()
-  const analyticsOn = isAnalyticsEnabled({
-    ga4_measurement_id: context.settings.ga4_measurement_id,
-    gtm_container_id:   context.settings.gtm_container_id,
-    meta_pixel_id:      context.settings.meta_pixel_id,
-    tiktok_pixel_id:    context.settings.tiktok_pixel_id,
-  })
+  const { settings } = context
+  // Only providers with a valid ID are listed: an invalid ID never loads a script.
+  const providers = [
+    sanitizeGa4Id(settings.ga4_measurement_id) && { name: 'Google Analytics', purpose: 'analytics: which pages are visited and how the site is used' },
+    sanitizeGtmId(settings.gtm_container_id) && { name: 'Google Tag Manager', purpose: 'analytics: loads the measurement tags we have set up' },
+    sanitizePixelId(settings.meta_pixel_id) && { name: 'Meta Pixel', purpose: 'advertising measurement for our Facebook and Instagram ads' },
+    sanitizeTikTokId(settings.tiktok_pixel_id) && { name: 'TikTok Pixel', purpose: 'advertising measurement for our TikTok ads' },
+  ].filter((p): p is { name: string; purpose: string } => Boolean(p))
+  const analyticsOn = providers.length > 0
 
   return (
     <div className="min-h-screen bg-white">
@@ -86,11 +89,22 @@ export default async function CookiesPage() {
           <section>
             <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Optional analytics</h2>
             {analyticsOn ? (
-              <p>
-                We use analytics to understand how the site is used so we can improve it. These
-                cookies load only after you press Accept All in the cookie banner. You can withdraw
-                consent at any time by clearing this site&apos;s data in your browser settings.
-              </p>
+              <>
+                <p className="mb-3">
+                  We use analytics to understand how the site is used, and advertising measurement to
+                  see which of our ads work. These cookies load only after you press Accept All in the
+                  cookie banner. The services currently in use are:
+                </p>
+                <ul className="mb-3 list-disc space-y-1 pl-5">
+                  {providers.map((p) => (
+                    <li key={p.name}><strong>{p.name}</strong>: {p.purpose}.</li>
+                  ))}
+                </ul>
+                <p>
+                  You can change your choice at any time using &ldquo;Cookie settings&rdquo; at the
+                  bottom of every page.
+                </p>
+              </>
             ) : (
               <p>
                 <strong>We are not currently running any analytics or advertising cookies.</strong>{' '}
@@ -104,8 +118,8 @@ export default async function CookiesPage() {
             <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Managing cookies</h2>
             <p>
               Every browser lets you block or delete cookies and site data. Doing so may sign you out
-              and empty your basket. To withdraw analytics consent, clear this site&apos;s storage; the
-              banner will ask again on your next visit.
+              and empty your basket. To change your analytics choice, use &ldquo;Cookie settings&rdquo; in
+              the footer (shown while optional cookies are in use) and the banner will ask again.
             </p>
           </section>
 

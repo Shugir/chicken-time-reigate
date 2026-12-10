@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { Card, Field, inputClass, textareaClass, useSaveState } from './shared'
 import type { MarketingSettings, SeoOverride } from '@/lib/marketing-settings'
 
@@ -22,7 +23,6 @@ const ROUTES: Array<{ path: string; label: string; autoTitle: string }> = [
  */
 export function SeoTab({ initial }: { initial: MarketingSettings }) {
   const [overrides, setOverrides] = useState<Record<string, SeoOverride>>(initial.seo_overrides)
-  const [ogImage, setOgImage] = useState(initial.default_og_image_url ?? '')
   const [extraDisallow, setExtraDisallow] = useState(initial.robots_extra_disallow.join('\n'))
   const overrideSave = useSaveState()
   const defaultSave = useSaveState()
@@ -33,9 +33,10 @@ export function SeoTab({ initial }: { initial: MarketingSettings }) {
 
   const saveOverrides = () => overrideSave.run({ seo_overrides: overrides })
 
+  // The default share image is edited only on Social & Tracking, so this save
+  // never sends it (a stale tab here must not overwrite a newer image).
   const saveDefaults = () =>
     defaultSave.run({
-      default_og_image_url: ogImage.trim() || null,
       robots_extra_disallow: extraDisallow.split('\n').map((s) => s.trim()).filter(Boolean),
     })
 
@@ -107,14 +108,18 @@ export function SeoTab({ initial }: { initial: MarketingSettings }) {
         state={defaultSave.state}
         error={defaultSave.error}
       >
-        <Field label="Default share image" hint="Used for og:image when a page has no image of its own.">
-          <input
-            className={inputClass}
-            value={ogImage}
-            onChange={(e) => setOgImage(e.target.value)}
-            placeholder="/og.jpg"
-          />
-        </Field>
+        <div>
+          <p className="text-sm font-semibold text-zinc-200 mb-1.5">Default share image</p>
+          <p className="text-sm text-zinc-400 break-all">
+            {initial.default_og_image_url || 'None set'}
+          </p>
+          <Link
+            href="/admin/marketing#share"
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-red hover:underline rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+          >
+            Edit in Social &amp; Tracking → Social share preview
+          </Link>
+        </div>
 
         <Field
           label="Extra disallowed paths"
