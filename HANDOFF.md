@@ -1,5 +1,16 @@
 STATUS: IN PROGRESS
 
+## Current: Marketing Tools (2026-12-10)
+- **Part 1 LIVE.** Commits 7dfe62bf..52dfeea2 pushed to master; Vercel prod `dpl_6wSDsFkmNsJH5gZpHfN2hCCzSVFq` READY (52dfeea2). Migration `supabase/migrations/20261224000000_marketing_tools.sql` applied to prod by user.
+  - Sidebar "Marketing Tools" (after Reports, before Access): `/admin/marketing` (Social & Tracking), `/admin/marketing/seo` (existing SEO + Business tabs), `/admin/marketing/visibility` (shell).
+  - `Marketing` staff permission (owners always pass; no StoreSettings fallback). Guard `lib/marketing/require-marketing.ts`; sweep `lib/marketing/route-guard.test.ts`.
+  - `marketing_settings` extended additively (socials, whatsapp_*, tiktok_pixel_id, og_title/og_description, seo_* titles/descriptions, business_summary, service_areas, allow_ai_search_bots, allow_ai_training_bots, llms_txt_enabled). Socials sync with `same_as` (`syncSameAs`). New `marketing_faqs` table (empty, not seeded from faq jsonb).
+  - Reused instead of new columns: `serves_cuisine` (spec cuisine_types), `gsc_verification`, `default_og_image_url`, `price_range`.
+  - Storefront: social icons (Footer, Contact), floating WhatsApp (`lib/marketing/floating-whatsapp.ts` offsets), root `generateMetadata` (unstable_cache, tag `marketing-settings`, revalidate 300), UK cookie consent + consent-gated GA4/GTM/Meta/TikTok, events PageView/AddToCart/InitiateCheckout/Purchase (`lib/marketing/pixel-events.ts`), footer "Cookie settings" reset.
+  - Tests: 1997 vitest passing. Playwright + admin-page visual check NOT run (needs login).
+- **Next: Part 2** (SEO, AEO & GEO + AI Visibility Check) — user sends spec after checking live Social & Tracking. Build on `/admin/marketing/seo` (extend, not blank) and `/admin/marketing/visibility`; read `serves_cuisine`; use `marketing_faqs`.
+- Known leftovers (accepted): AddToCart missed on hard load to /order after builder pages; Purchase retry cap 10s; GTM-only needs History Change trigger; TikTok history auto-tracking unverified.
+
 ## Goal
 Finish Kitchen Auto-Accept (ON/OFF) with Stripe manual capture + `/account` grouped order display, commit local checkpoints, and continue the dark hospitality UI upgrade across remaining storefront pages.
 
