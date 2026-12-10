@@ -27,7 +27,7 @@ export async function fetchAll<T>(page: Page<T>): Promise<T[]> {
 
 const ITEMS = 'order_items ( quantity, unit_price, item_name, menu_item_id, deal_id, deal_instance, deal_unit_price )'
 const ORDER_COLS = `id, short_ref, created_at, updated_at, accepted_at, status, order_type, total_amount, delivery_fee,
-  stripe_payment_intent_id, stripe_fee_pence, driver_id, refused_by_driver_id, delivery_status, applied_deals`
+  stripe_payment_intent_id, stripe_fee_pence, refunded_amount, driver_id, refused_by_driver_id, delivery_status, applied_deals`
 
 /** Reports that need the item lines (the rest only need order totals). */
 const NEEDS_ITEMS: ReportId[] = ['day_end', 'sales', 'pnl', 'refunds', 'deals', 'drivers']

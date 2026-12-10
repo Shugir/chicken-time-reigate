@@ -11,7 +11,7 @@ vi.mock('@/lib/supabase-admin', () => ({
     from: () => {
       const rec = (m: string) => (...a: unknown[]) => { calls.push({ method: m, args: a }); return q }
       const q: Record<string, unknown> = {
-        select: rec('select'), is: rec('is'), not: rec('not'), gte: rec('gte'), lt: rec('lt'), order: rec('order'),
+        select: rec('select'), is: rec('is'), not: rec('not'), or: rec('or'), gte: rec('gte'), lt: rec('lt'), order: rec('order'),
         limit: (n: number) => { calls.push({ method: 'limit', args: [n] }); return Promise.resolve({ data: rows.slice(0, n), error: null }) },
       }
       return q
@@ -57,7 +57,9 @@ describe('POST /api/admin/reports/sync-stripe-fees', () => {
     expect(calls).toEqual(expect.arrayContaining([
       { method: 'is', args: ['stripe_fee_pence', null] },
       { method: 'not', args: ['stripe_payment_intent_id', 'is', null] },
-      { method: 'not', args: ['status', 'in', '(pending,pending_approval,cancelled)'] },
+      { method: 'not', args: ['status', 'in', '(pending,pending_approval)'] },
+      // Cancelled only when charged first (accepted, or since refunded): Stripe keeps its fee.
+      { method: 'or', args: ['status.neq.cancelled,accepted_at.not.is.null,refunded_amount.gt.0'] },
       { method: 'gte', args: ['created_at', '2026-06-30T23:00:00.000Z'] },
       { method: 'lt', args: ['created_at', '2026-07-31T23:00:00.000Z'] },
     ]))

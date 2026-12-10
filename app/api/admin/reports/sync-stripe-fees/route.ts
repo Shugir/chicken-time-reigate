@@ -28,8 +28,10 @@ export async function POST(request: NextRequest) {
     .select('id, stripe_payment_intent_id')
     .is('stripe_fee_pence', null)
     .not('stripe_payment_intent_id', 'is', null)
-    // Money actually taken: same rule as countsAsRevenue in lib/admin/pipeline.ts.
-    .not('status', 'in', '(pending,pending_approval,cancelled)')
+    // Money actually taken: countsAsRevenue, plus orders cancelled after they were charged
+    // (same rule as chargedThenCancelled in lib/reports/engine.ts).
+    .not('status', 'in', '(pending,pending_approval)')
+    .or('status.neq.cancelled,accepted_at.not.is.null,refunded_amount.gt.0')
     .gte('created_at', londonDayStartIso(body.from))
     .lt('created_at', londonDayStartIso(nextYmd(body.to)))
     .order('created_at', { ascending: true })

@@ -39,6 +39,16 @@ describe('sales and HMRC VAT', () => {
     expect(t).toMatchObject({ orders: 2, collection: 1, delivery: 1, takings: 2200, deliveryFees: 200, grossSales: 2200, discounts: 0 })
   })
 
+  it('an order cancelled after it was charged is a sale, so its refund nets to zero (a released card hold is not)', () => {
+    const charged = order({ status: 'cancelled', total_amount: 49.82, stripe_payment_intent_id: 'pi_c', refunded_amount: 49.82 })
+    const accepted = order({ status: 'cancelled', total_amount: 10, stripe_payment_intent_id: 'pi_a', accepted_at: '2026-12-01T12:01:00Z' })
+    const released = order({ status: 'cancelled', total_amount: 30, stripe_payment_intent_id: 'pi_r', accepted_at: null, refunded_amount: 0 })
+    const unpaid = order({ status: 'cancelled', total_amount: 5, stripe_payment_intent_id: null, refunded_amount: 5 })
+    const t = salesTotals(input({ orders: [charged, accepted, released, unpaid], refunds: [refund({ amount_pence: 4982 })] }))
+    expect(t).toMatchObject({ orders: 2, takings: 5982, refunds: 4982 })
+    expect(t.netSales).toBe(1000)
+  })
+
   it('VAT is the inclusive portion of each charge and refund; net VAT due = output − refund VAT', () => {
     const t = salesTotals(input({ orders: [order({ total_amount: 12 })], refunds: [refund({ amount_pence: 600 })] }))
     expect(t.outputVat).toBe(200)

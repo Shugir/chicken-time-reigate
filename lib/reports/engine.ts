@@ -31,6 +31,7 @@ export interface ReportOrder {
   delivery_fee: number | string | null
   stripe_payment_intent_id: string | null
   stripe_fee_pence: number | null
+  refunded_amount?: number | string | null
   driver_id: string | null
   refused_by_driver_id: string | null
   delivery_status: string | null
@@ -87,7 +88,15 @@ export function orderMoney(o: ReportOrder) {
   return { total, delivery, grossFood, discount: grossFood - foodCharged }
 }
 
-const isSale = (o: ReportOrder) => countsAsRevenue(o.status)
+/**
+ * Cancelled after the card was charged: the shop accepted it (capture) or it has since been
+ * refunded. Money was taken, so it is a sale and its refund nets it out. A rejected order's
+ * card hold was released instead: never a sale, never refunded.
+ */
+export const chargedThenCancelled = (o: Pick<ReportOrder, 'status' | 'stripe_payment_intent_id' | 'accepted_at' | 'refunded_amount'>) =>
+  o.status === 'cancelled' && !!o.stripe_payment_intent_id && (!!o.accepted_at || Number(o.refunded_amount ?? 0) > 0)
+
+const isSale = (o: ReportOrder) => countsAsRevenue(o.status) || chargedThenCancelled(o)
 const isCollection = (o: ReportOrder) => o.order_type === 'collection'
 const vatOf = (pence: number, rate: number | null) => (rate ? includedVatPence(pence, rate) : 0)
 
@@ -277,7 +286,7 @@ export function salesReport(input: ReportInput): ReportDoc {
     kpis: salesKpis(total, vat),
     sections: [salesSection(salesByBucket(input), vat, total), ...itemSections(input)],
     notes: [
-      'Sales count orders where money was taken (not abandoned checkouts, card holds awaiting acceptance, or cancelled orders). Refunds are counted on the day they were issued.',
+      'Sales count orders where money was taken (not abandoned checkouts, card holds awaiting acceptance, or rejected orders whose card hold was released). An order cancelled after it was charged counts, and its refund is taken off. Refunds are counted on the day they were issued.',
       vat ? `Prices are VAT-inclusive; VAT shown is the ${input.vatRate}% portion already inside each charge and refund.` : 'VAT display is off in Store Settings, so no VAT is shown.',
     ],
   }
