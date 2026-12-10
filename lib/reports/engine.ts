@@ -1,12 +1,12 @@
 // The accounting engine behind the Reports Hub. Pure: rows in, ReportDocs out.
 // Money is integer pence throughout. Days are London calendar days.
 
-import { isMoneyTaken } from '@/lib/admin/pipeline'
+import { earlierRefunds, isPaidSale } from '@/lib/admin/pipeline'
 import { includedVatPence } from '@/lib/vat'
 import { dealPricesOf } from '@/lib/orders/ticket-model'
 import { categoryLabel } from './expenses'
-import { pct, type Column, type ReportDoc, type ReportId, type Section } from './doc'
-import { bucketKeys, bucketLabel, bucketOf, londonTime, londonYmd, ukDate, type Bucket, type DateRange } from './periods'
+import { formatCell, pct, type Column, type ReportDoc, type ReportId, type Section } from './doc'
+import { bucketKeys, bucketLabel, bucketOf, londonDayStartIso, londonTime, londonYmd, ukDate, type Bucket, type DateRange } from './periods'
 
 // ---- Input rows (what lib/reports/load.ts selects) --------------------------------
 
@@ -46,7 +46,7 @@ export interface ReportRefund {
   reason: string
   issued_by_email: string | null
   stripe_refund_id: string | null
-  orders: { short_ref: string | null; customer_name: string | null } | null
+  orders: { short_ref: string | null; customer_name: string | null; created_at?: string | null } | null
 }
 export interface ReportExpense {
   expense_date: string
@@ -88,7 +88,7 @@ export function orderMoney(o: ReportOrder) {
   return { total, delivery, grossFood, discount: grossFood - foodCharged }
 }
 
-const isSale = (o: ReportOrder) => isMoneyTaken(o)
+const isSale = (o: ReportOrder) => isPaidSale(o)
 const isCollection = (o: ReportOrder) => o.order_type === 'collection'
 const vatOf = (pence: number, rate: number | null) => (rate ? includedVatPence(pence, rate) : 0)
 
@@ -205,13 +205,21 @@ export function profitAndLoss(input: ReportInput): ProfitAndLoss {
 // ---- Report documents -----------------------------------------------------------------
 
 const col = (key: string, label: string, kind: Column['kind'] = 'money'): Column => ({ key, label, kind })
+
+/** Refunds counted here for orders placed before the period, which can push a day's net below zero. */
+export function earlierRefundNote(input: Pick<ReportInput, 'refunds' | 'range'>): string[] {
+  const amount = earlierRefunds(input.refunds, londonDayStartIso(input.range.from))
+  if (!amount) return []
+  const when = input.range.from === input.range.to ? `on ${ukDate(input.range.from)} for orders from earlier dates` : `in this period for orders placed before ${ukDate(input.range.from)}`
+  return [`Includes ${formatCell(amount, 'money')} refunded ${when}.`]
+}
 const feeNote = (n: number) => `${n} paid order${n === 1 ? ' has' : 's have'} no Stripe fee synced yet; fee totals exclude them. Use "Sync missing Stripe fees".`
 
 export function salesSection(rows: { label: string; totals: SalesTotals }[], vat: boolean, total: SalesTotals, title = 'Period breakdown'): Section {
   const cols = [
     col('period', 'Period', 'text'), col('orders', 'Orders', 'int'), col('collection', 'Collection', 'int'), col('delivery', 'Delivery', 'int'),
-    col('gross', 'Gross sales'), col('discounts', 'Discounts'), col('fees', 'Delivery fees'), col('refunds', 'Refunds'), col('net', 'Net sales'),
-    ...(vat ? [col('exvat', 'Ex-VAT net'), col('outvat', 'Output VAT'), col('refvat', 'VAT on refunds'), col('vatdue', 'Net VAT due')] : []),
+    col('gross', 'Menu value'), col('discounts', 'Discounts'), col('fees', 'Delivery fees'), col('refunds', 'Refunds'), col('net', 'Net sales (inc. VAT)'),
+    ...(vat ? [col('exvat', 'Net revenue (ex-VAT)'), col('outvat', 'Output VAT'), col('refvat', 'VAT on refunds'), col('vatdue', 'Net VAT due')] : []),
   ]
   const row = (label: string, t: SalesTotals) => ({
     period: label, orders: t.orders, collection: t.collection, delivery: t.delivery, gross: t.grossSales, discounts: t.discounts,
@@ -225,13 +233,14 @@ function salesKpis(t: SalesTotals, vat: boolean): ReportDoc['kpis'] {
     { label: 'Orders', value: t.orders, kind: 'int' },
     { label: 'Collection', value: t.collection, kind: 'int' },
     { label: 'Delivery', value: t.delivery, kind: 'int' },
-    { label: 'Gross sales', value: t.grossSales, kind: 'money' },
+    { label: 'Menu value (before discounts)', value: t.grossSales, kind: 'money' },
     { label: 'Discounts & deals', value: -t.discounts, kind: 'money' },
+    { label: 'Gross sales (inc. VAT)', value: t.takings, kind: 'money' },
     { label: 'Delivery fees (incl.)', value: t.deliveryFees, kind: 'money' },
-    { label: `Refunds (${t.refundCount})`, value: -t.refunds, kind: 'money' },
-    { label: 'Net sales', value: t.netSales, kind: 'money', strong: true },
+    { label: `Refunds processed (${t.refundCount})`, value: -t.refunds, kind: 'money' },
+    { label: 'Net sales (inc. VAT)', value: t.netSales, kind: 'money', strong: true },
     ...(vat ? [
-      { label: 'Ex-VAT net sales', value: t.exVatNet, kind: 'money' as const },
+      { label: 'Net revenue (ex-VAT)', value: t.exVatNet, kind: 'money' as const },
       { label: 'Output VAT collected', value: t.outputVat, kind: 'money' as const },
       { label: 'VAT on refunds', value: -t.refundVat, kind: 'money' as const },
       { label: 'Net output VAT due', value: t.netVat, kind: 'money' as const, strong: true },
@@ -278,21 +287,23 @@ export function salesReport(input: ReportInput): ReportDoc {
     kpis: salesKpis(total, vat),
     sections: [salesSection(salesByBucket(input), vat, total), ...itemSections(input)],
     notes: [
+      ...earlierRefundNote(input),
       'Sales count orders where money was taken (not abandoned checkouts, card holds awaiting acceptance, or rejected orders whose card hold was released). An order cancelled after it was charged counts, and its refund is taken off. Refunds are counted on the day they were issued.',
       vat ? `Prices are VAT-inclusive; VAT shown is the ${input.vatRate}% portion already inside each charge and refund.` : 'VAT display is off in Store Settings, so no VAT is shown.',
     ],
   }
 }
 
-export function pnlStatement(p: ProfitAndLoss, vat: boolean): Section {
+export function pnlStatement(p: ProfitAndLoss, vat: boolean, vatRate: number | null = null): Section {
   const rows: Record<string, string | number>[] = [
-    { line: 'Gross revenue (incl. delivery fees)', amount: p.sales.grossSales },
-    { line: 'Less discounts & deals', amount: -p.sales.discounts },
-    { line: 'Less refunds', amount: -p.sales.refunds },
-    { line: 'Net revenue', amount: p.netRevenue },
-    ...(vat ? [{ line: 'Less output VAT (net of refunds)', amount: -p.sales.netVat }, { line: 'Net revenue ex-VAT', amount: p.netRevenueExVat }] : []),
-    { line: 'Less Stripe processing fees', amount: -p.stripeFees },
-    ...p.expensesByCategory.map((c) => ({ line: `Less ${categoryLabel(c.category)}`, amount: -c.cost })),
+    { line: 'Menu value (before discounts, incl. delivery fees)', amount: p.sales.grossSales },
+    { line: 'Less: Discounts & deals', amount: -p.sales.discounts },
+    { line: 'Gross sales (inc. VAT)', amount: p.sales.takings },
+    { line: 'Less: Refunds', amount: -p.sales.refunds },
+    { line: 'Net sales (inc. VAT)', amount: p.netRevenue },
+    ...(vat ? [{ line: `Less: Output VAT (${vatRate}%, net of refunds)`, amount: -p.sales.netVat }, { line: 'Net revenue (ex-VAT)', amount: p.netRevenueExVat }] : []),
+    { line: 'Less: Stripe processing fees', amount: -p.stripeFees },
+    ...p.expensesByCategory.map((c) => ({ line: `Less: ${categoryLabel(c.category)}`, amount: -c.cost })),
     { line: 'Total expenses', amount: -p.expensesTotal },
   ]
   return {
@@ -320,16 +331,19 @@ export function pnlReport(input: ReportInput): ReportDoc {
   return {
     id: 'pnl', title: 'Profit & Loss',
     kpis: [
-      { label: 'Net revenue', value: p.netRevenue, kind: 'money' },
-      ...(vat ? [{ label: 'Net revenue ex-VAT', value: p.netRevenueExVat, kind: 'money' as const }] : []),
+      { label: 'Gross sales (inc. VAT)', value: p.sales.takings, kind: 'money' },
+      { label: 'Refunds processed', value: -p.sales.refunds, kind: 'money' },
+      { label: 'Net sales (inc. VAT)', value: p.netRevenue, kind: 'money' },
+      ...(vat ? [{ label: 'Net revenue (ex-VAT)', value: p.netRevenueExVat, kind: 'money' as const }] : []),
       { label: 'Stripe fees', value: -p.stripeFees, kind: 'money' },
       { label: 'Expenses', value: -p.expensesTotal, kind: 'money' },
       { label: 'Net operating profit', value: p.profit, kind: 'money', strong: true },
       { label: 'Profit margin', value: p.marginPct, kind: 'pct' },
       ...(vat ? [{ label: p.vatPayable >= 0 ? 'VAT payable' : 'VAT refundable', value: Math.abs(p.vatPayable), kind: 'money' as const }] : []),
     ],
-    sections: [pnlStatement(p, vat), ...(vat ? [vatBox(p)] : [])],
+    sections: [pnlStatement(p, vat, input.vatRate), ...(vat ? [vatBox(p)] : [])],
     notes: [
+      ...earlierRefundNote(input),
       ...(p.missingFees ? [feeNote(p.missingFees)] : []),
       vat ? 'Expenses are shown net of reclaimable input VAT.' : 'Not VAT registered (VAT display off): expenses are shown at the full amount paid.',
     ],
@@ -360,7 +374,7 @@ export function refundsReport(input: ReportInput): ReportDoc {
       { label: 'Partial (custom)', value: n('custom'), kind: 'int' },
       { label: 'Item refunds', value: n('items'), kind: 'int' },
       { label: 'Delivery-fee refunds', value: n('delivery'), kind: 'int' },
-      { label: 'Refunds as % of gross sales', value: pct(sales.refunds, sales.grossSales), kind: 'pct' },
+      { label: 'Refunds as % of gross sales (inc. VAT)', value: pct(sales.refunds, sales.takings), kind: 'pct' },
     ],
     sections: [
       {
@@ -601,9 +615,10 @@ export function dayEndReport(input: ReportInput): ReportDoc {
       { label: 'Gross food sales', value: t.grossSales - t.deliveryFees, kind: 'money' },
       { label: 'Deals & discounts', value: -t.discounts, kind: 'money' },
       { label: 'Delivery fees collected', value: t.deliveryFees, kind: 'money' },
-      { label: `Refunds (${t.refundCount})`, value: -t.refunds, kind: 'money' },
-      { label: 'Net sales', value: t.netSales, kind: 'money', strong: true },
-      ...(vat ? [{ label: 'Output VAT (net)', value: t.netVat, kind: 'money' as const }, { label: 'Net sales ex-VAT', value: t.exVatNet, kind: 'money' as const }] : []),
+      { label: 'Gross sales (inc. VAT)', value: t.takings, kind: 'money' },
+      { label: `Refunds processed (${t.refundCount})`, value: -t.refunds, kind: 'money' },
+      { label: 'Net sales (inc. VAT)', value: t.netSales, kind: 'money', strong: true },
+      ...(vat ? [{ label: `Output VAT (${input.vatRate}%, net)`, value: t.netVat, kind: 'money' as const }, { label: 'Net revenue (ex-VAT)', value: t.exVatNet, kind: 'money' as const }] : []),
       { label: 'Stripe fees', value: -p.stripeFees, kind: 'money' },
       { label: 'Est. Stripe settlement', value: settlement, kind: 'money' },
       { label: `Expenses logged (${input.expenses.length})`, value: -expensesGross, kind: 'money' },
@@ -618,6 +633,7 @@ export function dayEndReport(input: ReportInput): ReportDoc {
       driverSection(input),
     ],
     notes: [
+      ...earlierRefundNote(input),
       ...(p.missingFees ? [feeNote(p.missingFees)] : []),
       vat ? 'Net profit is ex-VAT, after Stripe fees and expenses (net of reclaimable VAT).' : 'Net profit is after Stripe fees and expenses.',
     ],

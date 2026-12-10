@@ -4,7 +4,7 @@
 
 import type { Kpi, ReportDoc, Section, StoreHeader } from './doc'
 import {
-  driverSection, driverStats, itemSections, pnlStatement, profitAndLoss, refundsReport, salesByBucket, salesSection,
+  driverSection, driverStats, earlierRefundNote, itemSections, pnlStatement, profitAndLoss, refundsReport, salesByBucket, salesSection,
   stripeReport, dealsReport, vatBox, type ReportInput,
 } from './engine'
 import { categoryLabel } from './expenses'
@@ -35,7 +35,7 @@ export const KPI_KEYS = [
 ] as const
 export type KpiKey = (typeof KPI_KEYS)[number]
 export const KPI_LABELS: Record<KpiKey, string> = {
-  gross_sales: 'Gross sales', net_sales: 'Net sales', refunds: 'Refunds', stripe_fees: 'Stripe fees', expenses: 'Expenses',
+  gross_sales: 'Gross sales (inc. VAT)', net_sales: 'Net sales (inc. VAT)', refunds: 'Refunds', stripe_fees: 'Stripe fees', expenses: 'Expenses',
   net_profit: 'Net profit', vat_collected: 'VAT collected (net)', order_count: 'Orders', deliveries: 'Deliveries completed',
   delivery_fees: 'Delivery fees', refused: 'Driver refusals', failed: 'Failed/returned',
 }
@@ -191,6 +191,8 @@ export const PAPER_WIDTH: Record<Orientation, string> = { portrait: '210mm', lan
 export interface BuilderParts {
   vatRegistered: boolean
   missingFees: number
+  /** Refunds in the period for orders placed before it (optional: older saved payloads). */
+  earlierRefundNote?: string[]
   kpis: Record<KpiKey, Kpi>
   sections: Record<string, Section[]>
 }
@@ -220,8 +222,9 @@ export function builderParts(input: ReportInput): BuilderParts {
   return {
     vatRegistered: vat,
     missingFees: p.missingFees,
+    earlierRefundNote: earlierRefundNote(input),
     kpis: {
-      gross_sales: k('gross_sales', t.grossSales), net_sales: k('net_sales', t.netSales, 'money', true), refunds: k('refunds', -t.refunds),
+      gross_sales: k('gross_sales', t.takings), net_sales: k('net_sales', t.netSales, 'money', true), refunds: k('refunds', -t.refunds),
       stripe_fees: k('stripe_fees', -p.stripeFees), expenses: k('expenses', -p.expensesTotal), net_profit: k('net_profit', p.profit, 'money', true),
       vat_collected: k('vat_collected', t.netVat), order_count: k('order_count', t.orders, 'int'), deliveries: k('deliveries', sum('completed'), 'int'),
       delivery_fees: k('delivery_fees', t.deliveryFees), refused: k('refused', sum('refused'), 'int'), failed: k('failed', sum('failed'), 'int'),
@@ -230,7 +233,7 @@ export function builderParts(input: ReportInput): BuilderParts {
       sales_day: sales('day'), sales_week: sales('week'), sales_month: sales('month'),
       vat: vat ? [vatBox(p)] : [],
       expenses: [expensesSection(p, vat)],
-      pnl: [pnlStatement(p, vat)],
+      pnl: [pnlStatement(p, vat, input.vatRate)],
       stripe: stripeReport(input).sections,
       refunds: refundsReport(input).sections,
       deals: dealsReport(input).sections,
@@ -253,7 +256,8 @@ function cap(s: Section, n: number): Section {
 /** The report a layout produces from a period's parts, and the header it prints under. */
 export function composeReport(config: BuilderConfig, parts: BuilderParts, store: StoreHeader): { doc: ReportDoc; store: StoreHeader } {
   const sections: Section[] = []
-  const notes: string[] = []
+  const moneyBlocks = config.blocks.some((b) => ['kpis', 'sales', 'pnl', 'refunds'].includes(b.type))
+  const notes: string[] = moneyBlocks ? [...(parts.earlierRefundNote ?? [])] : []
   let kpis: Kpi[] = []
   let usesFees = false
   for (const b of config.blocks) {

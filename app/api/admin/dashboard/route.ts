@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
-import { ABANDONED_STATUS, NEEDS_DRIVER, countPipeline, isMoneyTaken } from '@/lib/admin/pipeline'
-import { netOf } from '@/lib/refunds/refund-math'
+import { ABANDONED_STATUS, NEEDS_DRIVER, countPipeline, isPaidSale, windowMoney, type ProcessedRefund } from '@/lib/admin/pipeline'
+import { addDays, londonDayStartIso, londonToday } from '@/lib/reports/periods'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,11 +19,6 @@ type OrderRow = {
   order_items?: { item_name: string | null; quantity: number; unit_price: number }[]
 }
 
-function startOfDay(base: Date): Date {
-  const d = new Date(base)
-  d.setHours(0, 0, 0, 0)
-  return d
-}
 
 export async function GET() {
   // The menu manager renders the same metric tiles at the top of its page.
@@ -32,25 +27,28 @@ export async function GET() {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const now = new Date()
-  const todayStart     = startOfDay(now)
-  const yesterdayStart = startOfDay(new Date(todayStart.getTime() - 86_400_000))
-  const weekStart      = startOfDay(new Date(todayStart.getTime() - 6 * 86_400_000))
+  // Days are UK shop days (Europe/London), the same as Reports.
+  const todayYmd       = londonToday(new Date())
+  const weekDays       = Array.from({ length: 7 }, (_, i) => addDays(todayYmd, i - 6))
+  const todayStart     = londonDayStartIso(todayYmd)
+  const tomorrowStart  = londonDayStartIso(addDays(todayYmd, 1))
+  const yesterdayStart = londonDayStartIso(addDays(todayYmd, -1))
+  const weekStart      = londonDayStartIso(weekDays[0])
 
-  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes, needsDriverRes] = await Promise.all([
+  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes, needsDriverRes, refundsRes] = await Promise.all([
     supabaseAdmin
       .from('orders')
       .select('id, status, order_type, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, driver_id, created_at, order_items(item_name, quantity, unit_price)')
-      .gte('created_at', todayStart.toISOString()),
+      .gte('created_at', todayStart),
     supabaseAdmin
       .from('orders')
       .select('id, status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at')
-      .gte('created_at', yesterdayStart.toISOString())
-      .lt('created_at', todayStart.toISOString()),
+      .gte('created_at', yesterdayStart)
+      .lt('created_at', todayStart),
     supabaseAdmin
       .from('orders')
       .select('id, status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, created_at')
-      .gte('created_at', weekStart.toISOString()),
+      .gte('created_at', weekStart),
     supabaseAdmin
       .from('promotions')
       .select('id', { count: 'exact', head: true })
@@ -79,24 +77,30 @@ export async function GET() {
       .is('driver_id', null)
       .eq('status', NEEDS_DRIVER.status)
       .eq('order_type', NEEDS_DRIVER.order_type),
+    // Refunds count on the day they were processed (Stripe payout basis), like Reports.
+    supabaseAdmin
+      .from('refunds')
+      .select('amount_pence, created_at, orders ( created_at )')
+      .eq('status', 'succeeded')
+      .gte('created_at', weekStart),
   ])
 
   const today     = (todayRes.data ?? []) as OrderRow[]
   const yesterday = (yesterdayRes.data ?? []) as OrderRow[]
   const week      = (weekRes.data ?? []) as OrderRow[]
+  const refunds   = (refundsRes.data ?? []) as unknown as ProcessedRefund[]
+  const money = (rows: OrderRow[], from: string, to: string) =>
+    windowMoney(rows.map((o) => ({ ...o, created_at: o.created_at ?? from })), refunds, from, to)
   const drivers   = driverRes.data ?? []
 
-  // Revenue is money actually taken (same rule as Analytics): no abandoned checkouts,
-  // no cards still awaiting the shop, no rejected orders whose hold was released.
+  // Net sales (inc. VAT), the shared rule (lib/admin/pipeline windowMoney): paid sales placed
+  // that day less refunds processed that day. Same figures as Reports and Analytics.
   const todayPlaced        = today.filter((o) => o.status !== ABANDONED_STATUS)
-  const todayConfirmed     = today.filter(isMoneyTaken)
-  const yesterdayConfirmed = yesterday.filter(isMoneyTaken)
-
-  // Net of refunds: a refunded £16 order is £0 of revenue, a £2.50 goodwill refund takes £2.50 off.
-  const revenueToday     = todayConfirmed.reduce((s, o) => s + netOf(o), 0)
-  const revenueYesterday = yesterdayConfirmed.reduce((s, o) => s + netOf(o), 0)
-  const refundedToday    = todayConfirmed.reduce((s, o) => s + Number(o.refunded_amount ?? 0), 0)
-  const avgOrderValue    = todayConfirmed.length > 0 ? revenueToday / todayConfirmed.length : 0
+  const todayConfirmed     = today.filter(isPaidSale)
+  const yesterdayConfirmed = yesterday.filter(isPaidSale)
+  const todayMoney         = money(today, todayStart, tomorrowStart)
+  const yesterdayMoney     = money(yesterday, yesterdayStart, todayStart)
+  const avgOrderValue      = todayMoney.orders > 0 ? todayMoney.gross / todayMoney.orders / 100 : 0
 
   // ── Live pipeline (today) ──────────────────────────────────────────────────
   // Shared with the Kitchen Display: only `pending_approval` is waiting on a human.
@@ -112,24 +116,10 @@ export async function GET() {
   const onDelivery   = onShift.length - availableNow
 
   // ── Last 7 days, zero-filled ───────────────────────────────────────────────
-  const trendMap = new Map<string, { revenue: number; orders: number }>()
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(weekStart)
-    d.setDate(d.getDate() + i)
-    trendMap.set(d.toISOString().slice(0, 10), { revenue: 0, orders: 0 })
-  }
-  for (const o of week) {
-    if (!isMoneyTaken(o) || !o.created_at) continue
-    const bucket = trendMap.get(o.created_at.slice(0, 10))
-    if (!bucket) continue
-    bucket.revenue += netOf(o)
-    bucket.orders  += 1
-  }
-  const week_trend = Array.from(trendMap.entries()).map(([date, v]) => ({
-    date,
-    revenue: Math.round(v.revenue * 100) / 100,
-    orders:  v.orders,
-  }))
+  const week_trend = weekDays.map((date) => {
+    const m = money(week, londonDayStartIso(date), londonDayStartIso(addDays(date, 1)))
+    return { date, revenue: m.net / 100, orders: m.orders }
+  })
 
   // ── Top sellers today ──────────────────────────────────────────────────────
   const itemMap = new Map<string, { quantity: number; revenue: number }>()
@@ -152,9 +142,11 @@ export async function GET() {
     .slice(0, 5)
 
   return NextResponse.json({
-    revenue_today:          Math.round(revenueToday * 100) / 100,
-    revenue_yesterday:      Math.round(revenueYesterday * 100) / 100,
-    refunded_today:         Math.round(refundedToday * 100) / 100,
+    revenue_today:          todayMoney.net / 100,
+    gross_today:            todayMoney.gross / 100,
+    revenue_yesterday:      yesterdayMoney.net / 100,
+    refunded_today:         todayMoney.refunds / 100,
+    refunded_today_earlier: todayMoney.earlierRefunds / 100,
     orders_today:           todayPlaced.length,
     orders_today_confirmed: todayConfirmed.length,
     orders_yesterday:       yesterdayConfirmed.length,

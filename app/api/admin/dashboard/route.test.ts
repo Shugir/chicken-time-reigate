@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 type Row = Record<string, unknown>
-const db: Record<string, Row[]> = { orders: [], promotions: [], drivers: [] }
+const db: Record<string, Row[]> = { orders: [], promotions: [], drivers: [], refunds: [] }
 
 /** A tiny in-memory stand-in for the Supabase query builder: it applies the filters for real. */
 function query(table: string) {
@@ -40,7 +40,7 @@ async function dashboard() {
   return (await GET()).json() as Promise<Record<string, unknown> & { recent_orders: { status: string }[] }>
 }
 
-beforeEach(() => { db.orders = [] })
+beforeEach(() => { db.orders = []; db.refunds = [] })
 
 describe('GET /api/admin/dashboard', () => {
   it('does not raise the unassigned-driver alert for an unpaid, abandoned delivery checkout', async () => {
@@ -66,14 +66,20 @@ describe('GET /api/admin/dashboard', () => {
     expect((await dashboard()).unassigned_deliveries).toBe(2)
   })
 
-  it('counts an order cancelled after it was charged, netting its refund, like Reports', async () => {
+  it('counts an order cancelled after it was charged, less refunds processed today, like Reports', async () => {
     db.orders = [
-      order({ status: 'cancelled', total_amount: 49.82, stripe_payment_intent_id: 'pi_a', refunded_amount: 49.82 }), // refunded: £0
+      order({ status: 'cancelled', total_amount: 49.82, stripe_payment_intent_id: 'pi_a', refunded_amount: 49.82 }), // charged, fully refunded
       order({ status: 'cancelled', total_amount: 20, stripe_payment_intent_id: 'pi_b', accepted_at: now(), refunded_amount: 5 }), // £15 kept
       order({ status: 'cancelled', total_amount: 30, stripe_payment_intent_id: 'pi_c' }), // hold released
       order({ status: 'delivered', total_amount: 10 }),
     ]
+    db.refunds = [
+      { status: 'succeeded', amount_pence: 4982, created_at: now(), orders: { created_at: now() } },
+      { status: 'succeeded', amount_pence: 500, created_at: now(), orders: { created_at: now() } },
+    ]
     const d = await dashboard()
+    expect(d.gross_today).toBe(79.82)
+    expect(d.refunded_today).toBe(54.82)
     expect(d.revenue_today).toBe(25)
     expect(d.orders_today_confirmed).toBe(3)
   })

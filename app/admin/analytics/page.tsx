@@ -215,10 +215,10 @@ export default function AnalyticsPage() {
           {/* ── KPI strip ── */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard
-              label="Net Revenue"
+              label="Net Sales (inc. VAT)"
               value={data ? fmtGbp(data.summary.total_revenue) : '—'}
               sub={data && (data.summary.total_refunded ?? 0) > 0
-                ? `${fmtGbp(data.summary.gross_revenue ?? 0)} gross − ${fmtGbp(data.summary.total_refunded ?? 0)} refunded`
+                ? `${fmtGbp(data.summary.gross_revenue ?? 0)} gross − ${fmtGbp(data.summary.total_refunded ?? 0)} refunds processed`
                 : period === 'today' ? 'Today' : `${displayDays}-day period`}
               icon={TrendingUp}
               color="emerald"

@@ -145,7 +145,7 @@ describe('composeReport', () => {
   it('follows block order and the chosen KPIs', () => {
     const { doc } = composeReport(config({ blocks: [{ type: 'drivers' }, { type: 'kpis', kpis: ['order_count', 'net_sales'] }, { type: 'expenses' }] }), parts, store)
     expect(doc.sections.map((s) => s.id)).toEqual(['drivers-drivers', 'expenses-expenses'])
-    expect(doc.kpis.map((k) => k.label)).toEqual(['Orders', 'Net sales'])
+    expect(doc.kpis.map((k) => k.label)).toEqual(['Orders', 'Net sales (inc. VAT)'])
     expect(doc.id).toBe('custom')
   })
   it('detailed shows every section of a block; executive only the first, capped', () => {

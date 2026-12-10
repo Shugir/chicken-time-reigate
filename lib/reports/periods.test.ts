@@ -38,7 +38,7 @@ describe('day boundaries', () => {
   })
 })
 
-import { bucketKeys, bucketLabel, bucketOf, londonYmd, mondayOf, resolveHubPeriod, taxYearLabel, taxYearRange, defaultHubPeriod } from './periods'
+import { bucketKeys, bucketLabel, bucketOf, londonYmd, mondayOf, resolveHubPeriod, taxYearLabel, taxYearRange, defaultHubPeriod, shiftHubPeriod, canShiftForward, customShortcut, hubPeriodLabel, HUB_PRESETS, type HubPeriod } from './periods'
 
 describe('Europe/London bucketing across clock changes', () => {
   it('a late-night BST order belongs to the London day, not the UTC day', () => {
@@ -89,10 +89,59 @@ describe('tax years and the hub period control', () => {
     const p = { ...defaultHubPeriod(new Date('2026-12-10T12:00:00Z')) }
     expect(p.taxYear).toBe(2026)
     expect(resolveHubPeriod({ ...p, preset: 'day', day: '2026-12-09' })).toEqual({ from: '2026-12-09', to: '2026-12-09', bucket: 'day' })
-    expect(resolveHubPeriod({ ...p, preset: 'weekly' })).toEqual({ from: '2026-12-01', to: '2026-12-31', bucket: 'week' })
+    expect(resolveHubPeriod({ ...p, preset: 'weekly' })).toEqual({ from: '2026-12-07', to: '2026-12-13', bucket: 'day' })
     expect(resolveHubPeriod({ ...p, preset: 'annual', year: 2025 })).toEqual({ from: '2025-01-01', to: '2025-12-31', bucket: 'month' })
     expect(resolveHubPeriod({ ...p, preset: 'tax_year', taxYear: 2025 })).toEqual({ from: '2025-04-06', to: '2026-04-05', bucket: 'month' })
     expect(resolveHubPeriod({ ...p, preset: 'custom', from: '2026-01-01', to: '2026-01-31' }).bucket).toBe('day')
     expect(resolveHubPeriod({ ...p, preset: 'custom', from: '2026-01-01', to: '2026-06-30' }).bucket).toBe('month')
+  })
+})
+
+describe('switching presets gives each its own UK window', () => {
+  const now = new Date('2026-12-10T12:00:00Z') // Thursday
+  const base = defaultHubPeriod(now)
+  const at = (preset: HubPeriod['preset']) => ({ ...base, preset })
+
+  it('every preset resolves to a distinct from/to (the bug: Daily/Weekly/Monthly all read 1–31 Dec)', () => {
+    const ranges = HUB_PRESETS.filter((p) => p !== 'day').map((p) => resolveHubPeriod(at(p)))
+    expect(ranges.map((r) => `${r.from}|${r.to}`)).toEqual([
+      '2026-12-10|2026-12-10', // Daily
+      '2026-12-07|2026-12-13', // Weekly Mon–Sun
+      '2026-12-01|2026-12-31', // Monthly
+      '2026-01-01|2026-12-31', // Annual
+      '2026-04-06|2027-04-05', // UK tax year
+      '2026-12-01|2026-12-31', // Custom (defaults to this month, editable)
+    ])
+    expect(new Set(ranges.slice(0, 5).map((r) => `${r.from}|${r.to}`)).size).toBe(5)
+    expect(resolveHubPeriod(at('annual')).bucket).toBe('month')
+    expect(resolveHubPeriod(at('weekly')).bucket).toBe('day')
+  })
+
+  it('Prev/Next step one window of the same kind', () => {
+    const step = (preset: HubPeriod['preset'], dir: -1 | 1) => resolveHubPeriod({ ...at(preset), ...shiftHubPeriod(at(preset), dir) })
+    expect(step('daily', -1)).toMatchObject({ from: '2026-12-09', to: '2026-12-09' })
+    expect(step('weekly', -1)).toMatchObject({ from: '2026-11-30', to: '2026-12-06' })
+    expect(step('monthly', -1)).toMatchObject({ from: '2026-11-01', to: '2026-11-30' })
+    expect(step('annual', -1)).toMatchObject({ from: '2025-01-01', to: '2025-12-31' })
+    expect(step('tax_year', -1)).toMatchObject({ from: '2025-04-06', to: '2026-04-05' })
+    expect(step('custom', -1)).toMatchObject({ from: '2026-10-31', to: '2026-11-30' })
+    expect(shiftHubPeriod({ ...base, preset: 'monthly', day: '2027-01-31' }, 1)).toEqual({ day: '2027-02-28' })
+  })
+
+  it('Next stops at the current window; shortcuts are London days', () => {
+    expect(canShiftForward(at('daily'), now)).toBe(false)
+    expect(canShiftForward({ ...at('daily'), day: '2026-12-09' }, now)).toBe(true)
+    expect(canShiftForward(at('weekly'), now)).toBe(false)
+    expect(customShortcut('yesterday', now)).toEqual({ from: '2026-12-09', to: '2026-12-09' })
+    expect(customShortcut('last7', now)).toEqual({ from: '2026-12-04', to: '2026-12-10' })
+    expect(customShortcut('last30', now)).toEqual({ from: '2026-11-11', to: '2026-12-10' })
+    expect(customShortcut('last_month', now)).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+  })
+
+  it('labels the loaded window unmistakably', () => {
+    expect(hubPeriodLabel(at('weekly'))).toBe('Mon 7 Dec – Sun 13 Dec 2026 · Weekly')
+    expect(hubPeriodLabel(at('daily'))).toBe('Thu 10 Dec 2026 · Daily')
+    expect(hubPeriodLabel(at('annual'))).toBe('1 Jan – 31 Dec 2026 · Annual')
+    expect(hubPeriodLabel(at('tax_year'))).toBe('6 Apr 2026 – 5 Apr 2027 · UK tax year 2026/27')
   })
 })

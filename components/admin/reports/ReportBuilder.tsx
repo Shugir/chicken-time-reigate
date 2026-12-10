@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, Copy, Download, FileText, Loader2, Plus, Save, Spar
 import { PrintPortal, usePrintOnce } from '@/components/admin/receipts/PrintPortal'
 import { Switch, inputClass } from '@/components/admin/settings/settings-ui'
 import { reportCsv, type ReportMeta, type StoreHeader } from '@/lib/reports/doc'
-import { resolveHubPeriod, type HubPeriod } from '@/lib/reports/periods'
+import { hubPeriodLabel, resolveHubPeriod, type HubPeriod } from '@/lib/reports/periods'
 import {
   BLOCK_LABELS, KPI_KEYS, KPI_LABELS, LIMITS, PAPER_WIDTH, SALES_BUCKETS, STARTER_PRESETS, addBlock, availableBlocks, composeReport,
   moveBlock, pageClass, parseConfig, periodFromPick, pickFromPeriod, removeBlock,
@@ -38,7 +38,8 @@ export function ReportBuilder() {
   const range = resolveHubPeriod(period)
   const valid = !!range.from && !!range.to && range.from <= range.to
   const key = new URLSearchParams({ from: range.from, to: range.to, bucket: range.bucket }).toString()
-  const ready = data && data.key === key && 'parts' in data ? data : null
+  const loaded = data && data.key === key && 'parts' in data ? data : null
+  const ready = loaded ? { ...loaded, meta: { ...loaded.meta, rangeLabel: hubPeriodLabel(period) } } : null
   const error = data && data.key === key && 'error' in data ? data.error : null
   const report = ready ? composeReport({ ...config, period: pickFromPeriod(period) }, ready.parts, ready.store) : null
 
@@ -193,8 +194,8 @@ export function ReportBuilder() {
 
       <section className={card} aria-labelledby="b-period">
         <h2 id="b-period" className={heading}>Period</h2>
-        <PeriodControl period={period} onChange={(p) => setPeriod((x) => ({ ...x, ...p }))} valid={valid} />
-        <p className="text-xs text-zinc-500">Saved templates remember the preset; Daily, Weekly and Monthly reopen on the current month.</p>
+        <PeriodControl period={period} onChange={(p) => setPeriod((x) => ({ ...x, ...p }))} valid={valid} loading={valid && !ready && !error} />
+        <p className="text-xs text-zinc-500">Saved templates remember the preset: Daily, Weekly and Monthly reopen on the current day, week or month.</p>
       </section>
 
       <section className={card} aria-labelledby="b-blocks">

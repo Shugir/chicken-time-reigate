@@ -60,8 +60,49 @@ export interface PaidOrderFields {
 export const chargedThenCancelled = (o: PaidOrderFields) =>
   o.status === 'cancelled' && !!o.stripe_payment_intent_id && (!!o.accepted_at || Number(o.refunded_amount ?? 0) > 0)
 
-/** The one revenue rule shared by the Dashboard, Analytics and Reports. */
-export const isMoneyTaken = (o: PaidOrderFields) => countsAsRevenue(o.status) || chargedThenCancelled(o)
+/** The one paid-sale rule shared by the Dashboard, Analytics and Reports. */
+export const isPaidSale = (o: PaidOrderFields) => countsAsRevenue(o.status) || chargedThenCancelled(o)
+
+export interface SaleRow extends PaidOrderFields { total_amount: number | string; created_at: string }
+/** A completed refund. `orders.created_at` is when the refunded order was placed. */
+export interface ProcessedRefund { amount_pence: number; created_at: string; orders?: { created_at?: string | null } | null }
+export interface WindowMoney {
+  /** Paid sales placed in the window. */
+  orders: number
+  /** Gross sales (inc. VAT), in pence: what paid orders placed in the window were charged. */
+  gross: number
+  /** Refunds processed in the window, in pence, whichever day their order was placed. */
+  refunds: number
+  /** Net sales (inc. VAT) = gross − refunds. */
+  net: number
+  /** The part of `refunds` for orders placed before the window. */
+  earlierRefunds: number
+}
+
+const toPence = (v: number | string | null | undefined) => {
+  const n = Math.round(Number(v ?? 0) * 100)
+  return Number.isFinite(n) ? n : 0
+}
+const inWindow = (iso: string, startIso: string, endIso: string) => {
+  const t = Date.parse(iso)
+  return t >= Date.parse(startIso) && t < Date.parse(endIso)
+}
+
+/**
+ * Money for one window [startIso, endIso) on the Stripe payout basis: sales count when the
+ * order was placed, refunds when they were processed, so a closed day never changes later.
+ */
+export function windowMoney(orders: SaleRow[], refunds: ProcessedRefund[], startIso: string, endIso: string): WindowMoney {
+  const sales = orders.filter((o) => isPaidSale(o) && inWindow(o.created_at, startIso, endIso))
+  const done = refunds.filter((r) => inWindow(r.created_at, startIso, endIso))
+  const gross = sales.reduce((s, o) => s + toPence(o.total_amount), 0)
+  const refunded = done.reduce((s, r) => s + r.amount_pence, 0)
+  return { orders: sales.length, gross, refunds: refunded, net: gross - refunded, earlierRefunds: earlierRefunds(done, startIso) }
+}
+
+/** Refunds (already in the window) for orders placed before `startIso`. */
+export const earlierRefunds = (refunds: ProcessedRefund[], startIso: string) =>
+  refunds.filter((r) => r.orders?.created_at && Date.parse(r.orders.created_at) < Date.parse(startIso)).reduce((s, r) => s + r.amount_pence, 0)
 
 /**
  * The Dispatch inbox (app/api/admin/dispatch/route.ts): delivery orders the kitchen has

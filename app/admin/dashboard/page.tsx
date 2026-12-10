@@ -41,6 +41,8 @@ interface DashboardData {
   revenue_today: number
   revenue_yesterday: number
   refunded_today?: number
+  refunded_today_earlier?: number
+  gross_today?: number
   orders_today: number
   orders_today_confirmed: number
   orders_yesterday: number
@@ -283,12 +285,19 @@ export default function DashboardPage() {
           {/* ── KPIs ── */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
             <KpiCard
-              label={data?.refunded_today ? `Net revenue today (−${gbp(data.refunded_today)} refunds)` : 'Revenue today'}
+              label={data?.refunded_today ? `Net sales today (inc. VAT, −${gbp(data.refunded_today)} refunds)` : 'Net sales today (inc. VAT)'}
               value={data ? gbp(data.revenue_today) : '—'}
               icon={TrendingUp}
               accent="emerald"
               loading={loading}
-              footer={loading ? <span className="text-[11px] text-zinc-600">—</span> : <Delta value={revenueDelta} />}
+              footer={loading ? <span className="text-[11px] text-zinc-600">—</span> : (
+                <span className="flex flex-col gap-1">
+                  <Delta value={revenueDelta} />
+                  {!!data?.refunded_today_earlier && (
+                    <span className="text-[11px] text-zinc-400 tabular-nums">Includes {gbp(data.refunded_today_earlier)} refunded today for orders from earlier dates</span>
+                  )}
+                </span>
+              )}
             />
             <KpiCard
               label="Orders today"

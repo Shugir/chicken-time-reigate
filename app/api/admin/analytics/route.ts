@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { ABANDONED_STATUS, isMoneyTaken } from '@/lib/admin/pipeline'
-import { netOf } from '@/lib/refunds/refund-math'
+import { ABANDONED_STATUS, isPaidSale, windowMoney, type ProcessedRefund } from '@/lib/admin/pipeline'
+import { addDays, londonDayStartIso, londonToday } from '@/lib/reports/periods'
 
 export const dynamic = 'force-dynamic'
 
 const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' })
+const londonHour = (iso: string) => Number(hourFormat.format(new Date(iso)))
 
 async function getAnalyticsUser() {
   const cookieStore = await cookies()
@@ -36,27 +38,39 @@ export async function GET(request: NextRequest) {
   // Support "today" shorthand
   const days = rawDays === 'today' ? 1 : Math.min(Math.max(parseInt(rawDays), 1), 90)
 
-  const since = new Date()
-  since.setDate(since.getDate() - (days - 1))
-  since.setHours(0, 0, 0, 0)
+  // UK shop days (Europe/London), the same as the Dashboard and Reports.
+  const todayYmd = londonToday(new Date())
+  const dayKeys  = Array.from({ length: days }, (_, i) => addDays(todayYmd, i - (days - 1)))
+  const sinceIso = londonDayStartIso(dayKeys[0])
+  const endIso   = londonDayStartIso(addDays(todayYmd, 1))
 
-  const { data: orders } = await supabaseAdmin
-    .from('orders')
-    .select('id, status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, created_at, order_type, order_items(item_name, quantity, unit_price)')
-    .gte('created_at', since.toISOString())
-    .order('created_at', { ascending: true })
+  const [{ data: orders }, { data: refundRows }] = await Promise.all([
+    supabaseAdmin
+      .from('orders')
+      .select('id, status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, created_at, order_type, order_items(item_name, quantity, unit_price)')
+      .gte('created_at', sinceIso)
+      .order('created_at', { ascending: true }),
+    // Refunds count when processed (Stripe payout basis), whichever day the order was placed.
+    supabaseAdmin
+      .from('refunds')
+      .select('amount_pence, created_at, orders ( created_at )')
+      .eq('status', 'succeeded')
+      .gte('created_at', sinceIso),
+  ])
+  const refunds = (refundRows ?? []) as unknown as ProcessedRefund[]
 
-  // Abandoned checkouts are not orders; revenue is money actually taken (lib/admin/pipeline).
+  // Abandoned checkouts are not orders; paid sales follow the shared rule (lib/admin/pipeline).
   const all       = (orders ?? []).filter(o => o.status !== ABANDONED_STATUS)
-  const confirmed = all.filter(isMoneyTaken)
+  const confirmed = all.filter(isPaidSale)
 
   // ── Summary ────────────────────────────────────────────────────────────────
-  // Net revenue: what was charged less what has been refunded since.
-  const gross_revenue   = confirmed.reduce((s, o) => s + Number(o.total_amount), 0)
-  const total_refunded  = confirmed.reduce((s, o) => s + Number(o.refunded_amount ?? 0), 0)
-  const total_revenue   = confirmed.reduce((s, o) => s + netOf(o), 0)
-  const total_orders    = confirmed.length
-  const avg_order_value = total_orders > 0 ? total_revenue / total_orders : 0
+  // Net sales (inc. VAT) = gross sales placed in the period − refunds processed in it.
+  const money           = windowMoney(all, refunds, sinceIso, endIso)
+  const gross_revenue   = money.gross / 100
+  const total_refunded  = money.refunds / 100
+  const total_revenue   = money.net / 100
+  const total_orders    = money.orders
+  const avg_order_value = total_orders > 0 ? gross_revenue / total_orders : 0
   const delivered       = all.filter(o => o.status === 'delivered' || (o as Record<string, unknown>).delivery_status === 'delivered').length
   const completion_rate = all.length > 0 ? Math.round((delivered / all.length) * 100) : 0
 
@@ -71,29 +85,10 @@ export async function GET(request: NextRequest) {
   ]
 
   // ── Daily (fill zeros for every day in range) ──────────────────────────────
-  const dailyMap = new Map<string, { revenue: number; orders: number }>()
-  for (let i = 0; i < days; i++) {
-    const d = new Date(since)
-    d.setDate(d.getDate() + i)
-    dailyMap.set(d.toISOString().slice(0, 10), { revenue: 0, orders: 0 })
-  }
-  // Always include today
-  dailyMap.set(new Date().toISOString().slice(0, 10), dailyMap.get(new Date().toISOString().slice(0, 10)) ?? { revenue: 0, orders: 0 })
-
-  for (const o of confirmed) {
-    const key      = o.created_at.slice(0, 10)
-    const existing = dailyMap.get(key)
-    if (existing) {
-      existing.revenue += netOf(o)
-      existing.orders  += 1
-    }
-  }
-
-  const daily = Array.from(dailyMap.entries()).map(([date, v]) => ({
-    date,
-    revenue: Math.round(v.revenue * 100) / 100,
-    orders:  v.orders,
-  }))
+  const daily = dayKeys.map((date) => {
+    const m = windowMoney(all, refunds, londonDayStartIso(date), londonDayStartIso(addDays(date, 1)))
+    return { date, revenue: m.net / 100, orders: m.orders }
+  })
 
   // ── Top items (by quantity sold, top 5) ────────────────────────────────────
   const itemMap = new Map<string, { revenue: number; quantity: number }>()
@@ -134,15 +129,11 @@ export async function GET(request: NextRequest) {
   const dowCountMap: number[] = Array(7).fill(0)
   const dowOrderMap: number[] = Array(7).fill(0)
 
-  for (const o of confirmed) {
-    const dow = new Date(o.created_at).getDay()
-    dowRevMap[dow]   += netOf(o)
-    dowOrderMap[dow] += 1
-  }
-  for (let i = 0; i < days; i++) {
-    const d = new Date(since)
-    d.setDate(d.getDate() + i)
-    dowCountMap[d.getDay()] += 1
+  for (const d of daily) {
+    const dow = new Date(`${d.date}T00:00:00Z`).getUTCDay()
+    dowRevMap[dow]   += d.revenue
+    dowOrderMap[dow] += d.orders
+    dowCountMap[dow] += 1
   }
 
   const dow_revenue = DOW_LABELS.map((label, dow) => ({
@@ -154,7 +145,7 @@ export async function GET(request: NextRequest) {
 
   // ── Hourly distribution ────────────────────────────────────────────────────
   const hourMap: number[] = Array(24).fill(0)
-  for (const o of confirmed) hourMap[new Date(o.created_at).getHours()] += 1
+  for (const o of confirmed) hourMap[londonHour(o.created_at)] += 1
   const hourly_orders = hourMap.map((orders, hour) => ({ hour, orders }))
 
   return NextResponse.json({

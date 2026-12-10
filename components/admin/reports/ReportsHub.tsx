@@ -5,7 +5,7 @@ import toast from 'react-hot-toast'
 import { AlertTriangle, Download, FileText, Loader2, ReceiptText, RefreshCw, Router } from 'lucide-react'
 import { PrintPortal, usePrintOnce } from '@/components/admin/receipts/PrintPortal'
 import { formatCell, reportCsv, type ReportDoc, type ReportId, type ReportMeta, type StoreHeader } from '@/lib/reports/doc'
-import { defaultHubPeriod, resolveHubPeriod, type HubPeriod } from '@/lib/reports/periods'
+import { defaultHubPeriod, hubPeriodLabel, resolveHubPeriod, type HubPeriod } from '@/lib/reports/periods'
 import { ReportA4, ReportThermal } from './ReportPrint'
 import { PeriodControl, actionClass, pillClass } from './PeriodControl'
 
@@ -39,7 +39,11 @@ export function ReportsHub() {
   const query = new URLSearchParams({ report: tab, from: range.from, to: range.to, bucket: range.bucket }).toString()
   const key = `${query}|${reloads}`
   const loading = valid && loaded?.key !== key
-  const ready = loaded && loaded.key === key && 'doc' in loaded ? loaded : null
+  const fresh = loaded && loaded.key === key && 'doc' in loaded ? loaded : null
+  // The printed/exported window names the preset too, e.g. "Mon 7 Dec – Sun 13 Dec 2026 · Weekly".
+  const ready = fresh ? { ...fresh, meta: { ...fresh.meta, rangeLabel: hubPeriodLabel(effective) } } : null
+  // While a new period loads, keep the last report on screen (dimmed) instead of a blank spinner.
+  const stale = !ready && loaded && 'doc' in loaded ? loaded : null
   const error = loaded && loaded.key === key && 'error' in loaded ? loaded.error : null
 
   // State only changes from the fetch callbacks; a stale response is dropped.
@@ -117,7 +121,7 @@ export function ReportsHub() {
       </div>
 
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 sm:p-5">
-        <PeriodControl period={period} onChange={set} dayOnly={tab === 'day_end'} valid={valid} />
+        <PeriodControl period={period} onChange={set} dayOnly={tab === 'day_end'} valid={valid} loading={loading} />
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -142,10 +146,12 @@ export function ReportsHub() {
           {error}
           <button type="button" onClick={() => setReloads((n) => n + 1)} className="min-h-11 rounded-lg border border-white/10 px-3 text-zinc-200 hover:bg-white/5">Try again</button>
         </div>
-      ) : loading || !ready ? (
-        <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-zinc-500" aria-label="Loading report" /></div>
-      ) : (
+      ) : ready ? (
         <ReportScreen doc={ready.doc} meta={ready.meta} />
+      ) : stale && loading ? (
+        <div aria-busy="true" className="opacity-50 transition-opacity pointer-events-none"><ReportScreen doc={stale.doc} meta={{ ...stale.meta, rangeLabel: 'Updating…' }} /></div>
+      ) : (
+        <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-zinc-500" aria-label="Loading report" /></div>
       )}
 
       {ready && (

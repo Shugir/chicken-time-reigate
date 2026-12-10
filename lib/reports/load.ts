@@ -42,7 +42,7 @@ export async function loadReportInput(report: ReportId, range: DateRange, bucket
     fetchAll<ReportOrder>((a, b) => supabaseAdmin.from('orders').select(select).neq('status', 'pending')
       .gte('created_at', start).lt('created_at', end).order('created_at').range(a, b) as unknown as ReturnType<Page<ReportOrder>>),
     fetchAll<ReportRefund>((a, b) => supabaseAdmin.from('refunds')
-      .select('id, created_at, amount_pence, refund_type, reason, issued_by_email, stripe_refund_id, orders ( short_ref, customer_name )')
+      .select('id, created_at, amount_pence, refund_type, reason, issued_by_email, stripe_refund_id, orders ( short_ref, customer_name, created_at )')
       .eq('status', 'succeeded').gte('created_at', start).lt('created_at', end).order('created_at').range(a, b) as unknown as ReturnType<Page<ReportRefund>>),
     fetchAll<ReportExpense>((a, b) => supabaseAdmin.from('expenses').select('expense_date, category, amount_pence, vat_pence')
       .gte('expense_date', range.from).lte('expense_date', range.to).order('expense_date').range(a, b)),
