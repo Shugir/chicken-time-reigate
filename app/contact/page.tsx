@@ -4,6 +4,7 @@ import { JsonLd } from '@/components/seo/JsonLd'
 import { buildFaqSchema } from '@/lib/seo/jsonld'
 import { loadSeoContext, pageMetadata } from '@/lib/seo/page-seo'
 import { toPublicMarketing } from '@/lib/marketing/public'
+import { getPublicFaqs } from '@/lib/marketing/faqs-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,12 +27,13 @@ export async function generateMetadata(): Promise<Metadata> {
  * Contact page plus the editable FAQ.
  *
  * The FAQ renders visibly here AND as FAQPage structured data, because Google
- * requires the two to match. Marketing settings decide both, so clearing the
- * list removes the section and the schema together.
+ * requires the two to match. Published marketing_faqs rows decide both (the
+ * older marketing_settings.faq list until the table has rows), so unpublishing
+ * every question removes the section and the schema together.
  */
 export default async function ContactPage() {
   const context = await loadSeoContext()
-  const faq = context.settings.faq
+  const faq = await getPublicFaqs(context.settings.faq)
   const faqSchema = buildFaqSchema(faq)
 
   return (

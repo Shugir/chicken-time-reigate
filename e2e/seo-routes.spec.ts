@@ -47,3 +47,23 @@ test('sitemap entries carry lastmod and priority', async ({ request }) => {
   expect(xml).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}/)
   expect(xml).toMatch(/<priority>/)
 })
+
+test('/robots.txt names the AI search and training crawlers and blocks dispatch', async ({ request }) => {
+  const body = await (await request.get('/robots.txt')).text()
+  for (const bot of ['OAI-SearchBot', 'PerplexityBot', 'Claude-SearchBot', 'GPTBot', 'ClaudeBot', 'Google-Extended', 'CCBot', 'Bytespider']) {
+    expect(body, `robots names ${bot}`).toContain(`User-Agent: ${bot}`)
+  }
+  expect(body).toContain('Disallow: /dispatch')
+  expect(body).toContain('Allow: /llms.txt')
+})
+
+test('/llms.txt is markdown with order links, or a clean 404 when switched off', async ({ request }) => {
+  const res = await request.get('/llms.txt')
+  expect([200, 404]).toContain(res.status())
+  if (res.status() === 404) return
+  expect(res.headers()['content-type']).toBe('text/markdown; charset=utf-8')
+  const body = await res.text()
+  expect(body.startsWith('# ')).toBe(true)
+  expect(body).toMatch(/\[Order online\]\(https?:\/\/[^)]+\/order\)/)
+  expect(body).not.toMatch(/01737 000 000|High Street/)
+})

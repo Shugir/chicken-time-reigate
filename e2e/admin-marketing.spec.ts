@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 /**
  * Admin Marketing Tools: Social & Tracking (/admin/marketing), SEO, AEO & GEO
- * (/admin/marketing/seo) and the AI Visibility placeholder.
+ * (/admin/marketing/seo) and the AI Visibility Check audit.
  *
  * /admin is behind the Supabase auth proxy. For a local run we seed the
  * session through the sign-in page with the owner credentials from the
@@ -36,11 +36,11 @@ test.describe('Admin Marketing panel', () => {
     await expect(link.first()).toBeAttached()
   })
 
-  test('renders the Business and SEO tabs', async ({ page }) => {
+  test('renders the Search & AI, Business and SEO tabs', async ({ page }) => {
     const tabs = page.getByRole('tablist', { name: /marketing settings sections/i })
     await expect(tabs).toBeVisible()
 
-    for (const name of [/business & aeo/i, /seo overrides/i]) {
+    for (const name of [/search & ai/i, /business & aeo/i, /seo overrides/i]) {
       await expect(page.getByRole('tab', { name })).toBeVisible()
     }
     // Analytics moved to the Pixels card on Social & Tracking.
@@ -48,6 +48,7 @@ test.describe('Admin Marketing panel', () => {
   })
 
   test('business tab shows read-only hours and links to Store Settings', async ({ page }) => {
+    await page.getByRole('tab', { name: /business & aeo/i }).click()
     await expect(page.getByRole('heading', { name: /business identity/i })).toBeVisible()
     await expect(page.getByRole('heading', { name: /opening hours/i })).toBeVisible()
     await expect(page.getByRole('link', { name: /edit hours in store settings/i })).toBeVisible()
@@ -57,14 +58,29 @@ test.describe('Admin Marketing panel', () => {
     await expect(hoursCard.locator('input[type="time"]')).toHaveCount(0)
   })
 
-  test('FAQ editor adds and removes a row', async ({ page }) => {
-    const before = await page.locator('input[placeholder="Do you deliver to my area?"]').count()
-    await page.getByRole('button', { name: /add question/i }).click()
-    await expect(page.locator('input[placeholder="Do you deliver to my area?"]')).toHaveCount(before + 1)
+  test('Search & AI shows meta tags, GEO profile, crawler switches and the FAQ manager', async ({ page }) => {
+    for (const name of [/seo meta tags/i, /local business & geo profile/i, /ai crawlers & \/llms\.txt/i, /aeo faq manager/i]) {
+      await expect(page.getByRole('heading', { name })).toBeVisible()
+    }
+    await expect(page.getByRole('switch', { name: /allow ai search engines/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /add starter takeaway faqs/i })).toBeVisible()
+  })
 
-    const removeButtons = page.getByRole('button', { name: /remove question/i })
-    await removeButtons.last().click()
-    await expect(page.locator('input[placeholder="Do you deliver to my area?"]')).toHaveCount(before)
+  test('editing a meta title updates the snippet preview and Discard resets it', async ({ page }) => {
+    const title = page.locator('#seo_home_title')
+    const before = await title.inputValue()
+    await title.fill('E2E preview title for Chicken Time Reigate')
+    await expect(page.getByRole('figure', { name: /google search result preview/i }).first()).toContainText('E2E preview title')
+    await expect(page.getByText(/unsaved changes: 1 setting/i)).toBeVisible()
+    await page.getByRole('button', { name: /discard/i }).click()
+    await expect(title).toHaveValue(before)
+  })
+
+  test('FAQ manager opens and cancels the add form without saving', async ({ page }) => {
+    await page.getByRole('button', { name: /^add question$/i }).click()
+    await expect(page.locator('#faq-new-q')).toBeVisible()
+    await page.getByRole('button', { name: /^cancel$/i }).click()
+    await expect(page.locator('#faq-new-q')).toHaveCount(0)
   })
 
   test('Social & Tracking shows every card and the cookie note', async ({ page }) => {
@@ -93,10 +109,16 @@ test.describe('Admin Marketing panel', () => {
     await page.getByRole('button', { name: /discard/i }).click()
   })
 
-  test('AI Visibility Check shows the coming-soon state', async ({ page }) => {
+  test('AI Visibility Check runs the live audit and re-runs it', async ({ page }) => {
     await page.goto('/admin/marketing/visibility', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: /ai visibility check/i })).toBeVisible()
-    await expect(page.getByText(/coming soon/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: /\d+ \/ \d+ checks passed/i })).toBeVisible()
+    for (const name of [/^seo$/i, /^aeo$/i, /^geo \/ ai$/i, /^social & tracking$/i, /verify externally/i]) {
+      await expect(page.getByRole('heading', { name })).toBeVisible()
+    }
+    const res = page.waitForResponse((r) => r.url().includes('/api/admin/marketing/visibility-audit') && r.status() === 200)
+    await page.getByRole('button', { name: /re-run audit/i }).click()
+    await res
   })
 
   test('saving an override persists after reload', async ({ page }) => {
@@ -151,7 +173,7 @@ test.describe('Admin Marketing panel responsive', () => {
 
       await page.goto('/admin/marketing/seo', { waitUntil: 'domcontentloaded' })
       // Every tab must render without horizontal scroll.
-      for (const tab of [/business & aeo/i, /seo overrides/i]) {
+      for (const tab of [/search & ai/i, /business & aeo/i, /seo overrides/i]) {
         // The tablist sits inside the content area at every width; the sidebar
         // drawer must stay closed or it covers the panel.
         await page.getByRole('tab', { name: tab }).click()

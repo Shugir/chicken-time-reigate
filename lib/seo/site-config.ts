@@ -8,9 +8,14 @@
 
 const FALLBACK = 'http://localhost:3000'
 
+/** The live storefront's canonical origin. The visibility audit checks against it. */
+export const CANONICAL_SITE_URL = 'https://newchickentime.com'
+
 export function getSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim()
-  if (!raw) return FALLBACK
+  // A production deploy with the variable missing must still emit the real
+  // domain, never localhost, in canonicals, robots.txt and the sitemap.
+  if (!raw) return process.env.VERCEL_ENV === 'production' ? CANONICAL_SITE_URL : FALLBACK
   // Trailing slashes would produce "//deals" once a path is joined.
   return raw.replace(/\/+$/, '')
 }

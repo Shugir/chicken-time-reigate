@@ -325,33 +325,31 @@ export default function ContactPageClient({ faq = [], socials = [] }: { faq?: Fa
         </div>
       </main>
 
-      {/* FAQ: rendered from marketing_settings.faq, which also feeds the FAQPage
-          JSON-LD on this page. Both disappear together when the list is empty. */}
+      {/* FAQ: published marketing_faqs, the same list that feeds the FAQPage JSON-LD
+          on this page. Collapsible, but every answer is in the HTML for crawlers. */}
       {faq.length > 0 && (
-        <section aria-labelledby="faq-heading" className="max-w-6xl mx-auto px-6 pb-16">
-          <div className="bg-[#171515] border border-white/8 rounded-2xl p-8">
+        <section aria-labelledby="faq-heading" className="max-w-6xl mx-auto px-4 sm:px-6 pb-16">
+          <div className="bg-[#171515] border border-white/8 rounded-2xl p-5 sm:p-8">
             <h2
               id="faq-heading"
               className="text-white mb-1"
               style={{ fontFamily: 'var(--font-oswald)', fontSize: '28px', fontWeight: 700, letterSpacing: '0.02em' }}
             >
-              FREQUENTLY ASKED
+              FREQUENTLY ASKED QUESTIONS
             </h2>
-            <p className="text-zinc-400 mb-6">Delivery, allergens, opening hours and ordering.</p>
+            <p className="text-zinc-400 mb-4">Delivery, allergens, opening hours and ordering.</p>
 
-            <dl className="divide-y divide-white/8">
-              {faq.map((item) => (
-                <div key={item.question} className="py-4">
-                  <dt className="flex items-start gap-2 font-bold text-white">
-                    <ChevronDown size={16} className="mt-0.5 shrink-0 text-brand-red" aria-hidden="true" />
+            <div className="divide-y divide-white/8">
+              {faq.map((item, i) => (
+                <details key={item.question} open={i === 0} className="group py-1">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3 font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red [&::-webkit-details-marker]:hidden">
                     <span>{item.question}</span>
-                  </dt>
-                  <dd className="mt-2 pl-6 leading-relaxed text-zinc-400 whitespace-pre-line">
-                    {item.answer}
-                  </dd>
-                </div>
+                    <ChevronDown size={18} className="shrink-0 text-brand-red transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </summary>
+                  <p className="pb-4 pr-8 leading-relaxed text-zinc-400 whitespace-pre-line">{item.answer}</p>
+                </details>
               ))}
-            </dl>
+            </div>
           </div>
         </section>
       )}

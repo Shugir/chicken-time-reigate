@@ -2,11 +2,13 @@ import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import AccessDenied from '@/components/admin/access-denied'
 import { getMarketingSettings, getStoreBasics } from '@/lib/marketing-settings-server'
 import { MarketingTabs } from '@/components/admin/marketing/MarketingTabs'
+import { listFaqs } from '@/lib/marketing/faqs-server'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * SEO, AEO & GEO: the Business and SEO tabs (moved here from /admin/marketing).
+ * SEO, AEO & GEO: Search & AI (meta tags, GEO profile, crawlers, FAQs), plus the
+ * Business and SEO Overrides tabs moved here from /admin/marketing.
  *
  * Server component: it gates on the Marketing permission (owners always pass),
  * and reads store_settings so the Business tab can point at the existing hours
@@ -18,7 +20,7 @@ export default async function MarketingSeoPage() {
     return <AccessDenied />
   }
 
-  const [settings, store] = await Promise.all([getMarketingSettings(), getStoreBasics()])
+  const [settings, store, faqs] = await Promise.all([getMarketingSettings(), getStoreBasics(), listFaqs()])
 
   return (
     <MarketingTabs
@@ -27,6 +29,7 @@ export default async function MarketingSeoPage() {
       storeAddress={store.store_address}
       storePhone={store.contact_phone}
       storeEmail={store.contact_email}
+      faqs={faqs.ok ? faqs.data : []}
     />
   )
 }

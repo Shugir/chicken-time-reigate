@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMetadata } from './metadata'
+import { buildMetadata, withPageCopy } from './metadata'
 import type { SeoOverride } from '../marketing-settings'
 
 const BASE = {
@@ -95,5 +95,29 @@ describe('buildMetadata', () => {
     const robots = buildMetadata({ ...BASE, overrides: {} }).robots as { index: boolean; follow: boolean }
     expect(robots.index).toBe(true)
     expect(robots.follow).toBe(true)
+  })
+})
+
+describe('withPageCopy', () => {
+  const blank = {
+    seo_overrides: { '/deals': { title: 'Old deals', ogImage: '/d.jpg' }, '/about': { title: 'About' } },
+    seo_home_title: null, seo_home_description: null,
+    seo_deals_title: null, seo_deals_description: null,
+    seo_menu_title: null, seo_menu_description: null,
+  }
+
+  it('leaves the overrides untouched when the page copy is blank', () => {
+    expect(withPageCopy(blank)).toEqual(blank.seo_overrides)
+  })
+
+  it('lets page copy beat the older override, keeping fields it does not set', () => {
+    const out = withPageCopy({ ...blank, seo_deals_title: 'Reigate Chicken Deals', seo_home_description: 'Home copy' })
+    expect(out['/deals']).toEqual({ title: 'Reigate Chicken Deals', ogImage: '/d.jpg' })
+    expect(out['/']).toEqual({ description: 'Home copy' })
+    expect(out['/about']).toEqual({ title: 'About' })
+  })
+
+  it('maps the menu copy onto /order', () => {
+    expect(withPageCopy({ ...blank, seo_menu_title: 'Menu' })['/order']).toEqual({ title: 'Menu' })
   })
 })

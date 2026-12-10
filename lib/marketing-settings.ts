@@ -131,6 +131,12 @@ export function normalizeFaq(value: unknown): FaqItem[] {
   return out
 }
 
+/** Splits a comma- or newline-separated admin field ("Reigate, Redhill, RH2") into trimmed, unique entries. */
+export function splitList(value: string | null | undefined): string[] {
+  if (!value) return []
+  return [...new Set(value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))]
+}
+
 /** Accepts JSONB and returns only the routes that carry at least one value. */
 export function normalizeOverrides(value: unknown): Record<string, SeoOverride> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}

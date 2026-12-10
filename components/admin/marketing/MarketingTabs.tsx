@@ -4,14 +4,25 @@ import { useState } from 'react'
 import AdminSidebar from '@/components/admin/admin-sidebar'
 import { BusinessTab } from './BusinessTab'
 import { SeoTab } from './SeoTab'
+import { SeoGeoForm } from './SeoGeoForm'
+import { FaqManager } from './FaqManager'
 import type { MarketingSettings } from '@/lib/marketing-settings'
+import type { MarketingFaq } from '@/lib/marketing/faqs'
 import type { BusinessHours } from '@/lib/store-status'
 
-type TabId = 'business' | 'seo'
+type TabId = 'search' | 'business' | 'seo'
 
 const TABS: Array<{ id: TabId; label: string; hint: string }> = [
-  { id: 'business',  label: 'Business & AEO', hint: 'Address, phone, FAQ' },
-  { id: 'seo',       label: 'SEO Overrides',  hint: 'Titles, descriptions, share image' },
+  { id: 'search',    label: 'Search & AI',    hint: 'Meta tags, GEO profile, crawlers, FAQs' },
+  { id: 'business',  label: 'Business & AEO', hint: 'Address, phone, opening hours' },
+  { id: 'seo',       label: 'SEO Overrides',  hint: 'Other pages, share images, robots' },
+]
+
+const SEARCH_SECTIONS = [
+  { id: 'meta', label: 'Meta tags' },
+  { id: 'profile', label: 'GEO profile' },
+  { id: 'crawlers', label: 'AI crawlers' },
+  { id: 'faqs', label: 'FAQs' },
 ]
 
 export function MarketingTabs({
@@ -20,14 +31,16 @@ export function MarketingTabs({
   storeAddress,
   storePhone,
   storeEmail,
+  faqs,
 }: {
   initial: MarketingSettings
+  faqs: MarketingFaq[]
   storeHours: BusinessHours | null
   storeAddress: string | null
   storePhone: string | null
   storeEmail: string | null
 }) {
-  const [tab, setTab] = useState<TabId>('business')
+  const [tab, setTab] = useState<TabId>('search')
 
   return (
     <div className="min-h-screen bg-zinc-950 text-white flex">
@@ -38,13 +51,13 @@ export function MarketingTabs({
           <div className="min-w-0">
             <h1 className="text-xl font-bold text-white">SEO, AEO &amp; GEO</h1>
             <p className="text-sm text-zinc-500 mt-0.5">
-              Business details for search and AI answers, plus page overrides. More tools arrive in the next update.
+              Page titles, local business facts, AI crawler access and the FAQs answer engines quote.
             </p>
           </div>
         </header>
 
         <div className="flex-1 min-w-0 px-4 sm:px-8 py-6 overflow-auto">
-          <div className="max-w-3xl">
+          <div className="max-w-5xl pb-36">
             {/* Tabs: role=tablist with arrow-key support so the panel is keyboard reachable */}
             <div
               role="tablist"
@@ -90,6 +103,23 @@ export function MarketingTabs({
               tabIndex={0}
               className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-600 rounded-lg"
             >
+              {tab === 'search' && (
+                <div className="space-y-6">
+                  <nav aria-label="Search and AI sections">
+                    <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      {SEARCH_SECTIONS.map((s) => (
+                        <li key={s.id} className="shrink-0">
+                          <a href={`#${s.id}`} className="inline-flex min-h-11 items-center px-3 rounded-lg text-sm font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red">
+                            {s.label}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                  <SeoGeoForm initial={initial} />
+                  <FaqManager initial={faqs} legacyCount={initial.faq.length} />
+                </div>
+              )}
               {tab === 'business' && (
                 <BusinessTab
                   initial={initial}

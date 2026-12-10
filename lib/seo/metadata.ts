@@ -10,7 +10,7 @@
 
 import type { Metadata } from 'next'
 import { absoluteUrl } from './site-config'
-import type { SeoOverride } from '../marketing-settings'
+import type { MarketingSettings, SeoOverride } from '../marketing-settings'
 
 export interface MetadataInput {
   siteUrl:     string
@@ -79,4 +79,30 @@ export function buildMetadata(input: MetadataInput): Metadata {
       follow: !privatePath,
     },
   }
+}
+
+/** The three pages whose copy is edited in SEO, AEO & GEO → SEO meta tags. */
+export const PAGE_COPY_COLUMNS = {
+  '/':      { title: 'seo_home_title',  description: 'seo_home_description' },
+  '/deals': { title: 'seo_deals_title', description: 'seo_deals_description' },
+  '/order': { title: 'seo_menu_title',  description: 'seo_menu_description' },
+} as const
+
+/**
+ * The route overrides with the page-copy columns layered on top: a filled
+ * seo_*_title / seo_*_description wins, a blank one leaves the older override
+ * (or the page's own fallback) in place.
+ */
+export function withPageCopy(
+  settings: Pick<MarketingSettings, 'seo_overrides' | 'seo_home_title' | 'seo_home_description'
+    | 'seo_deals_title' | 'seo_deals_description' | 'seo_menu_title' | 'seo_menu_description'>,
+): Record<string, SeoOverride> {
+  const out: Record<string, SeoOverride> = { ...settings.seo_overrides }
+  for (const [path, cols] of Object.entries(PAGE_COPY_COLUMNS)) {
+    const title = settings[cols.title]?.trim()
+    const description = settings[cols.description]?.trim()
+    if (!title && !description) continue
+    out[path] = { ...out[path], ...(title ? { title } : {}), ...(description ? { description } : {}) }
+  }
+  return out
 }

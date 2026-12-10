@@ -221,3 +221,31 @@ describe('schemaScript', () => {
     expect(out).not.toContain('\u2028')
   })
 })
+
+describe('buildRestaurantSchema: Part 2 fields', () => {
+  it('emits areaServed places, logo and sameAs when configured', () => {
+    const s = buildRestaurantSchema({
+      ...RESTAURANT,
+      logoUrl: '/logo.png',
+      areaServed: ['Reigate', 'Redhill', 'RH2'],
+      sameAs: ['https://www.instagram.com/chickentime'],
+    }) as any
+    expect(s.areaServed).toEqual([
+      { '@type': 'Place', name: 'Reigate' },
+      { '@type': 'Place', name: 'Redhill' },
+      { '@type': 'Place', name: 'RH2' },
+    ])
+    expect(s.logo).toBe('https://chickentime.co.uk/logo.png')
+    expect(s.sameAs).toEqual(['https://www.instagram.com/chickentime'])
+    expect(s.hasMenu).toBe('https://chickentime.co.uk/order')
+  })
+
+  it('invents nothing when contact data is missing: no address, phone or hours', () => {
+    const s = buildRestaurantSchema({ siteUrl: 'https://newchickentime.com', name: 'Chicken Time Reigate' }) as any
+    expect(s.address).toBeUndefined()
+    expect(s.telephone).toBeUndefined()
+    expect(s.openingHoursSpecification).toBeUndefined()
+    expect(s.areaServed).toBeUndefined()
+    expect(JSON.stringify(s)).not.toMatch(/000 000|High Street|VAT/)
+  })
+})

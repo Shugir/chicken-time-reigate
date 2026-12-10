@@ -8,7 +8,15 @@ STATUS: IN PROGRESS
   - Reused instead of new columns: `serves_cuisine` (spec cuisine_types), `gsc_verification`, `default_og_image_url`, `price_range`.
   - Storefront: social icons (Footer, Contact), floating WhatsApp (`lib/marketing/floating-whatsapp.ts` offsets), root `generateMetadata` (unstable_cache, tag `marketing-settings`, revalidate 300), UK cookie consent + consent-gated GA4/GTM/Meta/TikTok, events PageView/AddToCart/InitiateCheckout/Purchase (`lib/marketing/pixel-events.ts`), footer "Cookie settings" reset.
   - Tests: 1997 vitest passing. Playwright + admin-page visual check NOT run (needs login).
-- **Next: Part 2** (SEO, AEO & GEO + AI Visibility Check) — user sends spec after checking live Social & Tracking. Build on `/admin/marketing/seo` (extend, not blank) and `/admin/marketing/visibility`; read `serves_cuisine`; use `marketing_faqs`.
+- **Part 2 shipped (SEO, AEO & GEO + AI Visibility Check).** No migration. Pushed to master for Vercel redeploy.
+  - Endpoints: `app/robots.ts` (`lib/seo/robots.ts`: private disallow list repeated in every UA group; AI search bots open by default, training bots blocked by default, both toggleable), `app/sitemap.ts`, `app/llms.txt/route.ts` (`lib/seo/llms-txt*.ts`, live boosted menu + deals + published FAQs; 404 when `llms_txt_enabled` off).
+  - JSON-LD: site-wide `FastFoodRestaurant` in root layout (adds `logo`, `areaServed` from `service_areas`); Menu on /order unchanged; `FAQPage` + `<details>` FAQ on /contact from `marketing_faqs` (legacy `faq` jsonb used only while table empty).
+  - Page copy: `seo_home_*`/`seo_deals_*`/`seo_menu_*` win over `seo_overrides` (`withPageCopy`). Home/deals have `generateMetadata`. Prod with no env falls back to `CANONICAL_SITE_URL` https://newchickentime.com.
+  - Admin `/admin/marketing/seo`: new "Search & AI" tab (SeoGeoForm: meta tags + snippet preview, GEO profile, crawler/llms toggles; FaqManager: CRUD, reorder, publish, starter drafts, legacy import). Business tab lost price range/cuisines/FAQ (moved).
+  - Admin `/admin/marketing/visibility`: live 15-check audit (`lib/marketing/visibility-audit*.ts`, `GET /api/admin/marketing/visibility-audit`), Verify Externally card.
+  - APIs: `/api/admin/marketing/faqs`, `faqs/[id]`, `faqs/reorder`, `faqs/starter`, `visibility-audit` — all `requireMarketing` first.
+  - Verified: tsc 0, eslint 0 on touched files, vitest 2066/2066, next build 0; local browser check of robots/llms/admin pages at 375/768/desktop zero overflow. Playwright suite NOT run.
+  - Owner to-do on prod: confirm `NEXT_PUBLIC_SITE_URL` = https://newchickentime.com (audit flags mismatch), fill business summary/service areas, add/publish FAQs, re-run audit.
 - Known leftovers (accepted): AddToCart missed on hard load to /order after builder pages; Purchase retry cap 10s; GTM-only needs History Change trigger; TikTok history auto-tracking unverified.
 
 ## Goal

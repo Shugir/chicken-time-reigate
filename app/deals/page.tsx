@@ -1,9 +1,23 @@
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { DealsCartShell } from '@/components/Deals/DealsCartShell'
 import { DealBrowser } from '@/components/Deals/DealBrowser'
 import { getDealTree } from '@/lib/deal-tree-server'
+import { loadSeoContext, pageMetadata } from '@/lib/seo/page-seo'
 
 export const dynamic = 'force-dynamic'
+
+/** Title and description from SEO, AEO & GEO → SEO meta tags, with these as the fallback. */
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMetadata(
+    {
+      path: '/deals',
+      title: 'Deals & Bundles in Reigate',
+      description: 'Meal deals, family buckets and bundles from Chicken Time Reigate. Order online for delivery or collection.',
+    },
+    await loadSeoContext(),
+  )
+}
 
 /**
  * Every section's deals on one page, stacked in pure black edge to edge and

@@ -11,11 +11,12 @@
  */
 
 import type { Metadata } from 'next'
+import { unstable_cache } from 'next/cache'
 import { getMarketingSettings, getStoreBasics } from '../marketing-settings-server'
 import { getSiteUrl, absoluteUrl } from './site-config'
-import { buildMetadata } from './metadata'
+import { buildMetadata, withPageCopy } from './metadata'
 import { buildRestaurantSchema, type RestaurantInput } from './jsonld'
-import type { MarketingSettings } from '../marketing-settings'
+import { splitList, type MarketingSettings } from '../marketing-settings'
 import type { StoreBasics } from '../marketing-settings-server'
 
 export const SITE_NAME = 'Chicken Time Reigate'
@@ -38,6 +39,15 @@ export async function loadSeoContext(): Promise<{
   return { settings, store, siteUrl: getSiteUrl() }
 }
 
+/**
+ * loadSeoContext behind the root layout's 5-minute cache (same tag, so a
+ * marketing save refreshes it). For pages that should stay prerendered.
+ */
+export const loadSeoContextCached = unstable_cache(loadSeoContext, ['seo-context'], {
+  revalidate: 300,
+  tags: ['marketing-settings'],
+})
+
 export function pageMetadata(
   input: PageSeoInput,
   context: { settings: MarketingSettings; siteUrl: string },
@@ -50,7 +60,7 @@ export function pageMetadata(
     defaultOgImage: context.settings.default_og_image_url,
     siteName: SITE_NAME,
     image: input.image,
-    overrides: context.settings.seo_overrides,
+    overrides: withPageCopy(context.settings),
   })
 }
 
@@ -75,7 +85,9 @@ export function restaurantInput(
     menuPath: settings.menu_path,
     hours: store.business_hours,
     imageUrl: settings.default_og_image_url ?? store.logo_url,
+    logoUrl: store.logo_url,
     sameAs: settings.same_as,
+    areaServed: splitList(settings.service_areas),
     latitude: settings.latitude,
     longitude: settings.longitude,
   }

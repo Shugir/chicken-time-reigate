@@ -24,6 +24,18 @@ describe('getSiteUrl', () => {
     expect(getSiteUrl()).toBe('http://localhost:3000')
   })
 
+  it('falls back to the canonical domain on a production deploy', () => {
+    delete process.env.NEXT_PUBLIC_SITE_URL
+    const prev = process.env.VERCEL_ENV
+    process.env.VERCEL_ENV = 'production'
+    try {
+      expect(getSiteUrl()).toBe('https://newchickentime.com')
+    } finally {
+      if (prev === undefined) delete process.env.VERCEL_ENV
+      else process.env.VERCEL_ENV = prev
+    }
+  })
+
   it('ignores a placeholder value that still contains brackets', () => {
     process.env.NEXT_PUBLIC_SITE_URL = 'https://your-domain.co.uk'
     expect(getSiteUrl()).toBe('https://your-domain.co.uk')

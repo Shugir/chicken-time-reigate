@@ -44,7 +44,7 @@ export function SeoTab({ initial }: { initial: MarketingSettings }) {
     <div className="space-y-5">
       <Card
         title="Page overrides"
-        description="Leave a field blank to use the generated value shown as placeholder text."
+        description="Leave a field blank to use the generated value shown as placeholder text. Home, Deals and Menu copy set in Search & AI → SEO meta tags takes priority over these."
         state={overrideSave.state}
         error={overrideSave.error}
       >

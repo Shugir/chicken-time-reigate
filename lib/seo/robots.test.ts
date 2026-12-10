@@ -1,41 +1,66 @@
 import { describe, expect, it } from 'vitest'
-import { buildRobots } from './robots'
+import { AI_SEARCH_BOTS, AI_TRAINING_BOTS, buildRobots } from './robots'
 
-const base = { siteUrl: 'https://chickentime.co.uk', extraDisallow: [] as string[] }
+const base = { siteUrl: 'https://newchickentime.com', extraDisallow: [] as string[] }
 
-/** The generated rules are a single rule, but MetadataRoute types allow an array. */
-function firstRule(result: ReturnType<typeof buildRobots>) {
-  const rules = result.rules
-  return (Array.isArray(rules) ? rules[0] : rules) as { allow?: string; disallow?: string[] }
+type Rule = { userAgent?: string | string[]; allow?: string | string[]; disallow?: string | string[] }
+
+function rules(result: ReturnType<typeof buildRobots>): Rule[] {
+  return (Array.isArray(result.rules) ? result.rules : [result.rules]) as Rule[]
 }
+const star = (r: ReturnType<typeof buildRobots>) => rules(r).find((x) => x.userAgent === '*')!
+const group = (r: ReturnType<typeof buildRobots>, bot: string) =>
+  rules(r).find((x) => Array.isArray(x.userAgent) && x.userAgent.includes(bot))!
 
 describe('buildRobots', () => {
-  it('allows the public site', () => {
-    expect(firstRule(buildRobots(base)).allow).toBe('/')
+  it('allows the public pages and llms.txt', () => {
+    expect(star(buildRobots(base)).allow).toEqual(
+      expect.arrayContaining(['/', '/deals', '/order', '/about', '/contact', '/llms.txt']),
+    )
   })
 
-  it('disallows every private area', () => {
-    expect(firstRule(buildRobots(base)).disallow).toEqual(expect.arrayContaining([
-      '/admin', '/admin/', '/kitchen', '/account', '/driver', '/checkout', '/api/', '/sign-in', '/sign-up', '/track',
+  it('disallows every private area, including dispatch and the bare /api', () => {
+    expect(star(buildRobots(base)).disallow).toEqual(expect.arrayContaining([
+      '/admin', '/kitchen', '/dispatch', '/driver', '/api', '/account', '/checkout',
     ]))
   })
 
   it('advertises the sitemap absolutely', () => {
-    expect(buildRobots(base).sitemap).toBe('https://chickentime.co.uk/sitemap.xml')
+    expect(buildRobots(base).sitemap).toBe('https://newchickentime.com/sitemap.xml')
   })
 
-  it('appends admin-supplied extra disallow rules', () => {
-    const disallow = firstRule(buildRobots({ ...base, extraDisallow: ['/preview', '  /draft  '] })).disallow!
+  it('appends admin-supplied extra rules without blanks or duplicates', () => {
+    const disallow = star(buildRobots({ ...base, extraDisallow: ['/preview', '  /draft  ', '', '/admin'] })).disallow as string[]
     expect(disallow).toEqual(expect.arrayContaining(['/preview', '/draft']))
-  })
-
-  it('ignores blank extra entries', () => {
-    const disallow = firstRule(buildRobots({ ...base, extraDisallow: ['', '   '] })).disallow!
     expect(disallow.every((d) => d.trim() !== '')).toBe(true)
+    expect(disallow.filter((d) => d === '/admin')).toHaveLength(1)
   })
 
-  it('does not duplicate a rule the defaults already cover', () => {
-    const disallow = firstRule(buildRobots({ ...base, extraDisallow: ['/admin'] })).disallow!
-    expect(disallow.filter((d) => d === '/admin')).toHaveLength(1)
+  it('defaults: AI search allowed, AI training blocked', () => {
+    const r = buildRobots(base)
+    expect(group(r, 'OAI-SearchBot').allow).toContain('/')
+    expect(group(r, 'GPTBot').disallow).toBe('/')
+  })
+
+  it('names every search and training bot from the spec', () => {
+    const r = buildRobots(base)
+    for (const bot of AI_SEARCH_BOTS) expect(group(r, bot)).toBeDefined()
+    for (const bot of AI_TRAINING_BOTS) expect(group(r, bot)).toBeDefined()
+    expect(AI_SEARCH_BOTS).toEqual(expect.arrayContaining(['OAI-SearchBot', 'PerplexityBot', 'Claude-SearchBot', 'Googlebot', 'Bingbot']))
+    expect(AI_TRAINING_BOTS).toEqual(expect.arrayContaining(['GPTBot', 'ClaudeBot', 'Google-Extended', 'CCBot', 'Bytespider']))
+  })
+
+  it('blocks AI search bots when switched off', () => {
+    expect(group(buildRobots({ ...base, allowAiSearch: false }), 'PerplexityBot').disallow).toBe('/')
+  })
+
+  it('opens training bots when switched on, still keeping private routes out', () => {
+    const g = group(buildRobots({ ...base, allowAiTraining: true }), 'ClaudeBot')
+    expect(g.allow).toContain('/')
+    expect(g.disallow).toEqual(expect.arrayContaining(['/admin', '/api', '/account']))
+  })
+
+  it('named open groups repeat the private disallow list', () => {
+    expect(group(buildRobots(base), 'Googlebot').disallow).toEqual(expect.arrayContaining(['/kitchen', '/dispatch']))
   })
 })

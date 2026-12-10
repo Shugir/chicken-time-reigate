@@ -57,7 +57,9 @@ export interface RestaurantInput {
   menuPath?:      string | null
   hours?:         BusinessHours | null
   imageUrl?:      string | null
+  logoUrl?:       string | null
   sameAs?:        string[]
+  areaServed?:    string[]
   latitude?:      number | null
   longitude?:     number | null
 }
@@ -105,6 +107,8 @@ export function buildRestaurantSchema(input: RestaurantInput): Node {
     servesCuisine: input.servesCuisine,
     hasMenu: menuPath ? absoluteUrl(menuPath, input.siteUrl) : undefined,
     image: input.imageUrl ? absoluteUrl(input.imageUrl, input.siteUrl) : undefined,
+    logo: input.logoUrl ? absoluteUrl(input.logoUrl, input.siteUrl) : undefined,
+    areaServed: input.areaServed?.map((name) => ({ '@type': 'Place', name })),
     openingHoursSpecification: toOpeningHours(input.hours),
     sameAs: input.sameAs,
   })

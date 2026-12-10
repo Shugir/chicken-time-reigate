@@ -1,9 +1,23 @@
+import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 // Self-hosted Oswald: the woff2 ships in node_modules, so nothing is fetched from
 // fonts.googleapis.com at dev or build time.
 import '@fontsource-variable/oswald'
 import { ChevronRight, Flame, Leaf, Truck } from 'lucide-react'
+import { loadSeoContextCached, pageMetadata } from '@/lib/seo/page-seo'
+
+/** Title and description from SEO, AEO & GEO → SEO meta tags, with these as the fallback. */
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMetadata(
+    {
+      path: '/',
+      title: 'Chicken Time Reigate | Fried Chicken Delivery',
+      description: 'Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks online for delivery or collection.',
+    },
+    await loadSeoContextCached(),
+  )
+}
 
 const oswald = { variable: "[--font-oswald:'Oswald Variable']" }
 
