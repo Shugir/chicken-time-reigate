@@ -66,6 +66,18 @@ describe('GET /api/admin/dashboard', () => {
     expect((await dashboard()).unassigned_deliveries).toBe(2)
   })
 
+  it('counts an order cancelled after it was charged, netting its refund, like Reports', async () => {
+    db.orders = [
+      order({ status: 'cancelled', total_amount: 49.82, stripe_payment_intent_id: 'pi_a', refunded_amount: 49.82 }), // refunded: £0
+      order({ status: 'cancelled', total_amount: 20, stripe_payment_intent_id: 'pi_b', accepted_at: now(), refunded_amount: 5 }), // £15 kept
+      order({ status: 'cancelled', total_amount: 30, stripe_payment_intent_id: 'pi_c' }), // hold released
+      order({ status: 'delivered', total_amount: 10 }),
+    ]
+    const d = await dashboard()
+    expect(d.revenue_today).toBe(25)
+    expect(d.orders_today_confirmed).toBe(3)
+  })
+
   it('keeps abandoned, awaiting and cancelled orders out of revenue', async () => {
     db.orders = [
       order({ status: 'pending', total_amount: 50 }),

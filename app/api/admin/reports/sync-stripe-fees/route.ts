@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     .is('stripe_fee_pence', null)
     .not('stripe_payment_intent_id', 'is', null)
     // Money actually taken: countsAsRevenue, plus orders cancelled after they were charged
-    // (same rule as chargedThenCancelled in lib/reports/engine.ts).
+    // (same rule as chargedThenCancelled in lib/admin/pipeline.ts).
     .not('status', 'in', '(pending,pending_approval)')
     .or('status.neq.cancelled,accepted_at.not.is.null,refunded_amount.gt.0')
     .gte('created_at', londonDayStartIso(body.from))

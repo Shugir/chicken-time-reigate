@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { ABANDONED_STATUS, countsAsRevenue } from '@/lib/admin/pipeline'
+import { ABANDONED_STATUS, isMoneyTaken } from '@/lib/admin/pipeline'
 import { netOf } from '@/lib/refunds/refund-math'
 
 export const dynamic = 'force-dynamic'
@@ -42,13 +42,13 @@ export async function GET(request: NextRequest) {
 
   const { data: orders } = await supabaseAdmin
     .from('orders')
-    .select('id, status, total_amount, refunded_amount, created_at, order_type, order_items(item_name, quantity, unit_price)')
+    .select('id, status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, created_at, order_type, order_items(item_name, quantity, unit_price)')
     .gte('created_at', since.toISOString())
     .order('created_at', { ascending: true })
 
   // Abandoned checkouts are not orders; revenue is money actually taken (lib/admin/pipeline).
   const all       = (orders ?? []).filter(o => o.status !== ABANDONED_STATUS)
-  const confirmed = all.filter(o => countsAsRevenue(o.status))
+  const confirmed = all.filter(isMoneyTaken)
 
   // ── Summary ────────────────────────────────────────────────────────────────
   // Net revenue: what was charged less what has been refunded since.

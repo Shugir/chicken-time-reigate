@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
-import { ABANDONED_STATUS, NEEDS_DRIVER, countPipeline, countsAsRevenue } from '@/lib/admin/pipeline'
+import { ABANDONED_STATUS, NEEDS_DRIVER, countPipeline, isMoneyTaken } from '@/lib/admin/pipeline'
 import { netOf } from '@/lib/refunds/refund-math'
 
 export const dynamic = 'force-dynamic'
@@ -12,6 +12,8 @@ type OrderRow = {
   order_type: string | null
   total_amount: number
   refunded_amount?: number | string | null
+  stripe_payment_intent_id?: string | null
+  accepted_at?: string | null
   driver_id?: string | null
   created_at?: string
   order_items?: { item_name: string | null; quantity: number; unit_price: number }[]
@@ -38,16 +40,16 @@ export async function GET() {
   const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes, needsDriverRes] = await Promise.all([
     supabaseAdmin
       .from('orders')
-      .select('id, status, order_type, total_amount, refunded_amount, driver_id, created_at, order_items(item_name, quantity, unit_price)')
+      .select('id, status, order_type, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, driver_id, created_at, order_items(item_name, quantity, unit_price)')
       .gte('created_at', todayStart.toISOString()),
     supabaseAdmin
       .from('orders')
-      .select('id, status, total_amount, refunded_amount')
+      .select('id, status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at')
       .gte('created_at', yesterdayStart.toISOString())
       .lt('created_at', todayStart.toISOString()),
     supabaseAdmin
       .from('orders')
-      .select('id, status, total_amount, refunded_amount, created_at')
+      .select('id, status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, created_at')
       .gte('created_at', weekStart.toISOString()),
     supabaseAdmin
       .from('promotions')
@@ -85,10 +87,10 @@ export async function GET() {
   const drivers   = driverRes.data ?? []
 
   // Revenue is money actually taken (same rule as Analytics): no abandoned checkouts,
-  // no cards still awaiting the shop, no rejected/cancelled orders.
+  // no cards still awaiting the shop, no rejected orders whose hold was released.
   const todayPlaced        = today.filter((o) => o.status !== ABANDONED_STATUS)
-  const todayConfirmed     = today.filter((o) => countsAsRevenue(o.status))
-  const yesterdayConfirmed = yesterday.filter((o) => countsAsRevenue(o.status))
+  const todayConfirmed     = today.filter(isMoneyTaken)
+  const yesterdayConfirmed = yesterday.filter(isMoneyTaken)
 
   // Net of refunds: a refunded £16 order is £0 of revenue, a £2.50 goodwill refund takes £2.50 off.
   const revenueToday     = todayConfirmed.reduce((s, o) => s + netOf(o), 0)
@@ -117,7 +119,7 @@ export async function GET() {
     trendMap.set(d.toISOString().slice(0, 10), { revenue: 0, orders: 0 })
   }
   for (const o of week) {
-    if (!countsAsRevenue(o.status) || !o.created_at) continue
+    if (!isMoneyTaken(o) || !o.created_at) continue
     const bucket = trendMap.get(o.created_at.slice(0, 10))
     if (!bucket) continue
     bucket.revenue += netOf(o)

@@ -1,7 +1,7 @@
 // The accounting engine behind the Reports Hub. Pure: rows in, ReportDocs out.
 // Money is integer pence throughout. Days are London calendar days.
 
-import { countsAsRevenue } from '@/lib/admin/pipeline'
+import { isMoneyTaken } from '@/lib/admin/pipeline'
 import { includedVatPence } from '@/lib/vat'
 import { dealPricesOf } from '@/lib/orders/ticket-model'
 import { categoryLabel } from './expenses'
@@ -88,15 +88,7 @@ export function orderMoney(o: ReportOrder) {
   return { total, delivery, grossFood, discount: grossFood - foodCharged }
 }
 
-/**
- * Cancelled after the card was charged: the shop accepted it (capture) or it has since been
- * refunded. Money was taken, so it is a sale and its refund nets it out. A rejected order's
- * card hold was released instead: never a sale, never refunded.
- */
-export const chargedThenCancelled = (o: Pick<ReportOrder, 'status' | 'stripe_payment_intent_id' | 'accepted_at' | 'refunded_amount'>) =>
-  o.status === 'cancelled' && !!o.stripe_payment_intent_id && (!!o.accepted_at || Number(o.refunded_amount ?? 0) > 0)
-
-const isSale = (o: ReportOrder) => countsAsRevenue(o.status) || chargedThenCancelled(o)
+const isSale = (o: ReportOrder) => isMoneyTaken(o)
 const isCollection = (o: ReportOrder) => o.order_type === 'collection'
 const vatOf = (pence: number, rate: number | null) => (rate ? includedVatPence(pence, rate) : 0)
 
