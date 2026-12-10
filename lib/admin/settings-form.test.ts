@@ -50,6 +50,15 @@ describe('settings draft', () => {
     expect(validateDraft({ ...d, prep_time_minutes: '12.5' }).prep_time_minutes).toBeDefined()
   })
 
+  it('accepts overnight closes (11:00–01:00, 11:00–00:00) and rejects 11:00–11:00', () => {
+    const d = draftFromSettings(row())
+    const withDay = (open: string, close: string) =>
+      validateDraft({ ...d, business_hours: { ...d.business_hours, friday: { enabled: true, open, close } } })
+    expect(withDay('11:00', '01:00')).toEqual({})
+    expect(withDay('11:00', '00:00')).toEqual({})
+    expect(withDay('11:00', '11:00').business_hours).toMatch(/Friday/)
+  })
+
   it('copies one day to the whole week without sharing objects', () => {
     const hours = copyDayToAll({ ...DEFAULT_HOURS, monday: { enabled: true, open: '10:00', close: '21:30' } }, 'monday')
     expect(hours.sunday).toEqual({ enabled: true, open: '10:00', close: '21:30' })

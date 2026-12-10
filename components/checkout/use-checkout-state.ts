@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase-browser'
 import toast from 'react-hot-toast'
 import { generateScheduleSlots, type ScheduleSlot } from '@/lib/utils/schedule-utils'
-import { getUKNow, type BusinessHours } from '@/lib/store-status'
+import type { BusinessHours, Holiday } from '@/lib/store-status'
 import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/lib/reward-checkout'
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
@@ -154,6 +154,7 @@ export function useCheckoutState() {
   const [scheduleMode, setScheduleMode] = useState<'asap' | 'scheduled'>('asap')
   const [scheduledFor, setScheduledFor] = useState('')
   const [businessHours, setBusinessHours] = useState<BusinessHours | null>(null)
+  const [holidays, setHolidays] = useState<Holiday[] | null>(null)
   const [storeClosedBanner, setStoreClosedBanner] = useState<string | null>(null)
 
   // Mirrors of the fields the one-shot autofill reads. The init effect runs once, but it
@@ -284,6 +285,7 @@ export function useCheckoutState() {
       .then((r) => r.json())
       .then((d) => {
         if (d.business_hours) setBusinessHours(d.business_hours as BusinessHours)
+        if (Array.isArray(d.holidays)) setHolidays(d.holidays as Holiday[])
         if (!d.isCurrentlyOpen) {
           const msg = d.closedReason || 'Store is currently closed'
           setStoreClosedBanner(d.closedUntil ? `${msg}. ${d.closedUntil}.` : msg)
@@ -378,15 +380,8 @@ export function useCheckoutState() {
   // state is the chosen time, which the mode handler seeds and the select edits.
   const scheduleSlots = useMemo<ScheduleSlot[]>(() => {
     if (scheduleMode !== 'scheduled' || !businessHours) return []
-    const { weekday: todayKey } = getUKNow()
-    const todayHours = businessHours[todayKey]
-    if (todayHours && !todayHours.enabled) return []
-    return generateScheduleSlots(
-      new Date(),
-      todayHours?.open ?? '11:00',
-      todayHours?.close ?? '22:00',
-    )
-  }, [scheduleMode, businessHours])
+    return generateScheduleSlots(new Date(), businessHours, holidays)
+  }, [scheduleMode, businessHours, holidays])
 
   // ── Actions ─────────────────────────────────────────────────────────────────
 
@@ -441,11 +436,7 @@ export function useCheckoutState() {
   /** Seeds the first available time; the memo cannot write state itself. */
   function defaultSlotForScheduled(): string {
     if (!businessHours) return ''
-    const { weekday: todayKey } = getUKNow()
-    const todayHours = businessHours[todayKey]
-    if (todayHours && !todayHours.enabled) return ''
-    const slots = generateScheduleSlots(new Date(), todayHours?.open ?? '11:00', todayHours?.close ?? '22:00')
-    return slots[0]?.value ?? ''
+    return generateScheduleSlots(new Date(), businessHours, holidays)[0]?.value ?? ''
   }
 
   function handleScheduleModeChange(mode: 'asap' | 'scheduled') {

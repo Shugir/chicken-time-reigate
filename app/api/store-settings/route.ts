@@ -25,5 +25,6 @@ export async function GET() {
     isCurrentlyOpen: status.isOpen,
     closedUntil:     status.closedUntil,
     closedReason:    status.reason,
+    openUntil:       status.openUntil,
   })
 }

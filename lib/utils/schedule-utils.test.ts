@@ -4,90 +4,65 @@ import {
   isInFutureQueue,
   validateScheduledFor,
 } from './schedule-utils'
+import { DAYS, type BusinessHours, type DayHours } from '@/lib/store-status'
 
 // ── generateScheduleSlots ─────────────────────────────────────────────────────
 
+const d = (open: string, close: string, enabled = true): DayHours => ({ enabled, open, close })
+const week = (h: DayHours): BusinessHours =>
+  Object.fromEntries(DAYS.map((k) => [k, { ...h }])) as BusinessHours
+const HOURS = week(d('11:00', '22:00'))
+/** Fri–Sat close at 01:00 the next morning, the real shop. */
+const LATE: BusinessHours = { ...HOURS, friday: d('11:00', '01:00'), saturday: d('11:00', '01:00'), sunday: d('12:00', '22:00') }
+const ukTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+
 describe('generateScheduleSlots', () => {
-  it('returns slots starting at least 30 minutes from now', () => {
-    const now = new Date('2026-06-09T13:00:00') // 1 PM
-    const slots = generateScheduleSlots(now)
-    expect(slots.length).toBeGreaterThan(0)
-    const firstSlot = new Date(slots[0].value)
-    expect(firstSlot.getTime()).toBeGreaterThanOrEqual(now.getTime() + 30 * 60 * 1000)
+  // 2026-06-09 is a Tuesday in BST (UTC+1).
+  it('starts at least 30 minutes from now, on a 15-minute boundary', () => {
+    const now = new Date('2026-06-09T12:17:00Z') // 13:17 BST
+    const slots = generateScheduleSlots(now, HOURS)
+    expect(new Date(slots[0].value).getTime()).toBeGreaterThanOrEqual(now.getTime() + 30 * 60 * 1000)
+    expect(slots[0].label).toBe('14:00')
   })
 
-  it('rounds first slot up to next 15-minute boundary', () => {
-    // now+30 = 13:47 → first slot should be 14:00
-    const now = new Date('2026-06-09T13:17:00')
-    const slots = generateScheduleSlots(now)
-    const firstSlot = new Date(slots[0].value)
-    expect(firstSlot.getMinutes() % 15).toBe(0)
-  })
-
-  it('slots are exactly 15 minutes apart', () => {
-    const now = new Date('2026-06-09T13:00:00')
-    const slots = generateScheduleSlots(now)
-    expect(slots.length).toBeGreaterThan(1)
+  it('slots are exactly 15 minutes apart and stop before close', () => {
+    const slots = generateScheduleSlots(new Date('2026-06-09T12:00:00Z'), HOURS)
     for (let i = 1; i < slots.length; i++) {
-      const diff =
-        new Date(slots[i].value).getTime() - new Date(slots[i - 1].value).getTime()
-      expect(diff).toBe(15 * 60 * 1000)
+      expect(new Date(slots[i].value).getTime() - new Date(slots[i - 1].value).getTime()).toBe(15 * 60 * 1000)
     }
+    expect(slots.at(-1)?.label).toBe('21:45')
   })
 
-  it('no slot falls at or after store close time', () => {
-    const now = new Date('2026-06-09T13:00:00')
-    const slots = generateScheduleSlots(now, '11:00', '22:00')
-    for (const slot of slots) {
-      const slotDate = new Date(slot.value)
-      const closeTime = new Date(now)
-      closeTime.setHours(22, 0, 0, 0)
-      expect(slotDate.getTime()).toBeLessThan(closeTime.getTime())
-    }
+  it('never offers a time before opening', () => {
+    const slots = generateScheduleSlots(new Date('2026-06-09T06:00:00Z'), HOURS) // 07:00 BST
+    expect(slots[0].label).toBe('11:00')
   })
 
-  it('returns slots for tomorrow when past closing time', () => {
-    const now = new Date('2026-06-09T22:30:00')
-    const slots = generateScheduleSlots(now, '11:00', '22:00')
-    expect(slots.length).toBeGreaterThan(0)
-    const tomorrow = new Date(now)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    const firstSlot = new Date(slots[0].value)
-    expect(firstSlot.getFullYear()).toBe(tomorrow.getFullYear())
-    expect(firstSlot.getMonth()).toBe(tomorrow.getMonth())
-    expect(firstSlot.getDate()).toBe(tomorrow.getDate())
+  it('rolls to the next morning when past closing time', () => {
+    const slots = generateScheduleSlots(new Date('2026-06-09T21:30:00Z'), HOURS) // 22:30 BST
+    expect(slots[0].label).toBe('11:00')
+    expect(slots[0].value.startsWith('2026-06-10')).toBe(true)
   })
 
-  it('returns empty array when exactly at close time with no slots possible', () => {
-    const now = new Date('2026-06-09T21:45:00')
-    const slots = generateScheduleSlots(now, '11:00', '22:00')
-    for (const slot of slots) {
-      const slotDate = new Date(slot.value)
-      const closeToday = new Date(now)
-      closeToday.setHours(22, 0, 0, 0)
-      const isTomorrow = slotDate.getDate() > now.getDate()
-      const isBeforeClose = slotDate.getTime() < closeToday.getTime()
-      expect(isTomorrow || isBeforeClose).toBe(true)
-    }
+  it('runs past midnight on an overnight shift', () => {
+    // Friday 12 June 2026, 22:30 BST
+    const slots = generateScheduleSlots(new Date('2026-06-12T21:30:00Z'), LATE)
+    expect(slots[0].label).toBe('23:00')
+    expect(slots.at(-1)?.label).toBe('00:45')
   })
 
-  it('handles non-zero open/close minutes (e.g. 11:30 open, 21:30 close)', () => {
-    const now = new Date('2026-06-09T13:00:00')
-    const slots = generateScheduleSlots(now, '11:30', '21:30')
-    expect(slots.length).toBeGreaterThan(0)
-    const last = new Date(slots[slots.length - 1].value)
-    const closeTime = new Date(now)
-    closeTime.setHours(21, 30, 0, 0)
-    expect(last.getTime()).toBeLessThan(closeTime.getTime())
+  it('offers no slots on a holiday or a closed day', () => {
+    const now = new Date('2026-06-09T09:00:00Z')
+    expect(generateScheduleSlots(now, HOURS, [{ date: '2026-06-09' }])
+      .every((s) => !s.value.startsWith('2026-06-09'))).toBe(true)
+    expect(generateScheduleSlots(now, week(d('11:00', '22:00', false)))).toEqual([])
   })
 
-  it('each slot value is a valid ISO string', () => {
-    const now = new Date('2026-06-09T13:00:00')
-    const slots = generateScheduleSlots(now)
-    for (const slot of slots) {
-      expect(() => new Date(slot.value)).not.toThrow()
-      expect(isNaN(new Date(slot.value).getTime())).toBe(false)
-    }
+  it('labels are UK time', () => {
+    const slots = generateScheduleSlots(new Date('2026-12-10T12:00:00Z'), HOURS) // GMT
+    expect(ukTime(slots[0].value)).toBe(slots[0].label)
+    expect(slots[0].label).toBe('12:30')
   })
 })
 
@@ -153,7 +128,7 @@ describe('validateScheduledFor', () => {
   it('accepts a valid future time within business hours', () => {
     // 15:00 UTC = 16:00 BST → within 11:00-22:00 range
     const future = new Date('2026-06-09T15:00:00Z').toISOString()
-    const { valid } = validateScheduledFor(future, now, '11:00', '22:00')
+    const { valid } = validateScheduledFor(future, now, HOURS)
     expect(valid).toBe(true)
   })
 
@@ -161,32 +136,32 @@ describe('validateScheduledFor', () => {
     // earlyNow = 05:00 UTC = 06:00 BST; tooEarly = 08:00 UTC = 09:00 BST → before 11:00
     const earlyNow = new Date('2026-06-09T05:00:00Z')
     const tooEarly = new Date('2026-06-09T08:00:00Z').toISOString()
-    const { valid, error } = validateScheduledFor(tooEarly, earlyNow, '11:00', '22:00')
+    const { valid, error } = validateScheduledFor(tooEarly, earlyNow, HOURS)
     expect(valid).toBe(false)
-    expect(error).toMatch(/opening hours/i)
+    expect(error).toMatch(/closed at that time/i)
   })
 
   it('rejects times at or after store closing hours in UK time', () => {
     // 21:00 UTC = 22:00 BST → at close
     const atClose = new Date('2026-06-09T21:00:00Z').toISOString()
-    const { valid, error } = validateScheduledFor(atClose, now, '11:00', '22:00')
+    const { valid, error } = validateScheduledFor(atClose, now, HOURS)
     expect(valid).toBe(false)
-    expect(error).toMatch(/closing hours/i)
+    expect(error).toMatch(/closed at that time/i)
   })
 
   it('rejects times past store closing hours in UK time', () => {
     // 22:00 UTC = 23:00 BST → past close
     const pastClose = new Date('2026-06-09T22:00:00Z').toISOString()
-    const { valid, error } = validateScheduledFor(pastClose, now, '11:00', '22:00')
+    const { valid, error } = validateScheduledFor(pastClose, now, HOURS)
     expect(valid).toBe(false)
-    expect(error).toMatch(/closing hours/i)
+    expect(error).toMatch(/closed at that time/i)
   })
 
   it('accepts time at exactly open hour in UK time', () => {
     // earlyNow = 05:00 UTC = 06:00 BST; atOpen = 10:00 UTC = 11:00 BST
     const earlyNow = new Date('2026-06-09T05:00:00Z')
     const atOpen = new Date('2026-06-09T10:00:00Z').toISOString()
-    const { valid } = validateScheduledFor(atOpen, earlyNow, '11:00', '22:00')
+    const { valid } = validateScheduledFor(atOpen, earlyNow, HOURS)
     expect(valid).toBe(true)
   })
 
@@ -194,9 +169,9 @@ describe('validateScheduledFor', () => {
     // earlyNow=05:00 UTC; scheduled=10:15 UTC=11:15 BST → before 11:30 open
     const earlyNow = new Date('2026-06-09T05:00:00Z')
     const before1130 = new Date('2026-06-09T10:15:00Z').toISOString()
-    const { valid, error } = validateScheduledFor(before1130, earlyNow, '11:30', '22:00')
+    const { valid, error } = validateScheduledFor(before1130, earlyNow, week(d('11:30', '22:00')))
     expect(valid).toBe(false)
-    expect(error).toMatch(/opening hours/i)
+    expect(error).toMatch(/closed at that time/i)
   })
 
   it('rejects scheduled time less than 30 minutes from now', () => {
@@ -212,6 +187,18 @@ describe('validateScheduledFor', () => {
     const { valid, error } = validateScheduledFor(tooFar, now)
     expect(valid).toBe(false)
     expect(error).toMatch(/7 days/i)
+  })
+
+  it('accepts 00:30 after a Friday overnight shift and refuses 01:00', () => {
+    const friEvening = new Date('2026-06-12T20:00:00Z')
+    // Sat 13 June 00:30 BST = Fri 23:30 UTC
+    expect(validateScheduledFor('2026-06-12T23:30:00Z', friEvening, LATE).valid).toBe(true)
+    expect(validateScheduledFor('2026-06-13T00:00:00Z', friEvening, LATE).valid).toBe(false)
+  })
+
+  it('refuses a holiday', () => {
+    const r = validateScheduledFor('2026-06-09T15:00:00Z', now, HOURS, [{ date: '2026-06-09' }])
+    expect(r.valid).toBe(false)
   })
 
   it('rejects non-Z ISO strings (no timezone suffix)', () => {

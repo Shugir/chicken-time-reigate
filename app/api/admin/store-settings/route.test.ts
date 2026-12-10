@@ -115,6 +115,23 @@ describe('PATCH /api/admin/store-settings field allow-list', () => {
   })
 })
 
+describe('PATCH /api/admin/store-settings opening hours', () => {
+  const late = { enabled: true, open: '11:00', close: '01:00' }
+
+  it('saves a day that closes after midnight', async () => {
+    const body = { business_hours: { friday: late, saturday: { ...late, close: '00:00' } } }
+    const res = await PATCH(patchReq(body))
+    expect(res.status).toBe(200)
+    expect(mockUpdate).toHaveBeenCalledWith(body)
+  })
+
+  it('rejects an open day that opens and closes at the same time', async () => {
+    const res = await PATCH(patchReq({ business_hours: { monday: { enabled: true, open: '11:00', close: '11:00' } } }))
+    expect(res.status).toBe(400)
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+})
+
 describe('PATCH /api/admin/store-settings maintenance mode', () => {
   it('saves the three maintenance fields together', async () => {
     const body = { maintenance_mode: true, maintenance_message: 'Back soon', maintenance_eta: '6pm' }

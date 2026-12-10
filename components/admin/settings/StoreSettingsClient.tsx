@@ -9,7 +9,7 @@ import {
   Power, Receipt, Store, Trash2, UploadCloud,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase-browser'
-import { DAYS, type DayKey, type DayHours, type Holiday } from '@/lib/store-status'
+import { DAYS, isOvernight, type DayKey, type DayHours, type Holiday } from '@/lib/store-status'
 import { MAINTENANCE_ETA_MAX, MAINTENANCE_MESSAGE_MAX } from '@/lib/maintenance/settings'
 import {
   buildPatch, copyDayToAll, draftFromSettings, validateDraft,
@@ -393,7 +393,12 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
                           aria-label={`${DAY_LABELS[day]} opening time`} className={`${inputClass} tabular-nums`} />
                       </label>
                       <label className="min-w-0">
-                        <span className="block text-xs text-zinc-500 mb-1">To</span>
+                        <span className="flex items-center gap-1.5 text-xs text-zinc-500 mb-1">
+                          To
+                          {h.open && h.close && isOvernight(h) && (
+                            <span className="rounded px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide bg-zinc-800 text-amber-300">Next day</span>
+                          )}
+                        </span>
                         <input type="time" value={h.close} onChange={(e) => editDay(day, 'close', e.target.value)}
                           aria-label={`${DAY_LABELS[day]} closing time`} className={`${inputClass} tabular-nums`} />
                       </label>

@@ -9,6 +9,7 @@ import { getPublicMarketing } from '@/lib/marketing-public-client'
 import { SocialLinks } from '@/components/marketing/SocialLinks'
 import { resetCookieConsent } from '@/components/seo/CookieConsent'
 import type { PublicSocialLink } from '@/lib/marketing/public'
+import { groupHours, type BusinessHours } from '@/lib/store-status'
 
 const QUICK_LINKS = [
   { label: 'Home',     href: '/' },
@@ -18,42 +19,12 @@ const QUICK_LINKS = [
   { label: 'Contact',  href: '/contact' },
 ]
 
-const DAY_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
-
-interface DayHours { enabled: boolean; open: string; close: string }
-type BusinessHours = Record<string, DayHours>
-
 interface StoreSettings {
   contact_email:  string | null
   contact_phone:  string | null
   store_address:  string | null
   business_hours: BusinessHours | null
 }
-
-function buildHoursRows(hours: BusinessHours): { label: string; time: string }[] {
-  const rows: { label: string; time: string }[] = []
-  for (const day of DAY_ORDER) {
-    const h = hours[day]
-    if (!h?.enabled) continue
-    const time = `${h.open} – ${h.close}`
-    const last = rows[rows.length - 1]
-    if (last && last.time === time) {
-      const prev = last.label
-      last.label = prev.includes('–') ? `${prev.split('–')[0].trim()} – ${capitalize(day)}` : `${prev} – ${capitalize(day)}`
-    } else {
-      rows.push({ label: capitalize(day), time })
-    }
-  }
-  return rows
-}
-
-function capitalize(s: string) { return s.charAt(0).toUpperCase() + s.slice(1) }
-
-const FALLBACK_HOURS = [
-  { label: 'Mon – Thu', time: '11:00 – 22:00' },
-  { label: 'Fri – Sat', time: '11:00 – 23:00' },
-  { label: 'Sunday',    time: '12:00 – 21:00' },
-]
 
 export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null)
@@ -74,7 +45,7 @@ export function Footer() {
   const address   = settings?.store_address?.trim() || null
   const phone     = settings?.contact_phone
   const email     = settings?.contact_email
-  const hoursRows = settings?.business_hours ? buildHoursRows(settings.business_hours) : FALLBACK_HOURS
+  const hoursRows = groupHours(settings?.business_hours)
 
   return (
     <footer className="bg-brand-dark text-white">
@@ -106,19 +77,21 @@ export function Footer() {
           </ul>
         </div>
 
-        {/* Hours */}
-        <div className="space-y-4">
-          <h3 className="font-heading font-bold text-sm uppercase tracking-widest text-white/50">Opening Hours</h3>
-          <ul className="space-y-2">
-            {hoursRows.map(({ label, time }) => (
-              <li key={label} className="flex justify-between gap-4 text-sm">
-                <span className="text-white/60">{label}</span>
-                <span className="text-white font-semibold tabular-nums">{time}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-white/40 pt-1">Last orders 30 min before close</p>
-        </div>
+        {/* Hours: omitted until store settings has any open day */}
+        {hoursRows.length > 0 && (
+          <div className="space-y-4">
+            <h3 className="font-heading font-bold text-sm uppercase tracking-widest text-white/50">Opening Hours</h3>
+            <ul className="space-y-2">
+              {hoursRows.map(({ label, time }) => (
+                <li key={label} className="flex justify-between gap-4 text-sm">
+                  <span className="text-white/60">{label}</span>
+                  <span className="text-white font-semibold tabular-nums">{time}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-white/40 pt-1">Last orders 30 min before close</p>
+          </div>
+        )}
 
         {/* Newsletter */}
         <div className="space-y-4">

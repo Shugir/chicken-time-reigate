@@ -1,5 +1,7 @@
 'use client'
 
+import type { BusinessHours } from '@/lib/store-status'
+
 /**
  * One shared read of `GET /api/store-settings` per page load.
  *
@@ -24,12 +26,13 @@ export interface StoreSettingsSnapshot {
   isCurrentlyOpen?:          boolean
   closedUntil?:              string | null
   closedReason?:             string
+  openUntil?:                string | null
   prep_time_minutes?:        number | null
   is_accepting_orders?:      boolean | null
   contact_email?:            string | null
   contact_phone?:            string | null
   store_address?:            string | null
-  business_hours?:           Record<string, { open: string; close: string } | null> | null
+  business_hours?:           BusinessHours | null
   show_vat?:                 boolean | null
   vat_rate?:                 number | string | null
   vat_number?:               string | null

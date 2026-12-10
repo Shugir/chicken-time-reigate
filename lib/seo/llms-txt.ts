@@ -4,7 +4,7 @@
  * Pure: the route and the visibility audit both feed it live data. A section
  * with no real data is left out rather than filled with a placeholder.
  */
-import { DAYS, type BusinessHours } from '../store-status'
+import { DAYS, isOvernight, type BusinessHours } from '../store-status'
 import type { FaqItem } from '../marketing-settings'
 
 export interface LlmsMenuCategory {
@@ -47,7 +47,8 @@ export function formatHours(hours: BusinessHours | null): string[] | null {
   if (!hours || !DAYS.some((d) => hours[d])) return null
   return DAYS.map((d) => {
     const h = hours[d]
-    return `- ${DAY_NAME[d]}: ${h?.enabled ? `${h.open}–${h.close}` : 'Closed'}`
+    if (!h?.enabled) return `- ${DAY_NAME[d]}: Closed`
+    return `- ${DAY_NAME[d]}: ${h.open}–${h.close}${isOvernight(h) ? ' (next day)' : ''}`
   })
 }
 

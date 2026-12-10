@@ -43,6 +43,11 @@ describe('buildLlmsTxt', () => {
     expect(txt).toContain('- Sunday: Closed')
   })
 
+  it('marks an overnight close as the next day', () => {
+    const late = { ...hours, friday: { enabled: true, open: '11:00', close: '01:00' } } as BusinessHours
+    expect(buildLlmsTxt({ ...full, hours: late })).toContain('- Friday: 11:00–01:00 (next day)')
+  })
+
   it('links Order, Deals and Contact absolutely', () => {
     expect(txt).toContain('[Order online](https://newchickentime.com/order)')
     expect(txt).toContain('[Deals](https://newchickentime.com/deals)')

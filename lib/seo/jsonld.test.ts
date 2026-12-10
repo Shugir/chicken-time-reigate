@@ -73,6 +73,14 @@ describe('buildRestaurantSchema', () => {
     expect(s.openingHoursSpecification.every((o: any) => o.dayOfWeek !== 'Wednesday')).toBe(true)
   })
 
+  it('keeps an overnight close as-is (closes before opens means the next morning)', () => {
+    const late = { ...HOURS, friday: { enabled: true, open: '11:00', close: '01:00' } }
+    const s = buildRestaurantSchema({ ...RESTAURANT, hours: late }) as any
+    expect(s.openingHoursSpecification.find((o: any) => o.dayOfWeek === 'Friday')).toEqual({
+      '@type': 'OpeningHoursSpecification', dayOfWeek: 'Friday', opens: '11:00', closes: '01:00',
+    })
+  })
+
   it('omits openingHoursSpecification when hours are null', () => {
     const s = buildRestaurantSchema({ ...RESTAURANT, hours: null }) as Record<string, unknown>
     expect(s.openingHoursSpecification).toBeUndefined()

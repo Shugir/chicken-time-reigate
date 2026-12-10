@@ -1,49 +1,35 @@
+import { openShiftAt, type BusinessHours, type Holiday } from '@/lib/store-status'
+
 export interface ScheduleSlot {
   label: string  // "HH:MM" in Europe/London
   value: string  // UTC ISO string sent to API
 }
 
+const SLOT_MS = 15 * 60 * 1000
+const MIN_LEAD_MS = 30 * 60 * 1000
+
 /**
- * Generate 15-min slots from [now + 30 min] to storeClose ("HH:MM").
- * If earliest crosses today's close, rolls to tomorrow at storeOpen.
+ * 15-min slots from [now + 30 min, rounded up], covering the next open shift
+ * within 24 hours. Overnight shifts run past midnight; a holiday has no slots.
  */
 export function generateScheduleSlots(
-  now: Date = new Date(),
-  storeOpen = '11:00',
-  storeClose = '22:00',
+  now: Date,
+  hours: BusinessHours,
+  holidays?: Holiday[] | null,
 ): ScheduleSlot[] {
-  const [openH, openM] = storeOpen.split(':').map(Number)
-  const [closeH, closeM] = storeClose.split(':').map(Number)
   const slots: ScheduleSlot[] = []
-
-  const earliest = new Date(now.getTime() + 30 * 60 * 1000)
-  const minRemainder = earliest.getMinutes() % 15
-  if (minRemainder !== 0) {
-    earliest.setMinutes(earliest.getMinutes() + (15 - minRemainder), 0, 0)
-  } else {
-    earliest.setSeconds(0, 0)
+  const start = Math.ceil((now.getTime() + MIN_LEAD_MS) / SLOT_MS) * SLOT_MS
+  for (let t = start; t < start + 24 * 60 * 60 * 1000; t += SLOT_MS) {
+    const at = new Date(t)
+    if (openShiftAt(hours, at, holidays)) {
+      slots.push({
+        label: at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }),
+        value: at.toISOString(),
+      })
+    } else if (slots.length > 0) {
+      break
+    }
   }
-
-  const closeTime = new Date(now)
-  closeTime.setHours(closeH, closeM, 0, 0)
-
-  if (earliest >= closeTime) {
-    const tomorrowOpen = new Date(now)
-    tomorrowOpen.setDate(tomorrowOpen.getDate() + 1)
-    tomorrowOpen.setHours(openH, openM, 0, 0)
-    earliest.setTime(tomorrowOpen.getTime())
-    closeTime.setDate(closeTime.getDate() + 1)
-  }
-
-  const cursor = new Date(earliest)
-  while (cursor < closeTime) {
-    slots.push({
-      label: cursor.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }),
-      value: cursor.toISOString(),
-    })
-    cursor.setMinutes(cursor.getMinutes() + 15)
-  }
-
   return slots
 }
 
@@ -54,15 +40,15 @@ export function isInFutureQueue(scheduledFor: string | null, now: Date): boolean
 }
 
 /**
- * Server-side validation for a UTC ISO scheduled_for string.
- * Checks: valid date, future, within store hours (Europe/London).
- * storeOpen/storeClose are "HH:MM" strings for the target day.
+ * Server-side validation for a UTC ISO scheduled_for string: valid, at least
+ * 30 min and at most 7 days ahead, and inside an open shift (Europe/London).
+ * With no hours configured there is no hours restriction, as for ASAP orders.
  */
 export function validateScheduledFor(
   isoUtc: string,
   now: Date = new Date(),
-  storeOpen = '11:00',
-  storeClose = '22:00',
+  hours: BusinessHours | null = null,
+  holidays?: Holiday[] | null,
 ): { valid: boolean; error?: string } {
   const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
   if (!ISO_RE.test(isoUtc)) {
@@ -75,7 +61,7 @@ export function validateScheduledFor(
     return { valid: false, error: 'Scheduled time must be in the future' }
   }
 
-  if (scheduled.getTime() < now.getTime() + 30 * 60 * 1000) {
+  if (scheduled.getTime() < now.getTime() + MIN_LEAD_MS) {
     return { valid: false, error: 'Scheduled time must be at least 30 minutes from now' }
   }
 
@@ -83,29 +69,9 @@ export function validateScheduledFor(
     return { valid: false, error: 'Cannot schedule more than 7 days in advance' }
   }
 
-  const [openH, openM] = storeOpen.split(':').map(Number)
-  const [closeH, closeM] = storeClose.split(':').map(Number)
-  const openTotalMins  = openH  * 60 + openM
-  const closeTotalMins = closeH * 60 + closeM
-
-  // Extract UK hour + minute (hourCycle:'h23' avoids V8 midnight '24' bug)
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Europe/London',
-    hour: 'numeric',
-    minute: 'numeric',
-    hourCycle: 'h23',
-  }).formatToParts(scheduled)
-  const ukHour = parseInt(parts.find((p) => p.type === 'hour')?.value   ?? '0', 10)
-  const ukMin  = parseInt(parts.find((p) => p.type === 'minute')?.value ?? '0', 10)
-  const ukTotalMins = ukHour * 60 + ukMin
-
-  if (ukTotalMins < openTotalMins) {
-    return { valid: false, error: `Scheduled time is before opening hours (${storeOpen})` }
-  }
-  if (ukTotalMins >= closeTotalMins) {
-    return { valid: false, error: `Scheduled time is after closing hours (${storeClose})` }
+  if (hours && !openShiftAt(hours, scheduled, holidays)) {
+    return { valid: false, error: 'The shop is closed at that time. Please pick another time.' }
   }
 
   return { valid: true }
 }
-

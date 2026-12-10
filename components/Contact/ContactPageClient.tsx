@@ -8,15 +8,9 @@ import type { FaqItem } from '@/lib/marketing-settings'
 import type { PublicSocialLink } from '@/lib/marketing/public'
 import { SocialLinks } from '@/components/marketing/SocialLinks'
 import { contactValue, useStoreSnapshot } from '@/lib/use-vat-display'
+import { groupHours } from '@/lib/store-status'
 
 const oswald = { variable: "[--font-oswald:'Oswald Variable']" }
-
-const HOURS = [
-  { days: 'Monday – Thursday', time: '11:00 – 23:00' },
-  { days: 'Friday',            time: '11:00 – 00:00' },
-  { days: 'Saturday',          time: '11:00 – 00:00' },
-  { days: 'Sunday',            time: '12:00 – 22:00' },
-]
 
 const SUBJECTS = [
   'General Enquiry',
@@ -60,6 +54,7 @@ export default function ContactPageClient({ faq = [], socials = [] }: { faq?: Fa
   const storeAddress = contactValue(store?.store_address)
   const storePhone = contactValue(store?.contact_phone)
   const storeEmail = contactValue(store?.contact_email) ?? 'contact@newchickentime.com'
+  const hours = groupHours(store?.business_hours)
   const [form, setForm] = useState<FormState>(EMPTY)
   const [submitted, setSubmitted] = useState(false)
   const [sending, setSending] = useState(false)
@@ -250,34 +245,38 @@ export default function ContactPageClient({ faq = [], socials = [] }: { faq?: Fa
             </div>
           )}
 
-          {/* Opening hours */}
-          <div className="bg-[#171515] rounded-2xl border border-white/8 p-7">
-            <div className="flex items-center gap-2 mb-5">
-              <Clock size={17} className="text-brand-red" />
-              <h3
-                style={{ fontFamily: 'var(--font-oswald)', fontSize: '20px', fontWeight: 700, letterSpacing: '0.06em' }}
-                className="text-white"
-              >
-                OPENING HOURS
-              </h3>
+          {/* Opening hours: from /admin/settings, left out while none are set */}
+          {hours.length > 0 && (
+            <div className="bg-[#171515] rounded-2xl border border-white/8 p-7">
+              <div className="flex items-center gap-2 mb-5">
+                <Clock size={17} className="text-brand-red" />
+                <h3
+                  style={{ fontFamily: 'var(--font-oswald)', fontSize: '20px', fontWeight: 700, letterSpacing: '0.06em' }}
+                  className="text-white"
+                >
+                  OPENING HOURS
+                </h3>
+              </div>
+              <div className="space-y-3">
+                {hours.map(({ label, time }) => {
+                  // Closing earlier than opening means a late night, past midnight.
+                  const [open, close] = time.split('–')
+                  const isLate = close < open
+                  return (
+                    <div key={label} className="flex items-center justify-between gap-4 py-2 border-b border-white/8 last:border-b-0">
+                      <span className="text-zinc-400 font-medium">{label}</span>
+                      <span className={`text-sm font-bold tabular-nums shrink-0 ${isLate ? 'text-brand-red' : 'text-white'}`}>
+                        {time}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="text-zinc-400 mt-4">
+                Last orders 30 minutes before closing.
+              </p>
             </div>
-            <div className="space-y-3">
-              {HOURS.map(({ days, time }) => {
-                const isLate = time.includes('00:00')
-                return (
-                  <div key={days} className="flex items-center justify-between gap-4 py-2 border-b border-white/8 last:border-b-0">
-                    <span className="text-zinc-400 font-medium">{days}</span>
-                    <span className={`text-sm font-bold tabular-nums shrink-0 ${isLate ? 'text-brand-red' : 'text-white'}`}>
-                      {time}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-            <p className="text-zinc-400 mt-4">
-              Last orders 30 minutes before closing.
-            </p>
-          </div>
+          )}
 
           {/* Map placeholder */}
           <div className="rounded-2xl overflow-hidden relative bg-[#171515] border border-white/8 aspect-[4/3] flex items-end">

@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { validateMaintenanceFields } from '@/lib/maintenance/settings'
 import { resetMaintenanceCache } from '@/lib/maintenance/state'
+import { validateBusinessHours } from '@/lib/store-status'
 
 // Deliberately public: the site header and sign-in page read opening hours and
 // the open/closed flag before anyone has signed in.
@@ -59,6 +60,11 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: `VAT number must be ${VAT_NUMBER_MAX} characters or fewer` }, { status: 400 })
     }
     body.vat_number = cleaned || null
+  }
+
+  if ('business_hours' in body) {
+    const hoursError = validateBusinessHours(body.business_hours)
+    if (hoursError) return NextResponse.json({ error: hoursError }, { status: 400 })
   }
 
   // Reject the whole patch if any maintenance field is bad, then save the trimmed value.

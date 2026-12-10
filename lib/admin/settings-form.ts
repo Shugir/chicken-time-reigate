@@ -1,4 +1,4 @@
-import { DAYS, type BusinessHours, type DayKey, type Holiday } from '@/lib/store-status'
+import { DAYS, validateBusinessHours, type BusinessHours, type DayKey, type Holiday } from '@/lib/store-status'
 import { MAINTENANCE_ETA_MAX, MAINTENANCE_MESSAGE_MAX } from '@/lib/maintenance/settings'
 import { VAT_NUMBER_MAX, cleanVatNumber } from '@/lib/vat'
 
@@ -83,13 +83,9 @@ export function validateDraft(d: SettingsDraft): DraftErrors {
     errors.maintenance_message = `Keep it to ${MAINTENANCE_MESSAGE_MAX} characters`
   }
   if (d.maintenance_eta.trim().length > MAINTENANCE_ETA_MAX) errors.maintenance_eta = `Keep it to ${MAINTENANCE_ETA_MAX} characters`
-  for (const day of DAYS) {
-    const h = d.business_hours[day]
-    if (h.enabled && (!h.open || !h.close)) {
-      errors.business_hours = 'Every open day needs an opening and closing time'
-      break
-    }
-  }
+  // Closing before opening is allowed: the shop closes after midnight.
+  const hoursError = validateBusinessHours(d.business_hours)
+  if (hoursError) errors.business_hours = hoursError
   return errors
 }
 

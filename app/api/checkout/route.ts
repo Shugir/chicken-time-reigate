@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createServerClient } from '@supabase/ssr'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { checkStoreStatus, BusinessHours, Holiday, DayKey } from '@/lib/store-status'
+import { checkStoreStatus, BusinessHours, Holiday } from '@/lib/store-status'
 import { validateScheduledFor } from '@/lib/utils/schedule-utils'
 import { matchDeals, pinnedCartDiscount, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
 import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
@@ -137,26 +137,12 @@ export async function POST(request: NextRequest) {
       if (scheduledDate.getTime() > Date.now() + 7 * 24 * 60 * 60 * 1000) {
         return NextResponse.json({ error: 'Cannot schedule more than 7 days in advance' }, { status: 400 })
       }
-      // Holiday check for target date
-      const scheduledDateStr = scheduledDate.toLocaleDateString('en-CA', { timeZone: 'Europe/London' })
-      const holidays = storeSettings?.holidays as Holiday[] | null
-      if (holidays?.some((h) => h.date === scheduledDateStr)) {
-        return NextResponse.json({ error: 'Store is closed on that date (holiday)' }, { status: 400 })
-      }
-      const scheduledDay = scheduledDate.toLocaleDateString('en-US', {
-        timeZone: 'Europe/London', weekday: 'long',
-      }).toLowerCase() as DayKey
-      const bh = storeSettings?.business_hours as BusinessHours | null
-      const dayHours = bh?.[scheduledDay]
-      // When business_hours configured, unconfigured/disabled days are closed
-      if (bh && !dayHours?.enabled) {
-        return NextResponse.json({ error: 'Store is closed on that day' }, { status: 400 })
-      }
+      // Hours, holidays and overnight shifts for the target time, in UK time
       const scheduleValidation = validateScheduledFor(
         scheduled_for,
         new Date(),
-        dayHours?.open ?? '11:00',
-        dayHours?.close ?? '22:00',
+        (storeSettings?.business_hours as BusinessHours | null) ?? null,
+        storeSettings?.holidays as Holiday[] | null,
       )
       if (!scheduleValidation.valid) {
         return NextResponse.json({ error: scheduleValidation.error }, { status: 400 })
