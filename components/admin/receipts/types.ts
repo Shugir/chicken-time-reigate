@@ -34,6 +34,8 @@ export interface AdminReceiptOrder {
   driver_id: string | null
   driver_name: string | null
   stripe_session_id: string | null
+  refunded_amount?: number
+  refund_status?: string | null
   order_items: OrderItem[]
 }
 

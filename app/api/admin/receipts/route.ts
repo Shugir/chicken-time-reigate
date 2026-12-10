@@ -22,7 +22,7 @@ function buildQuery(sp: URLSearchParams) {
     .select(`
       id, created_at, order_type, customer_name, customer_email, customer_phone, customer_notes,
       delivery_address, delivery_postcode, total_amount, status, delivery_status,
-      promo_code_used, discount_applied, applied_deals, driver_id, stripe_session_id,
+      promo_code_used, discount_applied, applied_deals, driver_id, stripe_session_id, refunded_amount, refund_status,
       drivers ( name ),
       order_items ( id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance, deal_unit_price )
     `)
@@ -67,6 +67,8 @@ function normalise(raw: Record<string, unknown>[]): AdminReceiptOrder[] {
     driver_id:         (o.driver_id as string | null) ?? null,
     driver_name:       (o.drivers as { name: string } | null)?.name ?? null,
     stripe_session_id: (o.stripe_session_id as string | null) ?? null,
+    refunded_amount:   Number(o.refunded_amount ?? 0),
+    refund_status:     (o.refund_status as string | null) ?? null,
     order_items:       ((o.order_items as unknown[]) ?? []) as AdminReceiptOrder['order_items'],
   }))
 }

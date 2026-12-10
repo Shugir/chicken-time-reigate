@@ -5,6 +5,8 @@ import { supabaseAdmin } from './supabase-admin'
 
 export interface UserPermissions {
   email:       string
+  /** Auth user id, for audit columns. */
+  userId?:     string
   role:        'owner' | 'staff'
   permissions: string[]
   isOwner:     boolean
@@ -40,6 +42,7 @@ export const getUserPermissions = cache(async (): Promise<UserPermissions | null
 
   return {
     email:       user.email,
+    userId:      user.id,
     role:        record.role as 'owner' | 'staff',
     permissions: (record.permissions as string[]) ?? [],
     isOwner:     record.role === 'owner',

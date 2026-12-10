@@ -1,6 +1,7 @@
 // components/admin/receipts/ReceiptDrawer.tsx
 'use client'
 
+import { refundBadge } from '@/lib/refunds/refund-math'
 import { useEffect } from 'react'
 import { X, Printer, Link2 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -65,6 +66,11 @@ export function ReceiptDrawer({ order, onClose }: Props) {
               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md capitalize ${STATUS_STYLES[order.status] ?? 'bg-zinc-800 text-zinc-400'}`}>
                 {order.status}
               </span>
+              {refundBadge(order) && (
+                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${order.refund_status === 'full' ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                  {refundBadge(order)}
+                </span>
+              )}
               {order.order_type === 'pickup' ? (
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400">
                   🛍️ Collection

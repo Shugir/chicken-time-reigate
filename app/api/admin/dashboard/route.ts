@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { ABANDONED_STATUS, NEEDS_DRIVER, countPipeline, countsAsRevenue } from '@/lib/admin/pipeline'
+import { netOf } from '@/lib/refunds/refund-math'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,6 +11,7 @@ type OrderRow = {
   status: string
   order_type: string | null
   total_amount: number
+  refunded_amount?: number | string | null
   driver_id?: string | null
   created_at?: string
   order_items?: { item_name: string | null; quantity: number; unit_price: number }[]
@@ -36,16 +38,16 @@ export async function GET() {
   const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes, needsDriverRes] = await Promise.all([
     supabaseAdmin
       .from('orders')
-      .select('id, status, order_type, total_amount, driver_id, created_at, order_items(item_name, quantity, unit_price)')
+      .select('id, status, order_type, total_amount, refunded_amount, driver_id, created_at, order_items(item_name, quantity, unit_price)')
       .gte('created_at', todayStart.toISOString()),
     supabaseAdmin
       .from('orders')
-      .select('id, status, total_amount')
+      .select('id, status, total_amount, refunded_amount')
       .gte('created_at', yesterdayStart.toISOString())
       .lt('created_at', todayStart.toISOString()),
     supabaseAdmin
       .from('orders')
-      .select('id, status, total_amount, created_at')
+      .select('id, status, total_amount, refunded_amount, created_at')
       .gte('created_at', weekStart.toISOString()),
     supabaseAdmin
       .from('promotions')
@@ -58,7 +60,7 @@ export async function GET() {
     // Abandoned checkouts are not orders, so they never appear in the recent list.
     supabaseAdmin
       .from('orders')
-      .select('id, status, order_type, total_amount, created_at, customer_name, order_items(item_name, quantity)')
+      .select('id, status, order_type, total_amount, refunded_amount, refund_status, created_at, customer_name, order_items(item_name, quantity)')
       .neq('status', ABANDONED_STATUS)
       .order('created_at', { ascending: false })
       .limit(8),
@@ -88,8 +90,10 @@ export async function GET() {
   const todayConfirmed     = today.filter((o) => countsAsRevenue(o.status))
   const yesterdayConfirmed = yesterday.filter((o) => countsAsRevenue(o.status))
 
-  const revenueToday     = todayConfirmed.reduce((s, o) => s + Number(o.total_amount), 0)
-  const revenueYesterday = yesterdayConfirmed.reduce((s, o) => s + Number(o.total_amount), 0)
+  // Net of refunds: a refunded £16 order is £0 of revenue, a £2.50 goodwill refund takes £2.50 off.
+  const revenueToday     = todayConfirmed.reduce((s, o) => s + netOf(o), 0)
+  const revenueYesterday = yesterdayConfirmed.reduce((s, o) => s + netOf(o), 0)
+  const refundedToday    = todayConfirmed.reduce((s, o) => s + Number(o.refunded_amount ?? 0), 0)
   const avgOrderValue    = todayConfirmed.length > 0 ? revenueToday / todayConfirmed.length : 0
 
   // ── Live pipeline (today) ──────────────────────────────────────────────────
@@ -116,7 +120,7 @@ export async function GET() {
     if (!countsAsRevenue(o.status) || !o.created_at) continue
     const bucket = trendMap.get(o.created_at.slice(0, 10))
     if (!bucket) continue
-    bucket.revenue += Number(o.total_amount)
+    bucket.revenue += netOf(o)
     bucket.orders  += 1
   }
   const week_trend = Array.from(trendMap.entries()).map(([date, v]) => ({
@@ -148,6 +152,7 @@ export async function GET() {
   return NextResponse.json({
     revenue_today:          Math.round(revenueToday * 100) / 100,
     revenue_yesterday:      Math.round(revenueYesterday * 100) / 100,
+    refunded_today:         Math.round(refundedToday * 100) / 100,
     orders_today:           todayPlaced.length,
     orders_today_confirmed: todayConfirmed.length,
     orders_yesterday:       yesterdayConfirmed.length,

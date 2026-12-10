@@ -422,6 +422,7 @@ export async function POST(request: NextRequest) {
         status:              'pending',
         order_type:          order_type ?? 'delivery',
         total_amount:        total,
+        delivery_fee:        effectiveDeliveryFee,
         user_id:             userId,
         customer_name:       customer_name       ?? null,
         customer_phone:      customer_phone      ?? null,

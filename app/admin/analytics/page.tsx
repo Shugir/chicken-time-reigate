@@ -16,6 +16,8 @@ import {
 
 interface Summary {
   total_revenue:   number
+  gross_revenue?:  number
+  total_refunded?: number
   total_orders:    number
   avg_order_value: number
   completion_rate: number
@@ -213,9 +215,11 @@ export default function AnalyticsPage() {
           {/* ── KPI strip ── */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard
-              label="Total Revenue"
+              label="Net Revenue"
               value={data ? fmtGbp(data.summary.total_revenue) : '—'}
-              sub={period === 'today' ? 'Today' : `${displayDays}-day period`}
+              sub={data && (data.summary.total_refunded ?? 0) > 0
+                ? `${fmtGbp(data.summary.gross_revenue ?? 0)} gross − ${fmtGbp(data.summary.total_refunded ?? 0)} refunded`
+                : period === 'today' ? 'Today' : `${displayDays}-day period`}
               icon={TrendingUp}
               color="emerald"
               loading={loading}

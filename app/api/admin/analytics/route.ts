@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ABANDONED_STATUS, countsAsRevenue } from '@/lib/admin/pipeline'
+import { netOf } from '@/lib/refunds/refund-math'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
 
   const { data: orders } = await supabaseAdmin
     .from('orders')
-    .select('id, status, total_amount, created_at, order_type, order_items(item_name, quantity, unit_price)')
+    .select('id, status, total_amount, refunded_amount, created_at, order_type, order_items(item_name, quantity, unit_price)')
     .gte('created_at', since.toISOString())
     .order('created_at', { ascending: true })
 
@@ -50,7 +51,10 @@ export async function GET(request: NextRequest) {
   const confirmed = all.filter(o => countsAsRevenue(o.status))
 
   // ── Summary ────────────────────────────────────────────────────────────────
-  const total_revenue   = confirmed.reduce((s, o) => s + Number(o.total_amount), 0)
+  // Net revenue: what was charged less what has been refunded since.
+  const gross_revenue   = confirmed.reduce((s, o) => s + Number(o.total_amount), 0)
+  const total_refunded  = confirmed.reduce((s, o) => s + Number(o.refunded_amount ?? 0), 0)
+  const total_revenue   = confirmed.reduce((s, o) => s + netOf(o), 0)
   const total_orders    = confirmed.length
   const avg_order_value = total_orders > 0 ? total_revenue / total_orders : 0
   const delivered       = all.filter(o => o.status === 'delivered' || (o as Record<string, unknown>).delivery_status === 'delivered').length
@@ -80,7 +84,7 @@ export async function GET(request: NextRequest) {
     const key      = o.created_at.slice(0, 10)
     const existing = dailyMap.get(key)
     if (existing) {
-      existing.revenue += Number(o.total_amount)
+      existing.revenue += netOf(o)
       existing.orders  += 1
     }
   }
@@ -132,7 +136,7 @@ export async function GET(request: NextRequest) {
 
   for (const o of confirmed) {
     const dow = new Date(o.created_at).getDay()
-    dowRevMap[dow]   += Number(o.total_amount)
+    dowRevMap[dow]   += netOf(o)
     dowOrderMap[dow] += 1
   }
   for (let i = 0; i < days; i++) {
@@ -155,7 +159,12 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     period_days: days,
-    summary:          { total_revenue, total_orders, avg_order_value, completion_rate },
+    summary:          {
+      total_revenue: Math.round(total_revenue * 100) / 100,
+      gross_revenue: Math.round(gross_revenue * 100) / 100,
+      total_refunded: Math.round(total_refunded * 100) / 100,
+      total_orders, avg_order_value, completion_rate,
+    },
     order_type_split,
     delivery_pct,
     daily,

@@ -33,6 +33,7 @@ const ALL_PERMISSIONS = [
   { key: 'Loyalty',            label: 'Loyalty Points',      desc: 'View and adjust customer loyalty balances' },
   { key: 'Receipts',           label: 'Receipts',            desc: 'View full order history, receipts and CSV export' },
   { key: 'PriceBooster',       label: 'Price Booster',       desc: 'Turn temporary menu price increases on and off (admins/managers)' },
+  { key: 'Refunds',            label: 'Refunds',             desc: 'Issue full or partial Stripe refunds (admins/managers)' },
 ]
 
 interface StaffForm {

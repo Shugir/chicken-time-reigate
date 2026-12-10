@@ -1,5 +1,6 @@
 'use client'
 
+import { refundBadge } from '@/lib/refunds/refund-math'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
@@ -23,6 +24,8 @@ interface RecentOrder {
   status: string
   order_type: string
   total_amount: number
+  refunded_amount?: number | string | null
+  refund_status?: string | null
   created_at: string
   customer_name: string | null
   order_items: OrderItem[]
@@ -37,6 +40,7 @@ interface TrendPoint { date: string; revenue: number; orders: number }
 interface DashboardData {
   revenue_today: number
   revenue_yesterday: number
+  refunded_today?: number
   orders_today: number
   orders_today_confirmed: number
   orders_yesterday: number
@@ -279,7 +283,7 @@ export default function DashboardPage() {
           {/* ── KPIs ── */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
             <KpiCard
-              label="Revenue today"
+              label={data?.refunded_today ? `Net revenue today (−${gbp(data.refunded_today)} refunds)` : 'Revenue today'}
               value={data ? gbp(data.revenue_today) : '—'}
               icon={TrendingUp}
               accent="emerald"
@@ -573,6 +577,9 @@ export default function DashboardPage() {
                             </td>
                             <td className="px-3 py-3 text-right whitespace-nowrap">
                               <span className="text-sm font-semibold text-white tabular-nums">{gbp(Number(order.total_amount))}</span>
+                              {refundBadge(order) && (
+                                <span className={`block text-[11px] font-semibold tabular-nums ${order.refund_status === 'full' ? 'text-red-400' : 'text-amber-300'}`}>{refundBadge(order)}</span>
+                              )}
                             </td>
                             <td className="px-4 py-3 text-right whitespace-nowrap">
                               <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">

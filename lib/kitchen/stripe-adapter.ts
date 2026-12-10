@@ -49,6 +49,18 @@ function clientFor(): { stripe: Stripe; api: PaymentIntentApi } {
   return cached
 }
 
+/**
+ * A partial or full refund for a manual refund. The idempotency key makes a retried or
+ * double-submitted request return the same Stripe refund instead of a second one.
+ */
+export async function createStripeRefund(paymentIntentId: string, amountPence: number, idempotencyKey: string) {
+  const refund = await clientFor().stripe.refunds.create(
+    { payment_intent: paymentIntentId, amount: amountPence },
+    { idempotencyKey: `manual-refund:${idempotencyKey}` },
+  )
+  return { id: refund.id, status: refund.status ?? 'pending' }
+}
+
 /** What the confirmation route needs from a Checkout Session — nothing more. */
 export type CheckoutSessionSnapshot = {
   id: string

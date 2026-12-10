@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
-  Megaphone, Gauge,
+  Megaphone, Gauge, Undo2,
   Menu, X,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
@@ -41,6 +41,7 @@ const NAV_GROUPS = [
       { id: 'receipts',   label: 'Receipts',        icon: ReceiptText,     href: '/admin/receipts',  permission: 'Receipts'      },
       { id: 'delivery',   label: 'Delivery Zones',  icon: MapPin,          href: '/admin/delivery',  permission: 'DeliveryZones' },
       { id: 'booster',    label: 'Price Booster',   icon: Gauge,           href: '/admin/price-booster', permission: 'PriceBooster' },
+      { id: 'refunds',    label: 'Refunds',         icon: Undo2,           href: '/admin/refunds',       permission: 'Refunds' },
     ],
   },
   {
