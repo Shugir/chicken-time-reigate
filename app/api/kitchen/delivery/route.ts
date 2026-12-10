@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server'
+import { requireKitchen } from '@/lib/kitchen/require-kitchen'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
+  const denied = await requireKitchen()
+  if (denied) return denied
+
   const { data, error } = await supabaseAdmin
     .from('orders')
     .select(`

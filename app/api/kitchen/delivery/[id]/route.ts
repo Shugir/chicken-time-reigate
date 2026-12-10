@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireKitchen } from '@/lib/kitchen/require-kitchen'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildKitchenDeliveryUpdate } from '@/lib/order-status'
 
@@ -6,6 +7,9 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const denied = await requireKitchen()
+  if (denied) return denied
+
   const { id } = await params
   const { delivery_status, failure_reason } = await request.json()
 
