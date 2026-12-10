@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
-  Megaphone, Gauge, Undo2,
+  Megaphone, Gauge, Undo2, ChartPie, Wallet, Blocks,
   Menu, X,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
@@ -42,6 +42,14 @@ const NAV_GROUPS = [
       { id: 'delivery',   label: 'Delivery Zones',  icon: MapPin,          href: '/admin/delivery',  permission: 'DeliveryZones' },
       { id: 'booster',    label: 'Price Booster',   icon: Gauge,           href: '/admin/price-booster', permission: 'PriceBooster' },
       { id: 'refunds',    label: 'Refunds',         icon: Undo2,           href: '/admin/refunds',       permission: 'Refunds' },
+    ],
+  },
+  {
+    label: 'Reports',
+    items: [
+      { id: 'reports',    label: 'Reports Hub',     icon: ChartPie,        href: '/admin/reports',          permission: 'Reports' },
+      { id: 'expenses',   label: 'Expenses',        icon: Wallet,          href: '/admin/reports/expenses', permission: 'Reports' },
+      { id: 'builder',    label: 'Report Builder',  icon: Blocks,          href: '/admin/reports/builder',  permission: 'Reports' },
     ],
   },
   {
@@ -88,10 +96,10 @@ export default function AdminSidebar() {
   }, [open])
 
   function isActive(href: string) {
-    // '/admin' and '/admin/loyalty' are prefixes of other nav entries, so they
+    // '/admin', '/admin/loyalty' and '/admin/reports' are prefixes of other nav entries, so they
     // only light up on an exact match (plus the menu item editor pages for '/admin').
     if (href === '/admin' && pathname.startsWith('/admin/menu/')) return true
-    return href === '/admin' || href === '/admin/loyalty'
+    return href === '/admin' || href === '/admin/loyalty' || href === '/admin/reports'
       ? pathname === href
       : pathname.startsWith(href)
   }

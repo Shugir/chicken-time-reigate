@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendOrderConfirmedEmail, type EmailOrderData } from '@/lib/email'
 import { applyPaidTransition, type LocalDevFallback, type PaidSession } from '@/lib/kitchen/webhook-transition'
 import { ACCEPTED_STATUS } from '@/lib/kitchen/accept'
+import { recordStripeFee } from '@/lib/reports/stripe-fees'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -72,7 +73,8 @@ export async function markPaid(
   session: PaidSession,
   options: { fallback?: LocalDevFallback; authorised?: boolean } = {},
 ): Promise<void> {
-  let flipped: { id: string; user_id: string | null; status: string } | null = null
+  type Flipped = { id: string; user_id: string | null; status: string; stripe_payment_intent_id: string | null }
+  let flipped: Flipped | null = null
   await applyPaidTransition(
     session,
     async (orderId, update) => {
@@ -81,12 +83,16 @@ export async function markPaid(
         .update(update)
         .eq('id', orderId)
         .eq('status', 'pending')
-        .select('id, user_id, status')
+        .select('id, user_id, status, stripe_payment_intent_id')
       if (error) console.error('Paid transition failed', orderId, error)
       flipped = data?.[0] ?? null
     },
     options,
   )
-  const moved = flipped as { id: string; user_id: string | null; status: string } | null
-  if (moved?.status === ACCEPTED_STATUS) after(() => sendOrderConfirmation(moved.id, moved.user_id))
+  const moved = flipped as Flipped | null
+  if (moved?.status === ACCEPTED_STATUS) {
+    after(() => sendOrderConfirmation(moved.id, moved.user_id))
+    // Auto-capture took the money at checkout: record the real Stripe fee, never blocking.
+    after(() => recordStripeFee(moved.id, moved.stripe_payment_intent_id))
+  }
 }

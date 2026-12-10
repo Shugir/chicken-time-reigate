@@ -76,6 +76,11 @@ export async function retrieveRefundablePayment(paymentIntentId: string) {
   }
 }
 
+/** The intent with its charge's balance transaction, for the real Stripe fee. */
+export async function retrievePaymentFee(paymentIntentId: string) {
+  return clientFor().stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge.balance_transaction'] })
+}
+
 /** What the confirmation route needs from a Checkout Session — nothing more. */
 export type CheckoutSessionSnapshot = {
   id: string

@@ -5,6 +5,7 @@ import { sendOrderConfirmation } from '@/lib/checkout/confirmation-email'
 import { canAccept, buildAcceptUpdate, type AcceptableOrder } from '@/lib/kitchen/accept'
 import { settlePayment } from '@/lib/kitchen/stripe-capture'
 import { livePaymentApi } from '@/lib/kitchen/stripe-adapter'
+import { recordStripeFee } from '@/lib/reports/stripe-fees'
 
 export const dynamic = 'force-dynamic'
 
@@ -86,6 +87,8 @@ export async function POST(
   // The customer's one email: the kitchen has confirmed the order. after() keeps
   // the function alive until the send finishes.
   after(() => sendOrderConfirmation(order.id, order.user_id))
+  // The real Stripe fee, for Reports. Runs after the response and never fails the accept.
+  after(() => recordStripeFee(order.id, acceptable.stripe_payment_intent_id))
 
   return NextResponse.json({ success: true, outcome: settlement.outcome })
 }

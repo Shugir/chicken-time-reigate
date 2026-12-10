@@ -34,6 +34,7 @@ const ALL_PERMISSIONS = [
   { key: 'Receipts',           label: 'Receipts',            desc: 'View full order history, receipts and CSV export' },
   { key: 'PriceBooster',       label: 'Price Booster',       desc: 'Turn temporary menu price increases on and off (admins/managers)' },
   { key: 'Refunds',            label: 'Refunds',             desc: 'Issue full or partial Stripe refunds (admins/managers)' },
+  { key: 'Reports',            label: 'Reports',             desc: 'Expenses, Stripe fees and financial reports (admins/managers)' },
 ]
 
 interface StaffForm {

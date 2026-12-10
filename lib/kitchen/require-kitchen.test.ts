@@ -65,7 +65,7 @@ describe.each(ROUTES)('%s', (_name, call) => {
  * that forgets one fails here. Customer-facing routes live elsewhere (/api/checkout, /api/track…).
  */
 describe('every staff API route checks auth', () => {
-  const AUTH = /getUserPermissions|requireKitchen|auth\.getUser\(/
+  const AUTH = /getUserPermissions|requireKitchen|requireReports|auth\.getUser\(/
   const root = join(process.cwd(), 'app', 'api')
   const routes: string[] = []
   const walk = (dir: string) => {
