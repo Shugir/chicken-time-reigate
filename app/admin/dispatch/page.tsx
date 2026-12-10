@@ -9,7 +9,7 @@ import {
   Radio, RefreshCw, Loader2, Truck, MapPin, User, Clock,
   AlertCircle, Flag, PackageCheck, AlertTriangle, Phone,
   MessageSquare, StickyNote, ArrowLeft, ChefHat, Search, X, Printer,
-  ChevronRight, UtensilsCrossed,
+  ChevronRight, UtensilsCrossed, Ban,
 } from 'lucide-react'
 import {
   formatTimeFull, formatDateClockLabel,
@@ -52,6 +52,9 @@ interface DispatchOrder {
   driver_notes?: string | null
   return_reason?: string | null
   order_type?: string | null
+  refused_by_driver_id?: string | null
+  refused_reason?: string | null
+  refused_at?: string | null
   order_items?: OrderItem[]
 }
 
@@ -114,6 +117,17 @@ function OrderCard({
 
   const timeColor = urgency === 'critical' ? 'text-red-400' :
     urgency === 'warning' ? 'text-amber-400' : 'text-zinc-500'
+
+  // A driver handed this back from their phone: say who, so it is not sent straight back to them.
+  const refusedBy = !assigned && order.refused_by_driver_id
+    ? drivers.find((d) => d.id === order.refused_by_driver_id)?.name ?? 'a driver'
+    : null
+
+  function assign(driverId: string | null) {
+    if (driverId && refusedBy && driverId === order.refused_by_driver_id &&
+        !window.confirm(`${refusedBy} refused this order. Assign it to them anyway?`)) return
+    onAssign(order.id, driverId)
+  }
 
   async function handlePriorityChange(e: React.ChangeEvent<HTMLSelectElement>) {
     const seq = Number(e.target.value)
@@ -270,6 +284,17 @@ function OrderCard({
         )
       })()}
 
+      {refusedBy && (
+        <div data-testid="refused-badge" className="mx-4 mt-2.5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <Ban size={13} className="mt-0.5 shrink-0 text-amber-400" aria-hidden="true" />
+          <span>
+            <span className="font-bold">Refused by {refusedBy}</span> — Reassign
+            {order.refused_reason && <span className="text-amber-300/80"> · {order.refused_reason}</span>}
+            {order.refused_at && <span className="text-amber-300/60 tabular-nums"> · {timeAgo(order.refused_at)}</span>}
+          </span>
+        </div>
+      )}
+
       {/* Controls */}
       <div className="px-4 pb-3 space-y-2 border-t border-zinc-800 pt-2.5">
         {/* Driver assignment — prominent in inbox mode */}
@@ -281,24 +306,28 @@ function OrderCard({
             </div>
             <select
               value={order.driver_id ?? ''}
-              onChange={(e) => onAssign(order.id, e.target.value || null)}
+              onChange={(e) => assign(e.target.value || null)}
               className="w-full bg-brand-red/10 border-2 border-brand-red/50 text-white text-sm font-bold rounded-xl px-3 py-2.5 focus:outline-none focus:border-brand-red cursor-pointer hover:border-brand-red/80 transition-colors"
             >
               <option value="" className="bg-zinc-900 text-zinc-100 font-normal">— Select Driver —</option>
               {drivers.map((d) => (
-                <option key={d.id} value={d.id} className="bg-zinc-900 text-zinc-100 font-normal">{d.name}</option>
+                <option key={d.id} value={d.id} className="bg-zinc-900 text-zinc-100 font-normal">
+                  {d.id === order.refused_by_driver_id ? `${d.name} (refused this order)` : d.name}
+                </option>
               ))}
             </select>
           </div>
         ) : (
           <select
             value={order.driver_id ?? ''}
-            onChange={(e) => onAssign(order.id, e.target.value || null)}
+            onChange={(e) => assign(e.target.value || null)}
             className="w-full bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-brand-red"
           >
             <option value="" className="bg-zinc-800 text-zinc-200">— Unassigned —</option>
             {drivers.map((d) => (
-              <option key={d.id} value={d.id} className="bg-zinc-800 text-zinc-200">{d.name}</option>
+              <option key={d.id} value={d.id} className="bg-zinc-800 text-zinc-200">
+                {!assigned && d.id === order.refused_by_driver_id ? `${d.name} (refused this order)` : d.name}
+              </option>
             ))}
           </select>
         )}

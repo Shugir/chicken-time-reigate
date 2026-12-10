@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { buildDriverOrderUpdate } from '@/lib/order-status'
+import { buildDriverOrderUpdate, buildDriverRefuseUpdate } from '@/lib/order-status'
 
 export async function PATCH(
   request: NextRequest,
@@ -43,33 +43,45 @@ export async function PATCH(
 
   if (!driver) return NextResponse.json({ error: 'Not a driver' }, { status: 403 })
 
-  const { action, return_reason } = await request.json()
+  const body = await request.json().catch(() => ({})) as { action?: unknown; return_reason?: unknown; reason?: unknown }
+  const { action } = body
 
-  if (!['delivered', 'return_to_kitchen'].includes(action)) {
-    return NextResponse.json({ error: 'action must be delivered or return_to_kitchen' }, { status: 400 })
+  if (action !== 'delivered' && action !== 'return_to_kitchen' && action !== 'refuse') {
+    return NextResponse.json({ error: 'action must be delivered, return_to_kitchen or refuse' }, { status: 400 })
   }
 
-  // Verify this order belongs to this driver and is still out for delivery
-  const { data: order } = await supabaseAdmin
+  const update = action === 'refuse'
+    ? buildDriverRefuseUpdate(driver.id, typeof body.reason === 'string' ? body.reason : undefined, new Date())
+    : buildDriverOrderUpdate(action, typeof body.return_reason === 'string' ? body.return_reason : undefined)
+
+  // Only this driver's order, and only while it is still out for delivery. The guard is on the
+  // update itself so a double tap or a dispatcher change in between cannot both apply.
+  const { data: updated, error: updateError } = await supabaseAdmin
     .from('orders')
-    .select('id')
+    .update(update)
     .eq('id', id)
     .eq('driver_id', driver.id)
     .eq('delivery_status', 'out_for_delivery')
-    .maybeSingle()
+    .select('id')
 
-  if (!order) return NextResponse.json({ error: 'Order not found or already completed' }, { status: 404 })
+  if (updateError) {
+    console.error('[driver/orders] update failed', id, action, updateError.message)
+    return NextResponse.json({ error: 'Could not update the order. Please try again.' }, { status: 500 })
+  }
+  if (!updated || updated.length === 0) {
+    return NextResponse.json({ error: 'Order not found or already completed' }, { status: 404 })
+  }
 
-  await supabaseAdmin
+  // Available again only once no other stop is still on this driver's run.
+  const { count: remaining } = await supabaseAdmin
     .from('orders')
-    .update(buildDriverOrderUpdate(action, return_reason ?? undefined))
-    .eq('id', id)
+    .select('id', { count: 'exact', head: true })
+    .eq('driver_id', driver.id)
+    .eq('delivery_status', 'out_for_delivery')
+  if (!remaining) {
+    await supabaseAdmin.from('drivers').update({ status: 'available' }).eq('id', driver.id)
+  }
 
-  // Free the driver either way
-  await supabaseAdmin
-    .from('drivers')
-    .update({ status: 'available' })
-    .eq('id', driver.id)
-
+  // No customer email from the driver app: the only customer email is the kitchen-accept one.
   return NextResponse.json({ success: true })
 }

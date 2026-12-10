@@ -29,6 +29,7 @@ const ORDER_FIELDS = `
   id, customer_name, customer_phone, customer_notes,
   delivery_address, delivery_postcode, total_amount, created_at,
   status, driver_id, stop_sequence, delivery_status, driver_notes, return_reason, order_type,
+  refused_by_driver_id, refused_reason, refused_at,
   order_items(id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance, deal_unit_price)
 `
 

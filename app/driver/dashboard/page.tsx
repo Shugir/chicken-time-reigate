@@ -9,10 +9,11 @@ import BagManifest from '@/components/driver/BagManifest'
 import { useNewAssignmentAlert } from '@/lib/driver/use-new-assignment-alert'
 import { shiftStripLabel, type DriverCompletedOrder, type DriverOrderItem, type ShiftSummary } from '@/lib/driver/view'
 import { londonTime } from '@/lib/track/london-time'
+import toast from 'react-hot-toast'
 import {
   MapPin, Phone, MessageSquare, Truck, CheckCircle,
   Loader2, RefreshCw, LogOut, User, StickyNote, AlertCircle,
-  Bell, BellOff, Clock,
+  Bell, BellOff, Clock, Ban,
 } from 'lucide-react'
 
 interface Order {
@@ -98,6 +99,14 @@ function CompletedList({ completed }: { completed: DriverCompletedOrder[] }) {
   )
 }
 
+const REFUSE_REASONS = ['Too far', 'Vehicle issue', 'Too busy', 'Other'] as const
+
+/** The API's own error text, so a failure is never silent on the phone. */
+async function errorMessage(res: Response): Promise<string> {
+  const body = await res.json().catch(() => null) as { error?: string } | null
+  return body?.error ?? `Something went wrong (${res.status}). Please try again.`
+}
+
 export default function DriverDashboard() {
   const router = useRouter()
   const [orders, setOrders] = useState<Order[]>([])
@@ -116,6 +125,9 @@ export default function DriverDashboard() {
   const [driverName, setDriverName] = useState<string | null>(null)
   const [returnModal, setReturnModal] = useState<string | null>(null) // orderId
   const [returnReason, setReturnReason] = useState('')
+  const [refuseFor, setRefuseFor] = useState<string | null>(null) // orderId
+  const [refuseReason, setRefuseReason] = useState<string | null>(null)
+  const [refusing, setRefusing] = useState(false)
 
   // The 401-healing fetch supplied by the keep-alive hook. The driver's shift is long
   // enough that the access token will expire mid-shift, so a plain fetch would drop them
@@ -187,8 +199,33 @@ export default function DriverDashboard() {
       setFlash({ id: orderId, msg })
       setTimeout(() => setFlash(null), 2500)
       await fetchOrders()
+    } else {
+      toast.error(await errorMessage(res))
     }
     setUpdating(null)
+  }
+
+  async function handleRefuseConfirm() {
+    if (!refuseFor || refusing) return
+    const orderId = refuseFor
+    setRefusing(true)
+    try {
+      const res = await fetcherRef.current(`/api/driver/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refuse', ...(refuseReason ? { reason: refuseReason } : {}) }),
+      })
+      if (!res.ok) { toast.error(await errorMessage(res)); return }
+      setOrders((prev) => prev.filter((o) => o.id !== orderId))
+      setRefuseFor(null)
+      setRefuseReason(null)
+      toast.success(`Refused #${orderId.slice(-6).toUpperCase()}: sent back to Dispatch`)
+      void fetchOrders()
+    } catch {
+      toast.error('No connection. Check your signal and try again.')
+    } finally {
+      setRefusing(false)
+    }
   }
 
   async function handleReturnConfirm() {
@@ -542,6 +579,18 @@ export default function DriverDashboard() {
                         )}
                       </button>
 
+                      {/* Refuse — hand the delivery back to Dispatch before leaving */}
+                      <button
+                        type="button"
+                        data-testid="refuse-delivery"
+                        onClick={() => { setRefuseFor(order.id); setRefuseReason(null) }}
+                        disabled={updating === order.id}
+                        className="w-full min-h-11 flex items-center justify-center gap-2 py-3 rounded-2xl border border-zinc-700 active:bg-zinc-800 text-zinc-300 font-bold text-base disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Ban className="w-5 h-5" aria-hidden="true" />
+                        <span>Refuse delivery</span>
+                      </button>
+
                     </div>
                   </div>
                 ))}
@@ -553,6 +602,59 @@ export default function DriverDashboard() {
         </div>
 
       </div>
+
+      {/* Refuse sheet */}
+      {refuseFor && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm" onClick={() => !refusing && setRefuseFor(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="refuse-title"
+            className="bg-zinc-900 border border-zinc-700 rounded-t-3xl p-6 w-full max-w-md shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p id="refuse-title" className="font-black text-white text-lg">Refuse #{refuseFor.slice(-6).toUpperCase()}?</p>
+            <p className="text-sm text-zinc-400 mt-0.5 mb-5">It goes back to Dispatch to reassign. Reason is optional.</p>
+
+            <div className="grid grid-cols-2 gap-3 mb-5" role="group" aria-label="Reason">
+              {REFUSE_REASONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={refuseReason === r}
+                  onClick={() => setRefuseReason((cur) => (cur === r ? null : r))}
+                  className={`min-h-11 py-3 rounded-2xl text-sm font-black border transition-colors ${refuseReason === r
+                    ? 'bg-red-500/30 border-red-500/50 text-red-200'
+                    : 'bg-zinc-800 border-zinc-700 text-zinc-300 active:bg-zinc-700'}`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setRefuseFor(null)}
+                disabled={refusing}
+                className="flex-1 min-h-11 py-4 rounded-2xl border border-zinc-700 text-zinc-300 font-black text-lg active:bg-zinc-800 disabled:opacity-50"
+              >
+                Keep it
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-refuse"
+                onClick={handleRefuseConfirm}
+                disabled={refusing}
+                className="flex-1 min-h-11 py-4 rounded-2xl bg-red-500 active:bg-red-400 text-white font-black text-lg disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {refusing ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Ban className="w-5 h-5" aria-hidden="true" />}
+                {refusing ? 'Refusing…' : 'Confirm refuse'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Return reason modal */}
       {returnModal && (

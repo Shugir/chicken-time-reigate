@@ -1,9 +1,29 @@
 // Pure functions for order status transitions — testable without DB
 
-export type DriverAction = 'delivered' | 'return_to_kitchen'
+export type DriverAction = 'delivered' | 'return_to_kitchen' | 'refuse'
 export type DeliveryOutcome = 'delivered' | 'failed'
 
-export function buildDriverOrderUpdate(action: DriverAction, return_reason?: string): Record<string, unknown> {
+export const REFUSE_REASON_MAX = 120
+
+/**
+ * A driver turns down an assigned delivery before leaving with it. The order goes back to the
+ * Dispatch inbox (status ready, no driver: lib/admin/pipeline NEEDS_DRIVER) and remembers who
+ * refused and why, so Dispatch does not hand it straight back to the same driver.
+ */
+export function buildDriverRefuseUpdate(driverId: string, reason: string | undefined, now: Date): Record<string, unknown> {
+  const trimmed = reason?.trim().slice(0, REFUSE_REASON_MAX)
+  return {
+    status: 'ready',
+    delivery_status: null,
+    driver_id: null,
+    stop_sequence: 1,
+    refused_by_driver_id: driverId,
+    refused_reason: trimmed || null,
+    refused_at: now.toISOString(),
+  }
+}
+
+export function buildDriverOrderUpdate(action: Exclude<DriverAction, 'refuse'>, return_reason?: string): Record<string, unknown> {
   if (action === 'delivered') {
     return { delivery_status: 'delivered', status: 'delivered' }
   }
