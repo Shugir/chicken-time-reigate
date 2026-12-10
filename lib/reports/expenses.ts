@@ -1,6 +1,7 @@
 // Shop expenses: validation, money parsing, totals and CSV. Pure, shared by the API and the page.
 
 import { includedVatPence } from '@/lib/vat'
+import { csvCell } from './doc'
 
 export const EXPENSE_CATEGORIES = [
   { id: 'food_stock', label: 'Food & stock' },
@@ -147,19 +148,12 @@ export function matchesSearch(row: Pick<Expense, 'supplier' | 'description' | 'r
   return [row.supplier, row.description, row.reference].some((f) => f?.toLowerCase().includes(needle))
 }
 
-/** RFC 4180 quoting, plus a leading ' on formula-looking cells so spreadsheets never execute them. */
-function csvCell(v: string | number | null): string {
-  let s = v === null ? '' : String(v)
-  if (/^[=+\-@\t\r]/.test(s) && typeof v === 'string') s = `'${s}`
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
 export function expensesCsv(rows: Expense[]): string {
   const header = ['Date', 'Category', 'Description', 'Supplier', 'Gross (GBP)', 'VAT reclaimable', 'Input VAT (GBP)', 'Net (GBP)', 'Payment method', 'Reference', 'Notes']
   const lines = rows.map((r) => [
     r.expense_date, categoryLabel(r.category), r.description, r.supplier,
     penceToPounds(r.amount_pence), r.vat_reclaimable ? 'Yes' : 'No', penceToPounds(r.vat_pence),
     penceToPounds(r.amount_pence - r.vat_pence), paymentMethodLabel(r.payment_method), r.reference, r.notes,
-  ].map(csvCell).join(','))
+  ].map((v) => csvCell(v)).join(','))
   return [header.join(','), ...lines].join('\r\n')
 }
