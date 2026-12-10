@@ -1,6 +1,7 @@
 // What a printed refund receipt says. Pure, so every figure on the slip is unit-tested.
 
 import type { RefundType } from './refund-math'
+import { vatBreakdown, vatDisplay } from '@/lib/vat'
 
 export const REFUND_TYPE_LABELS: Record<RefundType, string> = {
   full: 'Full',
@@ -37,14 +38,15 @@ export interface ReceiptStore {
   contact_phone: string | null
   show_vat: boolean | null
   vat_rate: number | string | null
+  vat_number?: string | null
 }
 
 export interface RefundReceiptData {
   storeName: string
   storeAddress: string | null
   storePhone: string | null
-  /** "VAT 20% included" when the store shows VAT, else null. */
-  vatLine: string | null
+  /** VAT inside the refunded amount, and the VAT number; null when VAT display is off. */
+  vat: { label: string; vatPence: number; numberLine: string | null } | null
   orderRef: string
   stripeRefundId: string | null
   refundedAt: string
@@ -91,12 +93,12 @@ export function buildRefundReceipt(input: {
     ? (refund.refunded_items_json ?? []).map((it) => ({ name: names.get(it.order_item_id) ?? 'Item', quantity: it.quantity }))
     : []
 
-  const vat = Number(store?.vat_rate ?? 0)
+  const vat = vatBreakdown(vatDisplay(store), refund.amount_pence)
   return {
     storeName: STORE_NAME,
     storeAddress: store?.store_address?.trim() || null,
     storePhone: store?.contact_phone?.trim() || null,
-    vatLine: store?.show_vat && vat > 0 ? `VAT ${vat}% included` : null,
+    vat: vat && { label: vat.label, vatPence: vat.vatPence, numberLine: vat.numberLine },
     orderRef: shortRef(order),
     stripeRefundId: refund.stripe_refund_id,
     refundedAt: refund.created_at,

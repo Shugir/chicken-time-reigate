@@ -4,6 +4,8 @@ import { Tag } from 'lucide-react'
 import { groupOrderItems, type RawOrderItem } from '@/lib/track/group-order-items'
 import { buildPackingView } from '@/lib/orders/packing-view'
 import { dealPricesOf } from '@/lib/orders/ticket-model'
+import { VatReceiptLines } from '@/components/VatReceiptLines'
+import { useVatDisplay } from '@/lib/use-vat-display'
 
 const surface =
   'rounded-2xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60'
@@ -28,6 +30,7 @@ export interface OrderReceiptCardProps {
  */
 export function OrderReceiptCard({ items, totalAmount, appliedDeals }: OrderReceiptCardProps) {
   const total = Number(totalAmount) || 0
+  const vat = useVatDisplay()
   const { rows, rowsSum, dealPricingApplied } = groupOrderItems(items, total)
   const showLinePrices = !dealPricingApplied
   // Deal boxes and standalone items, so the customer recognises what each pack held.
@@ -130,6 +133,7 @@ export function OrderReceiptCard({ items, totalAmount, appliedDeals }: OrderRece
           <span className="text-sm font-semibold text-brand-dark dark:text-white">Total paid</span>
           <span className="text-lg font-bold tabular-nums text-brand-dark dark:text-white">{gbp(total)}</span>
         </div>
+        <VatReceiptLines vat={vat} grossPence={Math.round(total * 100)} tone="muted" showNet={false} />
       </div>
     </section>
   )

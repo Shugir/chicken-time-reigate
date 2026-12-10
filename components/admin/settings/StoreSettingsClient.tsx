@@ -1,5 +1,6 @@
 'use client'
 
+import { VAT_NUMBER_MAX } from '@/lib/vat'
 import { useEffect, useMemo, useState } from 'react'
 import Image from 'next/image'
 import toast from 'react-hot-toast'
@@ -461,6 +462,12 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
               <input id="vat-rate" type="number" inputMode="decimal" min={0} max={100} step={0.01}
                 value={draft.vat_rate} onChange={(e) => edit('vat_rate', e.target.value)}
                 aria-invalid={!!errors.vat_rate} placeholder="20" className={`${inputClass} tabular-nums`} />
+            </Field>
+            <Field id="vat-number" label="VAT registration number" hint="Optional. Printed as “VAT No” when the VAT line is shown." error={errors.vat_number}>
+              <input id="vat-number" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false}
+                maxLength={VAT_NUMBER_MAX + 10}
+                value={draft.vat_number} onChange={(e) => edit('vat_number', e.target.value)}
+                aria-invalid={!!errors.vat_number} placeholder="GB 123 456 789" className={`${inputClass} tabular-nums`} />
             </Field>
           </div>
           <ControlRow

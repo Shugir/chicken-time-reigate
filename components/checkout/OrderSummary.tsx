@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { ChevronDown, Loader2, Lock, Sparkles } from 'lucide-react'
 import type { Summary } from '@/lib/checkout/summary'
+import { VatReceiptLines } from '@/components/VatReceiptLines'
+import { useVatDisplay } from '@/lib/use-vat-display'
 
 const money = (n: number) => `£${n.toFixed(2)}`
 
@@ -98,6 +100,7 @@ export function OrderSummary({
   submitError: string | null
   storeClosed: boolean
 }) {
+  const vat = useVatDisplay()
   const showTotal = isPickup || zoneKnown
 
   return (
@@ -209,6 +212,8 @@ export function OrderSummary({
             {showTotal ? money(total) : '—'}
           </span>
         </div>
+        {/* Display only: prices are VAT-inclusive, the charge is unchanged. */}
+        {showTotal && <VatReceiptLines vat={vat} grossPence={Math.round(total * 100)} tone="muted" showNet={false} />}
       </div>
 
       <div className="space-y-3 border-t border-zinc-200 px-4 py-4 dark:border-white/10">

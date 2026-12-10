@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
       .select('id, short_ref, customer_name, customer_email, customer_phone, total_amount, order_items ( id, item_name )')
       .eq('id', refund.order_id).maybeSingle<ReceiptOrderRow>(),
     supabaseAdmin.from('refunds').select('id, amount_pence, status, created_at').eq('order_id', refund.order_id),
-    supabaseAdmin.from('store_settings').select('store_address, contact_phone, show_vat, vat_rate').limit(1).maybeSingle(),
+    supabaseAdmin.from('store_settings').select('store_address, contact_phone, show_vat, vat_rate, vat_number').limit(1).maybeSingle(),
   ])
   if (orderError) return NextResponse.json({ error: orderError.message }, { status: 500 })
   if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })

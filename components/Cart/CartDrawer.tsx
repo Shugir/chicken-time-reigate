@@ -9,6 +9,8 @@ import { lineUnitPrice, type MenuItem } from '@/lib/menu-items'
 import { formatExtra } from '@/lib/order-modifiers'
 import { dealSaving } from '@/lib/pricing/cart-totals'
 import { cartLinePrice, cartPricing } from './totals'
+import { VatReceiptLines } from '@/components/VatReceiptLines'
+import { useVatDisplay } from '@/lib/use-vat-display'
 import { cartPins } from './cart-pins'
 import { dealContents } from './deal-contents'
 import { buildCheckoutPayload } from './checkout-payload'
@@ -45,6 +47,7 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
   // canonical calculation, so this drawer, checkout's pill and its summary row all
   // print the same figure. Delivery is priced at checkout.
   const pricing = cartPricing(cart, menuItems, dealSaving(cart, menuItems))
+  const vat = useVatDisplay()
 
   function handleCheckout() {
     // Checkout prices per menu item, so a deal goes in as its units; matchDeals then finds the bundle.
@@ -248,6 +251,7 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
             <div className="flex justify-between border-t border-zinc-200/80 pt-3 text-sm font-bold text-zinc-900">
               <span>Total</span><span className="tabular-nums">£{pricing.total.toFixed(2)}</span>
             </div>
+            <VatReceiptLines vat={vat} grossPence={Math.round(pricing.total * 100)} tone="muted" showNet={false} />
             <div className="flex justify-between text-xs text-zinc-500">
               <span>{fulfillmentMode === 'pickup' ? 'Collection' : 'Delivery'}</span>
               <span className="tabular-nums">{fulfillmentMode === 'pickup' ? 'Free' : 'calculated at checkout'}</span>

@@ -1,3 +1,8 @@
+'use client'
+
+import { VatReceiptLines } from './VatReceiptLines'
+import { useVatDisplay } from '@/lib/use-vat-display'
+import type { VatDisplay } from '@/lib/vat'
 import {
   formatTime, formatDateMedium,
 } from '@/lib/utils/format-date'
@@ -18,7 +23,13 @@ export interface ReceiptOrder {
   applied_deals?: AppliedDeal[] | null
 }
 
-export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
+/**
+ * `vat`: pass it to render deterministically (tests); omitted, the receipt reads the
+ * store's VAT settings itself, so every print view (receipts, kitchen, dispatch) agrees.
+ */
+export function CustomerReceipt({ order, vat }: { order: ReceiptOrder; vat?: VatDisplay | null }) {
+  const storeVat = useVatDisplay()
+  const shownVat = vat === undefined ? storeVat : vat
   const date = new Date(order.created_at)
   const items = order.order_items ?? []
   const isPickup = (order.order_type ?? 'delivery') === 'pickup'
@@ -165,6 +176,7 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
         <span>TOTAL</span>
         <span>£{order.total_amount.toFixed(2)}</span>
       </div>
+      <VatReceiptLines vat={shownVat} grossPence={Math.round(order.total_amount * 100)} />
 
       {isPickup ? (
         <>
@@ -216,7 +228,6 @@ export function CustomerReceipt({ order }: { order: ReceiptOrder }) {
       <div className="text-center">
         <p className="font-bold">Thank you for your order!</p>
         <p className="mt-1 text-gray-500">We hope to see you again soon.</p>
-        <p className="mt-2 text-gray-400">VAT Reg: GB 000 0000 00</p>
       </div>
     </div>
   )

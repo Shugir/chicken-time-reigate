@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
 import { getStoreBasics } from '@/lib/marketing-settings-server'
+import { penceToGbp, vatBreakdownGbp, vatDisplay, type VatDisplay } from '@/lib/vat'
 
 export interface EmailOrderData {
   id: string
@@ -31,7 +32,17 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | null): string {
+export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | null, vat: VatDisplay | null = null): string {
+  const vatInfo = vatBreakdownGbp(vat, order.total_amount)
+  const vatRow = vatInfo
+    ? `<tr>
+           <td style="font-size:12px;color:#6b7280;padding:2px 0;">${vatInfo.label}</td>
+           <td style="font-size:12px;color:#6b7280;padding:2px 0;text-align:right;">${penceToGbp(vatInfo.vatPence)}</td>
+         </tr>`
+    : ''
+  const vatFooter = vatInfo?.numberLine
+    ? `<p style="margin:3px 0 0;font-size:12px;color:#9ca3af;">${escapeHtml(vatInfo.numberLine)}</p>`
+    : ''
   const ref   = `#${order.id.slice(-6).toUpperCase()}`
   const name  = escapeHtml(order.customer_name ?? 'Valued Customer')
   const total = `£${Number(order.total_amount).toFixed(2)}`
@@ -56,9 +67,9 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
          <tfoot><tr>
            <td style="font-size:15px;font-weight:700;color:#111827;padding:10px 0 2px;">Total</td>
            <td style="font-size:15px;font-weight:700;color:#dc2626;padding:10px 0 2px;text-align:right;">${total}</td>
-         </tr></tfoot>
+         </tr>${vatRow}</tfoot>
        </table>`
-    : `<p style="font-size:14px;color:#6b7280;margin:0 0 20px;">Order ${ref} &middot; ${total}</p>`
+    : `<p style="font-size:14px;color:#6b7280;margin:0 0 20px;">Order ${ref} &middot; ${total}${vatInfo ? ` &middot; ${vatInfo.label}: ${penceToGbp(vatInfo.vatPence)}` : ''}</p>`
 
   const addrLine = order.delivery_address
     ? `<p style="margin:4px 0 0;font-size:13px;color:#6b7280;">${escapeHtml(order.delivery_address)}</p>`
@@ -108,6 +119,7 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 32px;text-align:center;">
         <p style="margin:0;font-size:12px;color:#9ca3af;">Chicken Time &middot; Reigate &middot; Surrey</p>
         <p style="margin:3px 0 0;font-size:12px;color:#9ca3af;">newchickentime.com</p>
+        ${vatFooter}
       </td></tr>
 
     </table>
@@ -139,13 +151,13 @@ export async function sendOrderConfirmedEmail(
   recipientEmail: string | null,
 ): Promise<void> {
   if (!recipientEmail) return
-  const { contact_phone } = await getStoreBasics()
+  const basics = await getStoreBasics()
   await send(`order confirmation ${order.id}`, {
     from:    FROM,
     replyTo: 'contact@newchickentime.com',
     to:      [recipientEmail],
     subject: SUBJECT,
-    html:    buildOrderConfirmedHtml(order, contact_phone),
+    html:    buildOrderConfirmedHtml(order, basics.contact_phone, vatDisplay(basics)),
   })
 }
 

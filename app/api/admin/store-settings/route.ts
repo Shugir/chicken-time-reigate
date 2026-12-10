@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { VAT_NUMBER_MAX, cleanVatNumber } from '@/lib/vat'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { validateMaintenanceFields } from '@/lib/maintenance/settings'
@@ -24,7 +25,7 @@ const EDITABLE = new Set([
   'contact_email', 'contact_phone', 'store_address',
   'email_sender_name', 'email_sender_address',
   'business_hours', 'holidays', 'logo_url',
-  'show_vat', 'vat_rate',
+  'show_vat', 'vat_rate', 'vat_number',
   'maintenance_mode', 'maintenance_message', 'maintenance_eta',
 ])
 
@@ -48,6 +49,16 @@ export async function PATCH(request: NextRequest) {
     !(typeof body.vat_rate === 'number' && Number.isFinite(body.vat_rate) && body.vat_rate >= 0 && body.vat_rate <= 100)
   if (badShowVat || badVatRate) {
     return NextResponse.json({ error: 'Invalid VAT setting' }, { status: 400 })
+  }
+  if ('vat_number' in body) {
+    if (body.vat_number !== null && typeof body.vat_number !== 'string') {
+      return NextResponse.json({ error: 'Invalid VAT number' }, { status: 400 })
+    }
+    const cleaned = typeof body.vat_number === 'string' ? cleanVatNumber(body.vat_number) : ''
+    if (cleaned.length > VAT_NUMBER_MAX) {
+      return NextResponse.json({ error: `VAT number must be ${VAT_NUMBER_MAX} characters or fewer` }, { status: 400 })
+    }
+    body.vat_number = cleaned || null
   }
 
   // Reject the whole patch if any maintenance field is bad, then save the trimmed value.

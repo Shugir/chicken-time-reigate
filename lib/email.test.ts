@@ -36,3 +36,20 @@ describe('buildContactHtml', () => {
     expect(html).not.toContain('<script>')
   })
 })
+
+describe('buildOrderConfirmedHtml VAT', () => {
+  const withItems = { ...order, total_amount: 12, items: [{ name: 'Zinger', quantity: 1 }] }
+  it('shows the included VAT under the total and the VAT number in the footer when on', () => {
+    const html = buildOrderConfirmedHtml(withItems, null, { rate: 20, number: 'GB 123 456 789' })
+    expect(html).toContain('Includes VAT (20%)')
+    expect(html).toContain('£2.00')
+    expect(html).toContain('VAT No: GB 123 456 789')
+  })
+  it('no VAT number line when none is set', () => {
+    expect(buildOrderConfirmedHtml(withItems, null, { rate: 20, number: null })).not.toContain('VAT No')
+  })
+  it('nothing about VAT when off', () => {
+    expect(buildOrderConfirmedHtml(withItems, null, null)).not.toMatch(/VAT/)
+    expect(buildOrderConfirmedHtml(order, null)).not.toMatch(/VAT/)
+  })
+})

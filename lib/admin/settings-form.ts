@@ -1,5 +1,6 @@
 import { DAYS, type BusinessHours, type DayKey, type Holiday } from '@/lib/store-status'
 import { MAINTENANCE_ETA_MAX, MAINTENANCE_MESSAGE_MAX } from '@/lib/maintenance/settings'
+import { VAT_NUMBER_MAX, cleanVatNumber } from '@/lib/vat'
 
 /** A `store_settings` row as GET /api/admin/store-settings returns it. */
 export interface StoreSettingsRow {
@@ -17,6 +18,7 @@ export interface StoreSettingsRow {
   email_sender_address: string | null
   show_vat:             boolean
   vat_rate:             number | string  // Postgres numeric arrives as a string ("20.00")
+  vat_number?:          string | null
   maintenance_mode:     boolean
   maintenance_message:  string | null
   maintenance_eta:      string | null
@@ -47,6 +49,7 @@ export interface SettingsDraft {
   maintenance_eta:      string
   prep_time_minutes:    string
   vat_rate:             string
+  vat_number:           string
   business_hours:       BusinessHours
 }
 
@@ -63,6 +66,7 @@ export function draftFromSettings(s: StoreSettingsRow): SettingsDraft {
     maintenance_eta:      s.maintenance_eta ?? '',
     prep_time_minutes:    String(s.prep_time_minutes),
     vat_rate:             String(Number(s.vat_rate ?? 20)),
+    vat_number:           s.vat_number ?? '',
     business_hours:       s.business_hours ?? DEFAULT_HOURS,
   }
 }
@@ -74,6 +78,7 @@ export function validateDraft(d: SettingsDraft): DraftErrors {
   if (!Number.isInteger(prep) || prep < 1 || prep > 120) errors.prep_time_minutes = 'Enter whole minutes from 1 to 120'
   const vat = Number(d.vat_rate)
   if (d.vat_rate.trim() === '' || !Number.isFinite(vat) || vat < 0 || vat > 100) errors.vat_rate = 'Enter a rate from 0 to 100'
+  if (cleanVatNumber(d.vat_number).length > VAT_NUMBER_MAX) errors.vat_number = `Keep it to ${VAT_NUMBER_MAX} characters`
   if (d.maintenance_message.trim().length > MAINTENANCE_MESSAGE_MAX) {
     errors.maintenance_message = `Keep it to ${MAINTENANCE_MESSAGE_MAX} characters`
   }
@@ -105,6 +110,8 @@ export function buildPatch(saved: StoreSettingsRow, d: SettingsDraft): Record<st
   if (prep !== saved.prep_time_minutes) patch.prep_time_minutes = prep
   const vat = Math.round(Number(d.vat_rate) * 100) / 100
   if (vat !== Number(saved.vat_rate)) patch.vat_rate = vat
+  const vatNumber = cleanVatNumber(d.vat_number) || null
+  if (vatNumber !== (saved.vat_number ?? null)) patch.vat_number = vatNumber
   if (JSON.stringify(d.business_hours) !== JSON.stringify(saved.business_hours ?? DEFAULT_HOURS)) {
     patch.business_hours = d.business_hours
   }

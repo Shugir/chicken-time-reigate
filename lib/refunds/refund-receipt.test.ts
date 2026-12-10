@@ -10,7 +10,7 @@ const order = {
   total_amount: '24.50',
   order_items: [{ id: 'i1', item_name: 'Zinger Box' }, { id: 'i2', item_name: 'Fries' }],
 }
-const store = { store_address: '1 High St, Reigate', contact_phone: '01737 000000', show_vat: true, vat_rate: 20 }
+const store = { store_address: '1 High St, Reigate', contact_phone: '01737 000000', show_vat: true, vat_rate: 20, vat_number: 'GB 123 456 789' }
 const refund = (over: Partial<ReceiptRefundRow> = {}): ReceiptRefundRow => ({
   id: 'r2', amount_pence: 500, refund_type: 'items', status: 'succeeded',
   refunded_items_json: [{ order_item_id: 'i2', quantity: 2 }],
@@ -32,7 +32,8 @@ describe('buildRefundReceipt', () => {
       items: [{ name: 'Fries', quantity: 2 }], reason: 'Missing item', note: 'bag torn',
       originalPence: 2450, refundedNowPence: 500, refundedToDatePence: 800, netPence: 1650,
       customerName: 'Sam Smith', customerContact: '07700 900000', issuedBy: 'manager@shop.com',
-      storeAddress: '1 High St, Reigate', storePhone: '01737 000000', vatLine: 'VAT 20% included',
+      storeAddress: '1 High St, Reigate', storePhone: '01737 000000',
+      vat: { label: 'Includes VAT (20%)', vatPence: 83, numberLine: 'VAT No: GB 123 456 789' },
     })
   })
 
@@ -54,7 +55,7 @@ describe('buildRefundReceipt', () => {
       buildRefundReceipt({ refund: refund({ refund_type: t }), order, siblings: [], store: { ...store, show_vat: false } }))
     expect(labels.map((l) => l.typeLabel)).toEqual(['Full', 'By Items', 'Delivery Fee', 'Custom Amount'])
     expect(labels.map((l) => l.items.length)).toEqual([0, 1, 0, 0])
-    expect(labels[0].vatLine).toBeNull()
+    expect(labels[0].vat).toBeNull()
     expect(labels[0].refundedToDatePence).toBe(500) // this refund counts even if siblings omit it
   })
 
@@ -78,7 +79,7 @@ describe('RefundReceiptSlip', () => {
     const html = renderToStaticMarkup(createElement(RefundReceiptSlip, { data, print: true }))
     for (const text of ['REFUND RECEIPT', '#E470A1', 're_123', 'Sam Smith', 'By Items', '2x', 'Fries',
       'Missing item', 'bag torn', '£24.50', 'REFUNDED NOW', '£5.00', 'Net balance', 'manager@shop.com',
-      'Manager / Customer Copy', 'VAT 20% included', '10 Dec 2026, 14:05']) {
+      'Manager / Customer Copy', 'Includes VAT (20%)', '£0.83', 'VAT No: GB 123 456 789', '10 Dec 2026, 14:05']) {
       expect(html).toContain(text)
     }
   })

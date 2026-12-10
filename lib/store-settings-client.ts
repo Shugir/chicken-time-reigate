@@ -31,7 +31,8 @@ export interface StoreSettingsSnapshot {
   store_address?:            string | null
   business_hours?:           Record<string, { open: string; close: string } | null> | null
   show_vat?:                 boolean | null
-  vat_rate?:                 number | null
+  vat_rate?:                 number | string | null
+  vat_number?:               string | null
   logo_url?:                 string | null
   maintenance_mode?:         boolean | null
   maintenance_message?:      string | null

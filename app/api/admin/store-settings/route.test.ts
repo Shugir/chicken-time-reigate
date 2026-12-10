@@ -167,3 +167,18 @@ describe('PATCH /api/admin/store-settings maintenance mode', () => {
     expect(res.status).toBe(403)
   })
 })
+
+describe('PATCH /api/admin/store-settings vat_number', () => {
+  it('saves a trimmed number, and blank as null', async () => {
+    expect((await PATCH(patchReq({ vat_number: '  GB  123 456 789 ' }))).status).toBe(200)
+    expect(mockUpdate).toHaveBeenCalledWith({ vat_number: 'GB 123 456 789' })
+    mockUpdate.mockClear()
+    expect((await PATCH(patchReq({ vat_number: '   ' }))).status).toBe(200)
+    expect(mockUpdate).toHaveBeenCalledWith({ vat_number: null })
+  })
+  it('rejects a non-string or over-long number', async () => {
+    expect((await PATCH(patchReq({ vat_number: 123 }))).status).toBe(400)
+    expect((await PATCH(patchReq({ vat_number: 'X'.repeat(21) }))).status).toBe(400)
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+})

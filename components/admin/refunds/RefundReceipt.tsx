@@ -25,7 +25,7 @@ export function RefundReceiptSlip({ data, print = false }: { data: RefundReceipt
         <p className="font-black text-sm tracking-widest uppercase">{data.storeName}</p>
         {data.storeAddress && <p className="text-xs mt-1 whitespace-pre-line">{data.storeAddress}</p>}
         {data.storePhone && <p className="text-xs">{data.storePhone}</p>}
-        {data.vatLine && <p className="text-xs">{data.vatLine}</p>}
+        {data.vat?.numberLine && <p className="text-xs">{data.vat.numberLine}</p>}
       </div>
       <div className="text-center border-y-2 border-black py-1.5 my-2">
         <p className="font-black text-base tracking-widest">REFUND RECEIPT</p>
@@ -51,6 +51,7 @@ export function RefundReceiptSlip({ data, print = false }: { data: RefundReceipt
       <div className="flex justify-between gap-2 my-1 px-1 py-1 border-2 border-black font-black text-sm">
         <span>REFUNDED NOW</span><span className="tabular-nums">{gbp(data.refundedNowPence)}</span>
       </div>
+      {data.vat && <Row label={data.vat.label} value={gbp(data.vat.vatPence)} />}
       <Row label="Refunded to date" value={gbp(data.refundedToDatePence)} />
       <Row label="Net balance" value={gbp(data.netPence)} strong />
       <div className="border-t border-dashed border-black my-2" />

@@ -44,6 +44,9 @@ export interface StoreBasics {
   contact_email:  string | null
   business_hours: BusinessHours | null
   logo_url:       string | null
+  show_vat?:      boolean | null
+  vat_rate?:      number | string | null
+  vat_number?:    string | null
 }
 
 export async function getStoreBasics(): Promise<StoreBasics> {
@@ -57,7 +60,7 @@ export async function getStoreBasics(): Promise<StoreBasics> {
   try {
     const { data, error } = await supabaseAdmin
       .from('store_settings')
-      .select('store_address, contact_phone, contact_email, business_hours, logo_url')
+      .select('store_address, contact_phone, contact_email, business_hours, logo_url, show_vat, vat_rate, vat_number')
       .eq('id', 1)
       .maybeSingle()
     if (error || !data) return fallback

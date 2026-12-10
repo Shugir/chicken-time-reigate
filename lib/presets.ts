@@ -1,3 +1,4 @@
+import { includedVatPence } from './vat'
 // Named-only saved builds of a customized menu item (Phase E).
 // Selections store option names, never prices; applyPreset re-reads prices from
 // the current ModifierConfig so a preset never carries stale pricing.
@@ -76,10 +77,8 @@ export function applyPreset(
 
 /** The VAT portion of a VAT-inclusive total, at `rate` percent. 0 when rate is at or below 0. */
 export function vatIncluded(total: number, rate: number): number {
-  if (rate <= 0) return 0
-  // Work in whole pence so float error in total*rate can't shift the rounding (e.g. 20.49 @ 20%).
-  const pence = Math.round(total * 100)
-  return Math.round((pence * rate) / (100 + rate)) / 100
+  // Whole pence so float error in total*rate can't shift the rounding (e.g. 20.49 @ 20%).
+  return includedVatPence(Math.round(total * 100), rate) / 100
 }
 
 /** Trims a preset name, rejecting empty input and capping length. */

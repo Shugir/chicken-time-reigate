@@ -56,3 +56,24 @@ describe('settings draft', () => {
     expect(hours.sunday).not.toBe(hours.monday)
   })
 })
+
+describe('VAT registration number in the draft', () => {
+  it('loads blank, saves trimmed, and an untouched or whitespace-only edit is not dirty', () => {
+    const saved = row()
+    const d = draftFromSettings(saved)
+    expect(d.vat_number).toBe('')
+    expect(buildPatch(saved, { ...d, vat_number: '   ' })).toEqual({})
+    expect(buildPatch(saved, { ...d, vat_number: ' GB  123 456 789 ' })).toEqual({ vat_number: 'GB 123 456 789' })
+  })
+  it('clearing a saved number saves null; reset (fresh draft) matches saved again', () => {
+    const saved = row({ vat_number: 'GB 123 456 789' })
+    expect(draftFromSettings(saved).vat_number).toBe('GB 123 456 789')
+    expect(buildPatch(saved, { ...draftFromSettings(saved), vat_number: '' })).toEqual({ vat_number: null })
+    expect(buildPatch(saved, draftFromSettings(saved))).toEqual({})
+  })
+  it('rejects more than 20 characters', () => {
+    const d = draftFromSettings(row())
+    expect(validateDraft({ ...d, vat_number: 'GB 123 456 789' })).toEqual({})
+    expect(validateDraft({ ...d, vat_number: 'X'.repeat(21) }).vat_number).toBeDefined()
+  })
+})
