@@ -11,9 +11,13 @@ export const REFUND_REASONS = [
 
 export const NOTE_MAX = 500
 
-/** Captured payments only: not abandoned, not merely authorised, not released. */
-const REFUNDABLE = new Set(['preparing', 'ready', 'dispatched', 'delivered', 'returned', 'failed'])
-export const isRefundableStatus = (status: string) => REFUNDABLE.has(status)
+/**
+ * Never refundable: an abandoned checkout, or a card only authorised and still waiting for
+ * the shop. Everything else may have been charged, `cancelled` included (an order cancelled
+ * after capture). Whether money was actually captured is Stripe's answer, checked on refund.
+ */
+export const UNPAID_STATUSES = ['pending', 'pending_approval'] as const
+export const isRefundableStatus = (status: string) => !(UNPAID_STATUSES as readonly string[]).includes(status)
 
 export interface RefundOrderItem { id: string; item_name: string | null; quantity: number; unit_price: number | string }
 export interface RefundOrder {
@@ -52,7 +56,12 @@ export interface RefundSummary {
   paidRatio: number
 }
 
-export function summarise(order: RefundOrder, refunds: PastRefund[]): RefundSummary {
+/**
+ * `stripeLeftPence`, when known, is what Stripe itself says is still refundable on the
+ * payment. It caps the balance, so money refunded outside this panel (Stripe dashboard,
+ * a kitchen reject) is never refunded twice.
+ */
+export function summarise(order: RefundOrder, refunds: PastRefund[], stripeLeftPence?: number | null): RefundSummary {
   const live = refunds.filter(counts)
   const totalPence = pence(order.total_amount)
   const refundedPence = live.reduce((s, r) => s + r.amount_pence, 0)
@@ -71,7 +80,7 @@ export function summarise(order: RefundOrder, refunds: PastRefund[]): RefundSumm
   return {
     totalPence,
     refundedPence,
-    remainingPence: Math.max(0, totalPence - refundedPence),
+    remainingPence: Math.max(0, Math.min(totalPence - refundedPence, stripeLeftPence ?? Infinity)),
     deliveryFeePence,
     deliveryRefunded: live.some((r) => r.refund_type === 'delivery' || r.refund_type === 'full'),
     itemsRefunded,
@@ -92,9 +101,9 @@ export interface RefundRequest {
 export type RefundQuote = { ok: true; amountPence: number; items: RefundedItem[] } | { ok: false; error: string }
 
 /** The exact amount a request refunds, or why it cannot. */
-export function quoteRefund(order: RefundOrder, refunds: PastRefund[], req: RefundRequest): RefundQuote {
+export function quoteRefund(order: RefundOrder, refunds: PastRefund[], req: RefundRequest, stripeLeftPence?: number | null): RefundQuote {
   if (!isRefundableStatus(order.status)) return { ok: false, error: 'This order has no captured payment to refund.' }
-  const s = summarise(order, refunds)
+  const s = summarise(order, refunds, stripeLeftPence)
   if (s.remainingPence <= 0) return { ok: false, error: 'This order has already been fully refunded.' }
 
   let amountPence: number

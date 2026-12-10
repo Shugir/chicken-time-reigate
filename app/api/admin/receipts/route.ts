@@ -23,7 +23,7 @@ function buildQuery(sp: URLSearchParams) {
       id, created_at, order_type, customer_name, customer_email, customer_phone, customer_notes,
       delivery_address, delivery_postcode, total_amount, status, delivery_status,
       promo_code_used, discount_applied, applied_deals, driver_id, stripe_session_id, refunded_amount, refund_status,
-      drivers ( name ),
+      drivers!orders_driver_id_fkey ( name ),
       order_items ( id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance, deal_unit_price )
     `)
     .order('created_at', { ascending: false })

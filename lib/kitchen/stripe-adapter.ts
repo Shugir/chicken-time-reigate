@@ -61,6 +61,21 @@ export async function createStripeRefund(paymentIntentId: string, amountPence: n
   return { id: refund.id, status: refund.status ?? 'pending' }
 }
 
+/**
+ * What Stripe says about a payment before refunding it: captured or not, and how much of
+ * the charge is still refundable (received minus anything refunded, from any source).
+ */
+export async function retrieveRefundablePayment(paymentIntentId: string) {
+  const intent = await clientFor().stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] })
+  const charge = intent.latest_charge && typeof intent.latest_charge === 'object' ? intent.latest_charge : null
+  const received = intent.amount_received ?? 0
+  return {
+    status: intent.status,
+    receivedPence: received,
+    refundablePence: Math.max(0, received - (charge?.amount_refunded ?? 0)),
+  }
+}
+
 /** What the confirmation route needs from a Checkout Session — nothing more. */
 export type CheckoutSessionSnapshot = {
   id: string

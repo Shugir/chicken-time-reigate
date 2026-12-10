@@ -6,6 +6,9 @@ let orders: Row[]
 let refunds: Row[]
 let perms: { email: string; userId?: string; role: string; permissions: string[]; isOwner: boolean } | null
 const stripeRefund = vi.fn()
+const stripePayment = vi.fn()
+/** Filters the list query was built with, for asserting on. */
+let calls: { method: string; args: unknown[] }[]
 
 const items = [
   { id: 'wings', item_name: 'Wings', quantity: 2, unit_price: 5 },
@@ -18,9 +21,11 @@ function query(table: string) {
     ? orders.map((o) => ({ ...o, refunds: refunds.filter((r) => r.order_id === o.id) }))
     : table === 'refunds' ? refunds : []
   let patch: Row | null = null
+  const rec = (method: string) => (...args: unknown[]) => { calls.push({ method, args }); return q }
   const q = {
-    select: () => q, order: () => q, limit: () => q, in: () => q, or: () => q, gte: () => q,
-    eq: (c: string, v: unknown) => { rows = rows.filter((r) => r[c] === v); return q },
+    select: () => q, order: () => q, limit: () => q, in: rec('in'), or: rec('or'), gte: rec('gte'), not: rec('not'),
+    range: (from: number, to: number) => { calls.push({ method: 'range', args: [from, to] }); rows = rows.slice(from, to + 1); return q },
+    eq: (c: string, v: unknown) => { calls.push({ method: 'eq', args: [c, v] }); rows = rows.filter((r) => r[c] === v); return q },
     update: (p: Row) => { patch = p; return q },
     maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
     then: (resolve: (v: unknown) => unknown) => {
@@ -68,6 +73,7 @@ vi.mock('@/lib/get-user-permissions', async (orig) => ({
 }))
 vi.mock('@/lib/kitchen/stripe-adapter', () => ({
   createStripeRefund: (...args: unknown[]) => stripeRefund(...args),
+  retrieveRefundablePayment: (...args: unknown[]) => stripePayment(...args),
   retrieveCheckoutSession: async () => ({ status: 'ok', session: { id: 'cs_1', payment_status: 'paid', metadata: null, payment_intent: 'pi_from_session' } }),
 }))
 
@@ -86,6 +92,8 @@ beforeEach(() => {
   refunds = []
   perms = { email: 'manager@x', userId: 'u-1', role: 'staff', permissions: ['Refunds'], isOwner: false }
   stripeRefund.mockReset().mockImplementation(async (_pi: string, amount: number) => ({ id: `re_${amount}`, status: 'succeeded' }))
+  stripePayment.mockReset().mockResolvedValue({ status: 'succeeded', receivedPence: 1600, refundablePence: 1600 })
+  calls = []
 })
 
 describe('POST /api/admin/refunds', () => {
@@ -172,5 +180,71 @@ describe('POST /api/admin/refunds', () => {
     perms = null
     expect((await post({ type: 'full' })).status).toBe(403)
     expect(stripeRefund).not.toHaveBeenCalled()
+  })
+})
+
+describe('paid cancelled orders and Stripe as the authority', () => {
+  it('a cancelled order that Stripe captured can be refunded', async () => {
+    orders[0].status = 'cancelled'
+    expect((await post({ type: 'full', reason: 'Order cancelled' })).status).toBe(200)
+    expect(stripeRefund).toHaveBeenCalledWith('pi_1', 1600, expect.any(String))
+  })
+
+  it('a voided hold (never captured) is refused, nothing claimed', async () => {
+    orders[0].status = 'cancelled'
+    stripePayment.mockResolvedValue({ status: 'canceled', receivedPence: 0, refundablePence: 0 })
+    expect((await post({ type: 'full' })).status).toBe(409)
+    expect(refunds).toHaveLength(0)
+    expect(stripeRefund).not.toHaveBeenCalled()
+  })
+
+  it('money already refunded in Stripe (outside the panel) caps the refund', async () => {
+    stripePayment.mockResolvedValue({ status: 'succeeded', receivedPence: 1600, refundablePence: 600 })
+    expect((await post({ type: 'full' })).status).toBe(200)
+    expect(stripeRefund).toHaveBeenCalledWith('pi_1', 600, expect.any(String))
+  })
+
+  it('Stripe unreachable before claiming → 503, nothing claimed', async () => {
+    stripePayment.mockRejectedValue(new Error('down'))
+    expect((await post({ type: 'full' })).status).toBe(503)
+    expect(refunds).toHaveLength(0)
+  })
+
+  it('GET ?id returns the order with Stripe’s refundable balance', async () => {
+    const res = await GET(new NextRequest('http://x/api/admin/refunds?id=o1'))
+    expect(await res.json()).toMatchObject({ order: { id: 'o1' }, stripe: { refundablePence: 1600 } })
+  })
+})
+
+describe('GET order list filters', () => {
+  const list = async (qs: string) => (await GET(new NextRequest(`http://x/api/admin/refunds?${qs}`))).json()
+
+  it('excludes only abandoned checkouts and uncaptured holds, and needs a Stripe session', async () => {
+    await list('filter=all')
+    expect(calls).toContainEqual({ method: 'not', args: ['status', 'in', '(pending,pending_approval)'] })
+    expect(calls).toContainEqual({ method: 'not', args: ['stripe_session_id', 'is', null] })
+    expect(calls.some((c) => c.method === 'in')).toBe(false) // no status whitelist hiding cancelled
+  })
+
+  it('Today starts at UK midnight (BST: 23:00 UTC the day before)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-04T08:00:00Z'))
+    try {
+      await list('filter=today')
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(calls).toContainEqual({ method: 'gte', args: ['created_at', '2026-07-03T23:00:00.000Z'] })
+  })
+
+  it('All has no date limit and pages with load-more', async () => {
+    orders = Array.from({ length: 51 }, (_, i) => ({ ...orders[0], id: `o${i}` }))
+    const first = await list('filter=all')
+    expect(calls.some((c) => c.method === 'gte')).toBe(false)
+    expect(first.orders).toHaveLength(50)
+    expect(first.hasMore).toBe(true)
+    const second = await list('filter=all&offset=50')
+    expect(second.orders).toHaveLength(1)
+    expect(second.hasMore).toBe(false)
   })
 })

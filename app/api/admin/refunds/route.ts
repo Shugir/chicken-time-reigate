@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
-import { createStripeRefund, retrieveCheckoutSession } from '@/lib/kitchen/stripe-adapter'
+import { createStripeRefund, retrieveCheckoutSession, retrieveRefundablePayment } from '@/lib/kitchen/stripe-adapter'
 import { londonMidnight } from '@/lib/refunds/london-day'
-import { NOTE_MAX, REFUND_REASONS, REFUND_TYPES, quoteRefund, type PastRefund, type RefundOrder, type RefundType } from '@/lib/refunds/refund-math'
+import { NOTE_MAX, REFUND_REASONS, REFUND_TYPES, UNPAID_STATUSES, quoteRefund, type PastRefund, type RefundOrder, type RefundType } from '@/lib/refunds/refund-math'
 
 export const dynamic = 'force-dynamic'
 
-const REFUNDABLE_STATUSES = ['preparing', 'ready', 'dispatched', 'delivered', 'returned', 'failed']
+export const PAGE_SIZE = 50
 const ORDER_FIELDS = `
   id, short_ref, created_at, status, order_type, customer_name, customer_email, customer_phone,
   delivery_address, delivery_postcode, total_amount, delivery_fee, discount_applied, refunded_amount, refund_status,
@@ -21,9 +21,23 @@ async function authorise() {
   return perms && hasPermission(perms, 'Refunds') ? perms : null
 }
 
+type OrderRow = RefundOrder & { stripe_payment_intent_id: string | null; stripe_session_id: string | null; refunds: (PastRefund & { id: string })[] }
+
+/** The payment to refund: stored at checkout, or recovered (and saved) from the Checkout Session. */
+async function paymentIntentOf(order: OrderRow): Promise<string | null> {
+  if (order.stripe_payment_intent_id) return order.stripe_payment_intent_id
+  if (!order.stripe_session_id) return null
+  const found = await retrieveCheckoutSession(order.stripe_session_id).catch(() => null)
+  const raw = found?.status === 'ok' ? found.session.payment_intent : null
+  const id = typeof raw === 'string' ? raw : raw?.id ?? null
+  if (id) await supabaseAdmin.from('orders').update({ stripe_payment_intent_id: id }).eq('id', order.id)
+  return id
+}
+
 /**
- *   GET ?view=orders&q=…&filter=today|week|partial   paid orders to refund (50 max)
- *   GET ?view=history                                 every refund, newest first
+ *   GET ?id=…                                          one order + what Stripe says is refundable
+ *   GET ?q=…&filter=today|week|partial|all&offset=N   paid orders, PAGE_SIZE at a time
+ *   GET ?view=history                                  every refund, newest first
  */
 export async function GET(request: NextRequest) {
   if (!(await authorise())) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -39,28 +53,48 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ refunds: data ?? [] })
   }
 
+  const id = sp.get('id')
+  if (id) {
+    const { data: order, error } = await supabaseAdmin.from('orders').select(ORDER_FIELDS).eq('id', id).maybeSingle<OrderRow>()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
+    // Best effort: the panel still opens when Stripe is unreachable; POST checks again.
+    let stripe = null
+    try {
+      const pi = await paymentIntentOf(order)
+      if (pi) stripe = await retrieveRefundablePayment(pi)
+    } catch { /* shown as "Stripe status unknown" */ }
+    return NextResponse.json({ order, stripe })
+  }
+
   const q = (sp.get('q') ?? '').trim().replace(/^#/, '').replace(/[%_(),*\\]/g, '').slice(0, 80)
   const filter = sp.get('filter') ?? ''
+  const offset = Math.max(0, Number.parseInt(sp.get('offset') ?? '0', 10) || 0)
 
-  let query = supabaseAdmin.from('orders').select(ORDER_FIELDS).in('status', REFUNDABLE_STATUSES)
+  // Every order that reached Stripe and is not an abandoned checkout or a held card:
+  // cancelled orders included, since an order can be cancelled after it was charged.
+  let query = supabaseAdmin.from('orders').select(ORDER_FIELDS)
+    .not('status', 'in', `(${UNPAID_STATUSES.join(',')})`)
+    .not('stripe_session_id', 'is', null)
   if (q) {
     query = query.or(`short_ref.ilike.%${q.toUpperCase()}%,customer_name.ilike.%${q}%,customer_email.ilike.%${q}%,customer_phone.ilike.%${q}%`)
   }
   const midnight = londonMidnight(new Date())
   if (filter === 'today') query = query.gte('created_at', midnight.toISOString())
   else if (filter === 'partial') query = query.eq('refund_status', 'partial')
-  else if (filter === 'week' || !q) query = query.gte('created_at', new Date(midnight.getTime() - 6 * 86_400_000).toISOString())
+  else if (filter === 'week') query = query.gte('created_at', new Date(midnight.getTime() - 6 * 86_400_000).toISOString())
 
-  const { data, error } = await query.order('created_at', { ascending: false }).limit(50)
+  // One extra row says whether there is another page.
+  const { data, error } = await query.order('created_at', { ascending: false }).range(offset, offset + PAGE_SIZE)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ orders: data ?? [] })
+  const rows = data ?? []
+  return NextResponse.json({ orders: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE })
 }
 
 type Body = {
   order_id?: unknown; type?: unknown; amount_pence?: unknown; items?: unknown
   reason?: unknown; note?: unknown; idempotency_key?: unknown
 }
-type OrderRow = RefundOrder & { stripe_payment_intent_id: string | null; stripe_session_id: string | null; refunds: (PastRefund & { id: string })[] }
 type ClaimedRefund = { id: string; order_id: string; amount_pence: number; status: string; stripe_refund_id: string | null; error: string | null }
 
 /** Issues one refund. The request's idempotency key makes any retry return the first result. */
@@ -88,15 +122,31 @@ export async function POST(request: NextRequest) {
   if (orderError) return NextResponse.json({ error: orderError.message }, { status: 500 })
   if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
 
+  const paymentIntentId = await paymentIntentOf(order)
+
   let claimed: ClaimedRefund
   if (existing) {
     claimed = existing as ClaimedRefund // pending: a retry resumes the same Stripe request
   } else {
+    if (!paymentIntentId) return NextResponse.json({ error: 'No Stripe payment is linked to this order.' }, { status: 409 })
+
+    // Stripe is the authority on what was captured and what is still refundable, so a
+    // voided hold or money refunded outside this panel can never be refunded again.
+    let payment: Awaited<ReturnType<typeof retrieveRefundablePayment>>
+    try {
+      payment = await retrieveRefundablePayment(paymentIntentId)
+    } catch {
+      return NextResponse.json({ error: 'Could not reach Stripe to check this payment. Try again.' }, { status: 503 })
+    }
+    if (payment.status !== 'succeeded') {
+      return NextResponse.json({ error: `Stripe has no captured payment for this order (status: ${payment.status}).` }, { status: 409 })
+    }
+
     const quote = quoteRefund(order, order.refunds ?? [], {
       type: body.type as RefundType,
       amount_pence: body.amount_pence as number,
       items: Array.isArray(body.items) ? body.items : [],
-    })
+    }, payment.refundablePence)
     if (!quote.ok) return NextResponse.json({ error: quote.error }, { status: 400 })
 
     const { data, error } = await supabaseAdmin.rpc('claim_refund', {
@@ -111,14 +161,6 @@ export async function POST(request: NextRequest) {
     claimed = data as ClaimedRefund
   }
 
-  // The payment to refund: stored at checkout, or recovered from the Checkout Session.
-  let paymentIntentId = order.stripe_payment_intent_id
-  if (!paymentIntentId && order.stripe_session_id) {
-    const found = await retrieveCheckoutSession(order.stripe_session_id).catch(() => null)
-    const raw = found?.status === 'ok' ? found.session.payment_intent : null
-    paymentIntentId = typeof raw === 'string' ? raw : raw?.id ?? null
-    if (paymentIntentId) await supabaseAdmin.from('orders').update({ stripe_payment_intent_id: paymentIntentId }).eq('id', order.id)
-  }
   if (!paymentIntentId) {
     await supabaseAdmin.rpc('finalize_refund', { p_refund_id: claimed.id, p_status: 'failed', p_stripe_refund_id: null, p_error: 'No Stripe payment found' })
     return NextResponse.json({ error: 'No Stripe payment is linked to this order.' }, { status: 409 })

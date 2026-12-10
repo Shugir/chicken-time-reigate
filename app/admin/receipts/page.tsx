@@ -99,9 +99,14 @@ export default function ReceiptsPage() {
   useEffect(() => {
     setLoading(true)
     fetch(apiUrl())
-      .then((r) => r.json())
+      .then(async (r) => {
+        const d = await r.json()
+        // A failed query must say so, not render as "no receipts".
+        if (!r.ok) throw new Error(d?.error ?? `HTTP ${r.status}`)
+        return d
+      })
       .then((d) => { setData(d); setLoading(false) })
-      .catch(() => { toast.error('Failed to load receipts'); setLoading(false) })
+      .catch((e: Error) => { toast.error(`Failed to load receipts: ${e.message}`); setLoading(false) })
   }, [apiUrl])
 
   useEffect(() => { setSearchInput(q) }, [q])

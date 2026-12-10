@@ -43,11 +43,12 @@ interface HistoryRow {
   orders: { short_ref: string | null; customer_name: string | null; customer_email: string | null } | null
 }
 
-type Filter = 'today' | 'week' | 'partial' | 'history'
+type Filter = 'today' | 'week' | 'partial' | 'all' | 'history'
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'today', label: "Today's paid orders" },
   { id: 'week', label: 'Last 7 days' },
   { id: 'partial', label: 'Partially refunded' },
+  { id: 'all', label: 'All' },
   { id: 'history', label: 'Refund history' },
 ]
 const MODES: { id: RefundType; label: string }[] = [
@@ -60,6 +61,7 @@ const MODES: { id: RefundType; label: string }[] = [
 const gbp = (pence: number) => `£${(pence / 100).toFixed(2)}`
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 const newKey = () => crypto.randomUUID()
+type StripeState = { status: string; receivedPence: number; refundablePence: number } | null
 
 export function RefundsClient() {
   const [filter, setFilter] = useState<Filter>('today')
@@ -68,15 +70,18 @@ export function RefundsClient() {
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openOrder, setOpenOrder] = useState<Order | null>(null)
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   const reqSeq = useRef(0)
 
-  function load(nextFilter = filter, nextQ = q) {
+  function load(nextFilter = filter, nextQ = q, offset = 0) {
     const seq = ++reqSeq.current
-    setLoading(true)
+    if (offset > 0) setLoadingMore(true)
+    else setLoading(true)
     const url = nextFilter === 'history'
       ? '/api/admin/refunds?view=history'
-      : `/api/admin/refunds?${new URLSearchParams({ q: nextQ, ...(nextQ ? {} : { filter: nextFilter }) })}`
+      : `/api/admin/refunds?${new URLSearchParams({ q: nextQ, offset: String(offset), ...(nextQ ? {} : { filter: nextFilter }) })}`
     fetch(url)
       .then(async (r) => {
         const body = await r.json()
@@ -86,11 +91,14 @@ export function RefundsClient() {
       .then((body) => {
         if (seq !== reqSeq.current) return
         if (nextFilter === 'history') setHistory(body.refunds)
-        else setOrders(body.orders)
+        else {
+          setOrders((prev) => (offset > 0 ? [...prev, ...body.orders] : body.orders))
+          setHasMore(!!body.hasMore)
+        }
         setError(null)
       })
       .catch((e: Error) => { if (seq === reqSeq.current) setError(e.message) })
-      .finally(() => { if (seq === reqSeq.current) setLoading(false) })
+      .finally(() => { if (seq === reqSeq.current) { setLoading(false); setLoadingMore(false) } })
   }
 
   // Instant search, debounced so each keystroke does not hit the API. Also the first load.
@@ -106,8 +114,6 @@ export function RefundsClient() {
     if (f !== 'history') setQ('')
     load(f, '')
   }
-
-  const open = orders.find((o) => o.id === openId) ?? null
 
   return (
     <div className="px-4 sm:px-8 py-6 space-y-5 max-w-6xl">
@@ -164,12 +170,13 @@ export function RefundsClient() {
               <li key={o.id}>
                 <button
                   type="button"
-                  onClick={() => setOpenId(o.id)}
+                  onClick={() => setOpenOrder(o)}
                   className="w-full min-h-16 text-left rounded-xl border border-white/8 bg-[#171515] hover:border-white/20 px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
                 >
                   <span className="font-mono font-black tracking-wider">{orderRef(o.id)}</span>
                   <span className="min-w-0 flex-1 truncate text-sm text-zinc-300">{o.customer_name || o.customer_email || '—'}</span>
                   <span className="text-xs text-zinc-500 tabular-nums">{when(o.created_at)}</span>
+                  {o.status === 'cancelled' && <StatusBadge tone="neutral">Cancelled</StatusBadge>}
                   {badge && <StatusBadge tone={o.refund_status === 'full' ? 'bad' : 'warn'}>{badge}</StatusBadge>}
                   <span className="font-bold tabular-nums">£{Number(o.total_amount).toFixed(2)}</span>
                 </button>
@@ -179,11 +186,18 @@ export function RefundsClient() {
         </ul>
       )}
 
-      {open && (
+      {!loading && hasMore && !(filter === 'history' && !q) && (
+        <button type="button" onClick={() => load(filter, q.trim(), orders.length)} disabled={loadingMore}
+          className="w-full min-h-11 rounded-lg border border-white/10 text-sm font-semibold text-zinc-300 hover:bg-white/5 inline-flex items-center justify-center gap-2">
+          {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}Load more orders
+        </button>
+      )}
+
+      {openOrder && (
         <RefundPanel
-          key={open.id}
-          order={open}
-          onClose={() => setOpenId(null)}
+          key={openOrder.id}
+          initial={openOrder}
+          onClose={() => setOpenOrder(null)}
           onRefunded={() => load(filter, q.trim())}
         />
       )}
@@ -225,7 +239,9 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
   )
 }
 
-function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: () => void; onRefunded: () => void }) {
+function RefundPanel({ initial, onClose, onRefunded }: { initial: Order; onClose: () => void; onRefunded: () => void }) {
+  const [order, setOrder] = useState(initial)
+  const [stripe, setStripe] = useState<StripeState | undefined>(undefined) // undefined = still checking
   const [mode, setMode] = useState<RefundType>('full')
   const [qty, setQty] = useState<Record<string, number>>({})
   const [custom, setCustom] = useState('')
@@ -237,11 +253,28 @@ function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: ()
   // One key per refund attempt: a retry after a timeout reuses it, so Stripe never refunds twice.
   const keyRef = useRef(newKey())
 
-  const s = useMemo(() => summarise(order, order.refunds ?? []), [order])
+  // Fresh order + Stripe's own refundable balance. Runs on open and after every refund, so
+  // "Already refunded", "Remaining" and per-item quantities update without a reload.
+  function refresh() {
+    fetch(`/api/admin/refunds?id=${encodeURIComponent(initial.id)}`)
+      .then(async (r) => {
+        const body = await r.json()
+        if (!r.ok) throw new Error(body.error ?? 'Could not refresh the order')
+        setOrder(body.order)
+        setStripe(body.stripe ?? null)
+      })
+      .catch((e: Error) => { setStripe(null); setError(e.message) })
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(refresh, [])
+
+  const stripeLeft = stripe ? stripe.refundablePence : null
+  const notCaptured = !!stripe && stripe.status !== 'succeeded'
+  const s = useMemo(() => summarise(order, order.refunds ?? [], stripeLeft), [order, stripeLeft])
   const items = Object.entries(qty).filter(([, n]) => n > 0).map(([order_item_id, quantity]) => ({ order_item_id, quantity }))
   const customPence = /^\d+(\.\d{1,2})?$/.test(custom.trim()) ? Math.round(Number(custom) * 100) : NaN
   const request = { type: mode, items, amount_pence: customPence }
-  const quote = quoteRefund(order, order.refunds ?? [], request)
+  const quote = quoteRefund(order, order.refunds ?? [], request, stripeLeft)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
@@ -269,8 +302,14 @@ function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: ()
         throw new Error(body.error ?? 'Refund failed')
       }
       toast.success(`Refunded ${quote.ok ? gbp(quote.amountPence) : ''} on ${orderRef(order.id)}`)
+      setConfirming(false)
+      setQty({})
+      setCustom('')
+      setNote('')
+      setMode('full')
+      keyRef.current = newKey()
+      refresh()
       onRefunded()
-      onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Refund failed')
       setConfirming(false)
@@ -279,7 +318,8 @@ function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: ()
     }
   }
 
-  const canSubmit = quote.ok && !!reason && !busy
+  const canSubmit = quote.ok && !!reason && !busy && !notCaptured && stripe !== undefined
+  const discounted = s.paidRatio < 1
 
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby="refund-title">
@@ -321,8 +361,13 @@ function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: ()
                       <button type="button" aria-label="More" disabled={n >= left} onClick={() => change(setQty)({ ...qty, [it.id]: n + 1 })} className="min-h-11 min-w-11 grid place-items-center rounded-lg border border-white/10 disabled:opacity-30"><Plus className="w-4 h-4" /></button>
                     </div>
                   ) : null}
-                  <span className="tabular-nums text-zinc-300 w-16 text-right">
-                    {mode === 'items' && n > 0 ? gbp(itemRefundPence(it, n, s.paidRatio)) : `£${(Number(it.unit_price) * it.quantity).toFixed(2)}`}
+                  <span className="tabular-nums text-right shrink-0">
+                    {mode === 'items' && n > 0 ? (
+                      <span className="block font-semibold text-white">{gbp(itemRefundPence(it, n, s.paidRatio))}</span>
+                    ) : (
+                      <span className="block text-zinc-300">{gbp(itemRefundPence(it, 1, s.paidRatio))}{discounted && <span className="text-[11px] text-zinc-500"> refundable</span>} ea</span>
+                    )}
+                    {discounted && <span className="block text-[11px] text-zinc-500">list £{Number(it.unit_price).toFixed(2)}</span>}
                   </span>
                 </div>
               )
@@ -332,11 +377,16 @@ function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: ()
               <Row label="Delivery fee" value={s.deliveryFeePence === null ? '—' : gbp(s.deliveryFeePence)} />
               <Row label="Charged on Stripe" value={gbp(s.totalPence)} />
               <Row label="Already refunded" value={gbp(s.refundedPence)} />
+              {stripe && s.totalPence - s.refundedPence > stripe.refundablePence && stripe.status === 'succeeded' && (
+                <Row label="Refunded outside this panel" value={gbp(s.totalPence - s.refundedPence - stripe.refundablePence)} />
+              )}
               <Row label="Remaining refundable" value={gbp(s.remainingPence)} strong />
             </dl>
           </section>
 
-          {s.remainingPence > 0 ? (
+          {notCaptured ? (
+            <p className="rounded-lg border border-white/8 px-3 py-3 text-sm text-zinc-400">Stripe has no captured payment for this order (status: {stripe!.status}), so there is nothing to refund.</p>
+          ) : s.remainingPence > 0 ? (
             <>
               <fieldset>
                 <legend className="text-sm font-semibold mb-2">Refund type</legend>
@@ -351,8 +401,11 @@ function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: ()
                     )
                   })}
                 </div>
-                {mode === 'items' && s.paidRatio < 1 && (
-                  <p className="mt-2 text-xs text-zinc-500">Item prices scaled to {(s.paidRatio * 100).toFixed(0)}%: what the customer paid after discounts.</p>
+                {mode === 'items' && discounted && (
+                  <p className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                    Deal/discounted order: item refund values are pro-rated to the {gbp(s.totalPence - (s.deliveryFeePence ?? 0))} paid for food on Stripe
+                    {s.deliveryFeePence !== null && <> ({gbp(s.totalPence)} incl. delivery)</>}. Use Custom amount to refund a specific figure.
+                  </p>
                 )}
               </fieldset>
 
@@ -403,7 +456,7 @@ function RefundPanel({ order, onClose, onRefunded }: { order: Order; onClose: ()
           )}
         </div>
 
-        {s.remainingPence > 0 && (
+        {s.remainingPence > 0 && !notCaptured && (
           <div className="border-t border-white/10 px-5 py-4">
             <button type="button" disabled={!canSubmit} onClick={() => setConfirming(true)}
               className="w-full min-h-12 rounded-lg bg-brand-red font-bold text-white disabled:opacity-40 tabular-nums">

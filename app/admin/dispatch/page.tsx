@@ -1,5 +1,6 @@
 'use client'
 
+import { PriceBoosterStrip } from '@/components/admin/price-booster-alert'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase-browser'
@@ -743,6 +744,7 @@ export default function DispatchPage() {
     <>
       {/* Full-screen dispatch shell */}
       <div className="print:hidden fixed inset-0 z-10 bg-zinc-950 flex flex-col overflow-hidden">
+        <PriceBoosterStrip />
 
         {/* KDS Header */}
         <header className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 mx-4 mt-4 mb-3 border border-white/10 bg-[#111] rounded-2xl gap-3 shrink-0">

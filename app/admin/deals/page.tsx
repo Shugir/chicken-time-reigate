@@ -216,9 +216,9 @@ export default function DealsAdminPage() {
   const toggleCls = (on: boolean) => `relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${on ? 'bg-brand-red' : 'bg-zinc-700'}`
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] md:h-screen bg-zinc-950 text-white overflow-hidden">
+    <div className="min-h-screen flex bg-zinc-950 text-white">
       <AdminSidebar />
-      <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6">
+      <main className="flex-1 min-w-0 p-4 sm:p-6">
         <div className="max-w-5xl">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
             <div>

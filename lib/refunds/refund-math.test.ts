@@ -70,10 +70,18 @@ describe('custom amount', () => {
 })
 
 describe('eligibility', () => {
-  it('only captured payments refund', () => {
-    for (const status of ['pending', 'pending_approval', 'cancelled']) {
+  it('abandoned checkouts and uncaptured holds never refund', () => {
+    for (const status of ['pending', 'pending_approval']) {
       expect(quoteRefund({ ...order, status }, [], { type: 'full' }).ok).toBe(false)
     }
+  })
+  it('a cancelled order that was charged can be refunded', () => {
+    expect(quoteRefund({ ...order, status: 'cancelled' }, [], { type: 'full' })).toMatchObject({ ok: true, amountPence: 1600 })
+  })
+  it('Stripe’s own refundable balance caps the refund (refunded outside the panel)', () => {
+    expect(summarise(order, [], 600).remainingPence).toBe(600)
+    expect(quoteRefund(order, [], { type: 'full' }, 600)).toMatchObject({ ok: true, amountPence: 600 })
+    expect(quoteRefund(order, [], { type: 'full' }, 0).ok).toBe(false)
   })
 })
 

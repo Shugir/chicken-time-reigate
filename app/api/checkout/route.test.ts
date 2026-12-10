@@ -879,3 +879,23 @@ describe('POST /api/checkout — Price Booster parity', () => {
     expect((await POST(checkoutRequest({}))).status).toBe(200)
   })
 })
+
+describe('POST /api/checkout — stores the delivery fee for refunds', () => {
+  beforeEach(resetFixtures)
+
+  it('a delivery order saves the fee it charged', async () => {
+    const res = await POST(checkoutRequest({}))
+    expect(res.status).toBe(200)
+    expect(insertedOrder).toMatchObject({ order_type: 'delivery', delivery_fee: 3, total_amount: 23 })
+  })
+
+  it('a waived fee (free_delivery reward) is stored as 0', async () => {
+    await POST(checkoutRequest({ reward_promotion_id: 'reward-1' }))
+    expect(insertedOrder!.delivery_fee).toBe(0)
+  })
+
+  it('a collection order stores no fee, whatever the client sends', async () => {
+    await POST(checkoutRequest({ order_type: 'pickup', delivery_fee: 3 }))
+    expect(insertedOrder!.delivery_fee).toBe(0)
+  })
+})
