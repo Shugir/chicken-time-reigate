@@ -6,6 +6,7 @@ import { useEffect } from 'react'
 import { X, Printer, Link2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
+import { PrintPortal } from './PrintPortal'
 import { formatExtra } from '@/lib/order-modifiers'
 import { formatDateMedium, formatTime } from '@/lib/utils/format-date'
 import { STATUS_BADGE as STATUS_STYLES } from './utils'
@@ -14,9 +15,12 @@ import type { AdminReceiptOrder } from './types'
 interface Props {
   order: AdminReceiptOrder | null
   onClose: () => void
+  /** Guarded print from the page (one dialog per tap). */
+  onPrint: () => void
+  printing: boolean
 }
 
-export function ReceiptDrawer({ order, onClose }: Props) {
+export function ReceiptDrawer({ order, onClose, onPrint, printing }: Props) {
   useEffect(() => {
     if (!order) return
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -35,14 +39,10 @@ export function ReceiptDrawer({ order, onClose }: Props) {
       .catch(() => toast.error('Could not copy link'))
   }
 
-  function handlePrint() {
-    window.print()
-  }
-
   return (
     <>
-      {/* Hidden receipt for print — CustomerReceipt is hidden print:block */}
-      <CustomerReceipt order={order} />
+      {/* The one print copy, portalled to <body> so it prints alone on one sheet. */}
+      <PrintPortal><CustomerReceipt order={order} /></PrintPortal>
 
       {/* Overlay */}
       <div
@@ -188,11 +188,12 @@ export function ReceiptDrawer({ order, onClose }: Props) {
         {/* Footer */}
         <div className="px-5 py-4 border-t border-zinc-800 flex gap-2">
           <button
-            onClick={handlePrint}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-red hover:bg-red-600 text-white text-sm font-semibold rounded-lg transition-colors"
+            onClick={onPrint}
+            disabled={printing}
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-red hover:bg-red-600 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-50"
           >
             <Printer className="w-4 h-4" />
-            Print Receipt
+            {printing ? 'Printing…' : 'Print Receipt'}
           </button>
           <button
             onClick={handleCopyLink}

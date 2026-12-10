@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { pingDrivers } from '@/lib/driver/assignment-ping'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildDispatchActionUpdate } from '@/lib/order-status'
 import { NEEDS_DRIVER } from '@/lib/admin/pipeline'
@@ -211,6 +212,7 @@ export async function PATCH(req: NextRequest) {
   if (prevDriverId) affected.add(prevDriverId)
   if (typeof driver_id === 'string' && driver_id) affected.add(driver_id)
   await Promise.all([...affected].map(syncDriverStatus))
+  await pingDrivers(affected)
 
   // No customer email here: the only customer email is the one sent when the
   // kitchen accepts the order (lib/checkout/confirmation-email.ts).

@@ -9,7 +9,11 @@ import AdminSidebar from '@/components/admin/admin-sidebar'
 import { ReceiptsTable } from '@/components/admin/receipts/ReceiptsTable'
 import { ReceiptsCards } from '@/components/admin/receipts/ReceiptsCards'
 import { ReceiptDrawer } from '@/components/admin/receipts/ReceiptDrawer'
-import type { AdminReceiptOrder, ReceiptsApiResponse } from '@/components/admin/receipts/types'
+import { RefundReceiptsList } from '@/components/admin/receipts/RefundReceiptsList'
+import { usePrintOnce } from '@/components/admin/receipts/PrintPortal'
+import { RefundReceiptModal } from '@/components/admin/refunds/RefundReceipt'
+import { RECEIPT_KINDS, parseReceiptKind, type ReceiptKind } from '@/components/admin/receipts/utils'
+import type { AdminReceiptOrder, ReceiptsApiResponse, RefundReceiptsApiResponse } from '@/components/admin/receipts/types'
 
 // ── Date chip helpers — use local date components to avoid UTC/BST shift ──────
 function localDate(d: Date): string {
@@ -72,6 +76,7 @@ export default function ReceiptsPage() {
   const presetKey  = sp.get('preset') ?? ''
   const page       = Math.max(1, parseInt(sp.get('page') ?? '1', 10))
   const view       = (sp.get('view') ?? 'table') as 'table' | 'cards'
+  const kind: ReceiptKind = parseReceiptKind(sp.get('kind'))
 
   const [data, setData]           = useState<ReceiptsApiResponse | null>(null)
   const [loading, setLoading]     = useState(true)
@@ -80,6 +85,9 @@ export default function ReceiptsPage() {
   const [openChip, setOpenChip]   = useState<string | null>(null)
   const [searchInput, setSearchInput] = useState(q)
   const [pendingPrint, setPendingPrint] = useState(false)
+  const [refundData, setRefundData] = useState<RefundReceiptsApiResponse | null>(null)
+  const [refundModal, setRefundModal] = useState<{ id: string; autoPrint: boolean } | null>(null)
+  const { printing, print } = usePrintOnce()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Build API URL from current SP
@@ -98,25 +106,32 @@ export default function ReceiptsPage() {
 
   useEffect(() => {
     setLoading(true)
-    fetch(apiUrl())
-      .then(async (r) => {
-        const d = await r.json()
-        // A failed query must say so, not render as "no receipts".
-        if (!r.ok) throw new Error(d?.error ?? `HTTP ${r.status}`)
-        return d
-      })
-      .then((d) => { setData(d); setLoading(false) })
+    const load = async (url: string) => {
+      const r = await fetch(url)
+      const d = await r.json()
+      // A failed query must say so, not render as "no receipts".
+      if (!r.ok) throw new Error(d?.error ?? `HTTP ${r.status}`)
+      return d
+    }
+    // Refunds tab pages through refunds; All shows the matching refunds above page 1 of orders.
+    const wantOrders  = kind !== 'refunds'
+    const wantRefunds = kind === 'refunds' || (kind === 'all' && page === 1)
+    Promise.all([
+      wantOrders ? load(apiUrl()) : Promise.resolve(null),
+      wantRefunds ? load(`${apiUrl()}&kind=refunds`) : Promise.resolve(null),
+    ])
+      .then(([orders, refunds]) => { setData(orders); setRefundData(refunds); setLoading(false) })
       .catch((e: Error) => { toast.error(`Failed to load receipts: ${e.message}`); setLoading(false) })
-  }, [apiUrl])
+  }, [apiUrl, kind, page])
 
   useEffect(() => { setSearchInput(q) }, [q])
 
   useEffect(() => {
     if (pendingPrint && drawer) {
-      window.print()
+      print()
       setPendingPrint(false)
     }
-  }, [pendingPrint, drawer])
+  }, [pendingPrint, drawer, print])
 
   // Load drivers for filter chip
   useEffect(() => {
@@ -182,9 +197,13 @@ export default function ReceiptsPage() {
   const amountLabel = AMOUNT_PRESETS.find((p) => p.min === amount_min && p.max === amount_max)?.label ?? 'Any amount'
 
   const orders = data?.orders ?? []
-  const total  = data?.total ?? 0
-  const pages  = data?.pages ?? 1
+  const refunds = refundData?.refunds ?? []
+  const onRefundsTab = kind === 'refunds'
+  const total  = (onRefundsTab ? refundData?.total : data?.total) ?? 0
+  const pages  = (onRefundsTab ? refundData?.pages : data?.pages) ?? 1
   const revenue = data?.summary?.revenue ?? 0
+  const refunded = refundData?.summary?.refunded ?? 0
+  const noun = onRefundsTab ? 'refund' : 'order'
 
   return (
     <div className="min-h-screen bg-zinc-950 text-white flex">
@@ -200,7 +219,9 @@ export default function ReceiptsPage() {
               Receipts
             </h1>
             <p className="text-sm text-zinc-500 mt-0.5">
-              {loading ? 'Loading…' : `${total.toLocaleString()} orders · £${revenue.toFixed(2)} total`}
+              {loading ? 'Loading…' : onRefundsTab
+                ? `${total.toLocaleString()} refunds · £${refunded.toFixed(2)} refunded`
+                : `${total.toLocaleString()} orders · £${revenue.toFixed(2)} total`}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -231,6 +252,19 @@ export default function ReceiptsPage() {
 
         {/* Search + filter chips */}
         <div className="min-w-0 px-4 sm:px-8 py-4 bg-zinc-950/50 border-b border-zinc-800/60">
+          <div role="tablist" aria-label="Receipt type" className="flex gap-1 mb-3 bg-zinc-900 border border-zinc-800 rounded-xl p-1 w-fit">
+            {RECEIPT_KINDS.map((k) => (
+              <button
+                key={k.key}
+                role="tab"
+                aria-selected={kind === k.key}
+                onClick={() => setParam({ kind: k.key === 'all' ? '' : k.key })}
+                className={`min-h-9 px-4 rounded-lg text-xs font-bold transition-colors ${kind === k.key ? 'bg-brand-red text-white' : 'text-zinc-400 hover:text-white'}`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
           <input
             value={searchInput}
             onChange={(e) => handleSearch(e.target.value)}
@@ -346,20 +380,38 @@ export default function ReceiptsPage() {
         {/* Results summary */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-8 py-2.5 border-b border-zinc-800/40 bg-zinc-950/30">
           <span className="text-xs text-zinc-500">
-            {loading ? '…' : `${total.toLocaleString()} order${total !== 1 ? 's' : ''}`}
+            {loading ? '…' : `${total.toLocaleString()} ${noun}${total !== 1 ? 's' : ''}`}
             {(page > 1 || total > 50) ? ` · page ${page} of ${pages}` : ''}
           </span>
           <span className="text-xs text-zinc-500">
-            Total: <span className="text-zinc-300 font-medium">£{revenue.toFixed(2)}</span>
+            {onRefundsTab
+              ? <>Refunded: <span className="text-red-300 font-medium tabular-nums">£{refunded.toFixed(2)}</span></>
+              : <>Total: <span className="text-zinc-300 font-medium tabular-nums">£{revenue.toFixed(2)}</span></>}
           </span>
         </div>
 
         {/* Content */}
         <div className="flex-1 min-w-0 px-4 sm:px-8 py-6 overflow-auto">
+          {!loading && kind === 'all' && refunds.length > 0 && (
+            <div className="mb-4">
+              <RefundReceiptsList
+                heading="Refunds"
+                refunds={refunds}
+                onOpen={(r) => setRefundModal({ id: r.id, autoPrint: false })}
+                onPrint={(r) => setRefundModal({ id: r.id, autoPrint: true })}
+              />
+            </div>
+          )}
           {loading ? (
             <div className="flex items-center justify-center h-64">
               <Loader2 className="w-8 h-8 animate-spin text-zinc-600" />
             </div>
+          ) : onRefundsTab ? (
+            <RefundReceiptsList
+              refunds={refunds}
+              onOpen={(r) => setRefundModal({ id: r.id, autoPrint: false })}
+              onPrint={(r) => setRefundModal({ id: r.id, autoPrint: true })}
+            />
           ) : view === 'table' ? (
             <ReceiptsTable
               orders={orders}
@@ -403,7 +455,14 @@ export default function ReceiptsPage() {
       </main>
 
       {/* Drawer */}
-      <ReceiptDrawer order={drawer} onClose={() => setDrawer(null)} />
+      <ReceiptDrawer order={drawer} onClose={() => setDrawer(null)} onPrint={print} printing={printing} />
+      {refundModal && (
+        <RefundReceiptModal
+          refundId={refundModal.id}
+          autoPrint={refundModal.autoPrint}
+          onClose={() => setRefundModal(null)}
+        />
+      )}
     </div>
   )
 }

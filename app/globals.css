@@ -221,4 +221,16 @@ h6 {
     left: 0 !important;
     top: 0 !important;
   }
+
+  /*
+   * A slip printed through <PrintPortal> (admin receipts, refund receipts): drop the rest
+   * of the page from layout so it cannot spill onto a second sheet, and keep the slip in
+   * normal flow — a fixed element is repeated on every printed sheet.
+   */
+  body:has(> .receipt-portal) > *:not(.receipt-portal) {
+    display: none !important;
+  }
+  .receipt-portal .receipt-print {
+    position: static !important;
+  }
 }

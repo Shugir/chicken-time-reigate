@@ -21,6 +21,18 @@ export const DRIVER_CHIME_GAIN = 0.25
 /** 200ms on, 100ms off, 200ms on: felt in a pocket through a jacket. */
 export const DRIVER_VIBRATION_PATTERN = [200, 100, 200]
 
+/** Realtime topic the driver board subscribes to; the server pings it on (un)assignment. */
+export const driverTopic = (driverId: string) => `driver-orders-${driverId}`
+export const ASSIGNMENT_EVENT = 'assignment-changed'
+
+/** Banner text for newly assigned orders: short refs, so it fits a 375px screen. */
+export function newAssignmentBanner(ids: readonly string[]): string {
+  if (ids.length === 0) return ''
+  const refs = ids.slice(0, 3).map((id) => `#${id.slice(-6).toUpperCase()}`).join(', ')
+  const more = ids.length > 3 ? ` +${ids.length - 3}` : ''
+  return `${ids.length === 1 ? 'New delivery assigned' : 'New deliveries assigned'} — ${refs}${more}`
+}
+
 export interface NewAssignmentInput {
   /** Order ids on the board now. */
   current: readonly string[]

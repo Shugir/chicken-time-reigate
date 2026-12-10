@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
+  createSyncSlot,
   isAuthFailure,
   refreshSessionFailure,
   runSynced,
   runWithSessionRecovery,
+  SyncTimeoutError,
   type Refresher,
 } from './session-recovery'
 
@@ -143,5 +145,31 @@ describe('runSynced — one in-flight request at a time', () => {
     const task = vi.fn(async () => {})
     await expect(runSynced(state, task, { join: true })).resolves.toBe('ran')
     expect(state.joined).toBe(0)
+  })
+})
+
+describe('runSynced — a hung request cannot freeze the board', () => {
+  it('times out, releases the slot, and the next poll runs', async () => {
+    vi.useFakeTimers()
+    try {
+      const slot = createSyncSlot()
+      const hung = runSynced(slot, () => new Promise<void>(() => {}), { timeoutMs: 1000 })
+      const assertion = expect(hung).rejects.toBeInstanceOf(SyncTimeoutError)
+      expect(slot.inFlight).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      await assertion
+      expect(slot.inFlight).toBe(false)
+      const next = vi.fn(async () => {})
+      await expect(runSynced(slot, next)).resolves.toBe('ran')
+      expect(next).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a fast request is untouched by the timeout', async () => {
+    const slot = createSyncSlot()
+    await expect(runSynced(slot, async () => {}, { timeoutMs: 1000 })).resolves.toBe('ran')
+    expect(slot.inFlight).toBe(false)
   })
 })

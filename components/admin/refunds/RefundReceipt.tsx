@@ -1,0 +1,143 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Loader2, Printer, X } from 'lucide-react'
+import { PrintPortal, usePrintOnce } from '@/components/admin/receipts/PrintPortal'
+import { gbp, londonDateTime, type RefundReceiptData } from '@/lib/refunds/refund-receipt'
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex justify-between gap-2 mb-0.5">
+      <span>{label}</span>
+      <span className={`text-right tabular-nums break-all ${strong ? 'font-black' : ''}`}>{value}</span>
+    </div>
+  )
+}
+
+/** The 80mm slip. `print` renders the hidden print copy; otherwise an on-screen preview. */
+export function RefundReceiptSlip({ data, print = false }: { data: RefundReceiptData; print?: boolean }) {
+  return (
+    <div
+      data-refund-receipt
+      className={`${print ? 'receipt-print hidden print:block' : 'rounded-lg shadow-lg'} w-[80mm] max-w-full text-black bg-white font-mono text-xs p-3`}
+    >
+      <div className="text-center mb-2">
+        <p className="font-black text-sm tracking-widest uppercase">{data.storeName}</p>
+        {data.storeAddress && <p className="text-xs mt-1 whitespace-pre-line">{data.storeAddress}</p>}
+        {data.storePhone && <p className="text-xs">{data.storePhone}</p>}
+        {data.vatLine && <p className="text-xs">{data.vatLine}</p>}
+      </div>
+      <div className="text-center border-y-2 border-black py-1.5 my-2">
+        <p className="font-black text-base tracking-widest">REFUND RECEIPT</p>
+      </div>
+      <Row label="Order" value={data.orderRef} strong />
+      <Row label="Refund ID" value={data.stripeRefundId ?? '—'} />
+      <Row label="Date" value={londonDateTime(data.refundedAt)} />
+      {data.customerName && <Row label="Customer" value={data.customerName} />}
+      {data.customerContact && <Row label="Contact" value={data.customerContact} />}
+      <div className="border-t border-dashed border-black my-2" />
+      <Row label="Type" value={data.typeLabel} strong />
+      {data.items.length > 0 && (
+        <div className="my-1">
+          {data.items.map((it, i) => (
+            <div key={i} className="flex gap-2"><span className="tabular-nums">{it.quantity}x</span><span>{it.name}</span></div>
+          ))}
+        </div>
+      )}
+      <Row label="Reason" value={data.reason} />
+      {data.note && <p className="mt-1">Note: {data.note}</p>}
+      <div className="border-t border-dashed border-black my-2" />
+      <Row label="Original paid" value={gbp(data.originalPence)} />
+      <div className="flex justify-between gap-2 my-1 px-1 py-1 border-2 border-black font-black text-sm">
+        <span>REFUNDED NOW</span><span className="tabular-nums">{gbp(data.refundedNowPence)}</span>
+      </div>
+      <Row label="Refunded to date" value={gbp(data.refundedToDatePence)} />
+      <Row label="Net balance" value={gbp(data.netPence)} strong />
+      <div className="border-t border-dashed border-black my-2" />
+      <Row label="Issued by" value={data.issuedBy} />
+      <p className="text-center mt-3 font-bold">Manager / Customer Copy</p>
+    </div>
+  )
+}
+
+/**
+ * Preview + print for one refund. `title` lets the post-refund prompt ask its question;
+ * `autoPrint` opens the print dialog as soon as the slip has loaded (reprint buttons).
+ */
+export function RefundReceiptModal({
+  refundId, title = 'Refund receipt', dismissLabel = 'Close', autoPrint = false, onClose,
+}: {
+  refundId: string
+  title?: string
+  dismissLabel?: string
+  autoPrint?: boolean
+  onClose: () => void
+}) {
+  const [data, setData] = useState<RefundReceiptData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const { printing, print } = usePrintOnce()
+
+  useEffect(() => {
+    let live = true
+    fetch(`/api/admin/refunds/receipt?id=${encodeURIComponent(refundId)}`)
+      .then(async (r) => {
+        const body = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`)
+        if (live) setData(body.receipt)
+      })
+      .catch((e: Error) => { if (live) setError(e.message) })
+    return () => { live = false }
+  }, [refundId])
+
+  useEffect(() => { if (data && autoPrint) print() }, [data, autoPrint, print])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <>
+      {data && <PrintPortal><RefundReceiptSlip data={data} print /></PrintPortal>}
+      <div className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="refund-receipt-title"
+          onClick={(e) => e.stopPropagation()}
+          className="w-full sm:max-w-md max-h-[92vh] flex flex-col bg-[#171515] border border-white/10 rounded-t-2xl sm:rounded-2xl"
+        >
+          <div className="flex items-start gap-3 px-5 pt-5 pb-3">
+            <h2 id="refund-receipt-title" className="flex-1 font-bold text-white text-base leading-snug">{title}</h2>
+            <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 -mr-2 -mt-2 shrink-0 rounded-xl flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/5">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-auto px-5 pb-3 flex justify-center">
+            {error ? (
+              <p role="alert" className="text-sm text-red-400 py-8">Could not load the receipt: {error}</p>
+            ) : data ? (
+              <RefundReceiptSlip data={data} />
+            ) : (
+              <Loader2 className="w-6 h-6 animate-spin text-zinc-500 my-10" aria-label="Loading receipt" />
+            )}
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row gap-2 p-5 border-t border-white/10">
+            <button type="button" onClick={onClose} className="min-h-11 flex-1 rounded-xl border border-white/12 text-zinc-200 font-semibold hover:bg-white/5">
+              {dismissLabel}
+            </button>
+            <button
+              type="button"
+              onClick={print}
+              disabled={!data || printing}
+              className="min-h-11 flex-1 rounded-xl bg-[#E4002B] hover:bg-[#c50025] text-white font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Printer className="w-4 h-4" /> {printing ? 'Printing…' : 'Print Refund Receipt'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

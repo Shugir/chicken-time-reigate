@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AlertTriangle, Loader2, Minus, Plus, Search, Undo2, X } from 'lucide-react'
+import { AlertTriangle, Loader2, Minus, Plus, Printer, Search, Undo2, X } from 'lucide-react'
+import { RefundReceiptModal } from './RefundReceipt'
 import { inputClass, StatusBadge } from '@/components/admin/settings/settings-ui'
 import {
   NOTE_MAX, REFUND_REASONS, itemRefundPence, orderRef, quoteRefund, refundBadge, summarise,
@@ -206,9 +207,11 @@ export function RefundsClient() {
 }
 
 function HistoryList({ rows }: { rows: HistoryRow[] }) {
+  const [printId, setPrintId] = useState<string | null>(null)
   if (rows.length === 0) return <p className="rounded-xl border border-white/8 px-4 py-10 text-center text-sm text-zinc-400">No refunds issued yet.</p>
   return (
     <div className="rounded-xl border border-white/8 overflow-hidden">
+      {printId && <RefundReceiptModal refundId={printId} autoPrint onClose={() => setPrintId(null)} />}
       <table className="w-full text-sm">
         <thead className="hidden md:table-header-group bg-white/[0.03] text-left text-xs uppercase tracking-wide text-zinc-500">
           <tr>
@@ -216,6 +219,7 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
             <th className="px-3 py-3 font-semibold">Customer</th><th className="px-3 py-3 font-semibold">Staff</th>
             <th className="px-3 py-3 font-semibold">Reason</th><th className="px-3 py-3 font-semibold text-right">Amount</th>
             <th className="px-4 py-3 font-semibold">Stripe</th>
+            <th className="px-4 py-3"><span className="sr-only">Print</span></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-white/8">
@@ -230,7 +234,19 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
                 {gbp(r.amount_pence)}
                 {r.status !== 'succeeded' && <span className={`block text-[11px] font-semibold ${r.status === 'failed' ? 'text-red-400' : 'text-amber-300'}`}>{r.status}</span>}
               </td>
-              <td className="col-span-2 font-mono text-[11px] text-zinc-500 break-all md:px-4 md:py-3">{r.stripe_refund_id ?? r.error ?? '—'}</td>
+              <td className="font-mono text-[11px] text-zinc-500 break-all self-center md:px-4 md:py-3">{r.stripe_refund_id ?? r.error ?? '—'}</td>
+              <td className="text-right md:pr-4 md:py-2">
+                {r.status === 'succeeded' && (
+                  <button
+                    type="button"
+                    onClick={() => setPrintId(r.id)}
+                    aria-label={`Print refund receipt for ${orderRef(r.order_id)}`}
+                    className="min-h-11 px-3 rounded-lg border border-white/12 text-xs font-semibold text-zinc-200 hover:bg-white/5 inline-flex items-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Print
+                  </button>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -250,6 +266,8 @@ function RefundPanel({ initial, onClose, onRefunded }: { initial: Order; onClose
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The refund just issued: drives the "print the receipt?" prompt.
+  const [issued, setIssued] = useState<{ id: string; amountPence: number } | null>(null)
   // One key per refund attempt: a retry after a timeout reuses it, so Stripe never refunds twice.
   const keyRef = useRef(newKey())
 
@@ -302,6 +320,7 @@ function RefundPanel({ initial, onClose, onRefunded }: { initial: Order; onClose
         throw new Error(body.error ?? 'Refund failed')
       }
       toast.success(`Refunded ${quote.ok ? gbp(quote.amountPence) : ''} on ${orderRef(order.id)}`)
+      if (body.refund?.id) setIssued({ id: body.refund.id, amountPence: Number(body.refund.amount_pence) })
       setConfirming(false)
       setQty({})
       setCustom('')
@@ -482,6 +501,14 @@ function RefundPanel({ initial, onClose, onRefunded }: { initial: Order; onClose
             </div>
           </div>
         </div>
+      )}
+      {issued && (
+        <RefundReceiptModal
+          refundId={issued.id}
+          title={`Refund of ${gbp(issued.amountPence)} processed — Do you want to print the refund receipt?`}
+          dismissLabel="Skip / Done"
+          onClose={() => setIssued(null)}
+        />
       )}
     </div>
   )

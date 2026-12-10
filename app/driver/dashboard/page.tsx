@@ -7,13 +7,14 @@ import { useOpsKeepAlive, type KeepAliveChannelSpec, type AuthorizedFetcher } fr
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import BagManifest from '@/components/driver/BagManifest'
 import { useNewAssignmentAlert } from '@/lib/driver/use-new-assignment-alert'
+import { ASSIGNMENT_EVENT, driverTopic, newAssignmentBanner } from '@/lib/driver/alerts'
 import { shiftStripLabel, type DriverCompletedOrder, type DriverOrderItem, type ShiftSummary } from '@/lib/driver/view'
 import { londonTime } from '@/lib/track/london-time'
 import toast from 'react-hot-toast'
 import {
   MapPin, Phone, MessageSquare, Truck, CheckCircle,
   Loader2, RefreshCw, LogOut, User, StickyNote, AlertCircle,
-  Bell, BellOff, Clock, Ban,
+  Bell, BellOff, Clock, Ban, X,
 } from 'lucide-react'
 
 interface Order {
@@ -166,13 +167,16 @@ export default function DriverDashboard() {
   const driverChannel: KeepAliveChannelSpec | null = useMemo(() => {
     if (!driverId) return null
     return {
-      name: `driver-orders-${driverId}`,
+      name: driverTopic(driverId),
       create: () => supabase
-        .channel(`driver-orders-${driverId}`)
+        .channel(driverTopic(driverId))
         .on('postgres_changes', {
           event: '*', schema: 'public', table: 'orders',
           filter: `driver_id=eq.${driverId}`,
-        }, () => { void fetchOrders() }),
+        }, () => { void fetchOrders() })
+        // RLS hides a dispatched order from the driver's socket, so the server also pings
+        // this topic whenever it assigns or unassigns one. Refetch straight away.
+        .on('broadcast', { event: ASSIGNMENT_EVENT }, () => { void fetchOrders() }),
     }
   }, [driverId, fetchOrders])
 
@@ -185,7 +189,11 @@ export default function DriverDashboard() {
 
   // One chime per genuinely new stop — never on first paint, never on an unchanged poll.
   const orderIds = useMemo(() => orders.map((o) => o.id), [orders])
-  const { notifyNow } = useNewAssignmentAlert({ orderIds, alertsOn, ready: loaded })
+  const [newBanner, setNewBanner] = useState<string | null>(null)
+  const { notifyNow } = useNewAssignmentAlert({
+    orderIds, alertsOn, ready: loaded,
+    onNew: (ids) => setNewBanner(newAssignmentBanner(ids)),
+  })
 
   async function handleAction(orderId: string, action: 'delivered' | 'return_to_kitchen', return_reason?: string) {
     setUpdating(orderId)
@@ -346,6 +354,25 @@ export default function DriverDashboard() {
         <div className="pt-3 flex items-center gap-2">
           <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
         </div>
+
+        {newBanner && (
+          <div
+            role="alert"
+            data-driver-new-banner
+            className="mt-4 flex items-center gap-3 pl-4 pr-1.5 py-1.5 bg-brand-red/20 border border-brand-red/50 rounded-2xl"
+          >
+            <Bell className="w-5 h-5 text-red-300 shrink-0" aria-hidden="true" />
+            <p className="flex-1 min-w-0 font-black text-white text-sm tabular-nums break-words">{newBanner}</p>
+            <button
+              type="button"
+              onClick={() => setNewBanner(null)}
+              aria-label="Dismiss"
+              className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-red-200 active:bg-white/10"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* Flash message */}
         {flash && (

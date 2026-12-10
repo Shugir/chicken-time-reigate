@@ -163,21 +163,18 @@ export function useOpsKeepAlive(
   /** The single place a sync happens. */
   const attempt = useCallback(async () => {
     if (!enabledRef.current) return
-    try {
-      await syncRef.current()
-      noteSynced()
-    } catch {
-      noteSyncFailed()
-    }
-  }, [noteSynced, noteSyncFailed])
+    await syncRef.current()
+    noteSynced()
+  }, [noteSynced])
 
+  // A timed-out or failed sync releases the slot and marks the board stale.
   const runSync = useCallback(async () => {
-    await runSynced(slotRef.current, attempt)
-  }, [attempt])
+    await runSynced(slotRef.current, attempt).catch(noteSyncFailed)
+  }, [attempt, noteSyncFailed])
 
   const syncNow = useCallback(async () => {
-    await runSynced(slotRef.current, attempt, { join: true })
-  }, [attempt])
+    await runSynced(slotRef.current, attempt, { join: true }).catch(noteSyncFailed)
+  }, [attempt, noteSyncFailed])
 
   // ── Debounced resync ───────────────────────────────────────────────────────
 
@@ -230,17 +227,24 @@ export function useOpsKeepAlive(
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         hiddenSinceRef.current = Date.now()
+        // Forget the last 'visible', or every wake-up after the first would be coalesced
+        // away and an unlocked phone would show the board as it was when locked.
+        lastEventRef.current = null
         return
       }
       hiddenSinceRef.current = null
       react('visible')
     }
+    // Switching back from Maps or another app can fire focus without a visibility change.
+    const onFocus = () => requestResync()
 
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
     document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', onFocus)
 
     return () => {
+      window.removeEventListener('focus', onFocus)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
       document.removeEventListener('visibilitychange', onVisibility)

@@ -35,3 +35,15 @@ export const STATUS_BADGE: Record<string, string> = {
   delivered:  'bg-green-950 text-green-400',
   failed:     'bg-red-950 text-red-400',
 }
+
+export const RECEIPT_KINDS = [
+  { key: 'all', label: 'All' },
+  { key: 'orders', label: 'Orders' },
+  { key: 'refunds', label: 'Refunds' },
+] as const
+export type ReceiptKind = (typeof RECEIPT_KINDS)[number]['key']
+
+/** The ?kind= tab; anything unknown is All. */
+export function parseReceiptKind(raw: string | null): ReceiptKind {
+  return RECEIPT_KINDS.some((k) => k.key === raw) ? (raw as ReceiptKind) : 'all'
+}

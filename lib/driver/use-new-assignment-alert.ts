@@ -18,10 +18,14 @@ export function useNewAssignmentAlert(input: {
   alertsOn: boolean
   /** Awaiting the first successful load: nothing to compare against yet. */
   ready: boolean
+  /** Told about genuinely new ids (muted or not), for the on-screen banner. */
+  onNew?: (ids: string[]) => void
 }): { notifyNow: () => void } {
   const seenRef = useRef<readonly string[] | null>(null)
   const alertsOnRef = useRef(input.alertsOn)
+  const onNewRef = useRef(input.onNew)
   useEffect(() => { alertsOnRef.current = input.alertsOn }, [input.alertsOn])
+  useEffect(() => { onNewRef.current = input.onNew })
 
   // A module-level context survives client-side navigation, so a driver who taps into
   // Maps and comes back still has audio; the global gesture unlock is what keeps it
@@ -45,12 +49,12 @@ export function useNewAssignmentAlert(input: {
     // Remember the ids regardless, so the next poll compares against this paint.
     seenRef.current = input.orderIds
 
+    // The banner shows even when muted (seenRef is non-null here, so never on first paint).
+    if (added.length > 0) onNewRef.current?.(added)
     if (shouldAlert) {
       fireTones(DRIVER_NEW_ASSIGNMENT_TONES, DRIVER_CHIME_GAIN)
       vibrate(undefined, typeof navigator === 'undefined' ? null : navigator)
     }
-    // `added` is intentionally unused beyond the decision: the cards show the new stop.
-    void added
   }, [input.orderIds, input.ready])
 
   // Let the Alerts toggle itself unlock audio: the tap that turns alerts on is the

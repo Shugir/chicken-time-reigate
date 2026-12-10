@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
-import type { AdminReceiptOrder } from '@/components/admin/receipts/types'
+import type { AdminReceiptOrder, AdminReceiptRefund } from '@/components/admin/receipts/types'
 import { toCsv } from './csv'
 
 export const dynamic = 'force-dynamic'
@@ -73,6 +73,45 @@ function normalise(raw: Record<string, unknown>[]): AdminReceiptOrder[] {
   }))
 }
 
+/** Completed refunds matching the search (order ref / customer) and date range. */
+function buildRefundQuery(sp: URLSearchParams, fields: string) {
+  const safeQ    = (sp.get('q')?.trim() ?? '').replace(/^#/, '').replace(/[%_(),*\\]/g, '')
+  const dateFrom = sp.get('date_from')?.trim() ?? ''
+  const dateTo   = sp.get('date_to')?.trim() ?? ''
+  let query = supabaseAdmin.from('refunds').select(fields).eq('status', 'succeeded')
+  if (safeQ) {
+    query = query.or(
+      `short_ref.ilike.%${safeQ.toUpperCase()}%,customer_name.ilike.%${safeQ}%,` +
+      `customer_phone.ilike.%${safeQ}%,customer_email.ilike.%${safeQ}%`,
+      { referencedTable: 'orders' },
+    )
+  }
+  if (dateFrom) query = query.gte('created_at', `${dateFrom}T00:00:00`)
+  if (dateTo)   query = query.lte('created_at', `${dateTo}T23:59:59`)
+  return query
+}
+
+type RawRefund = {
+  id: string; order_id: string; created_at: string; amount_pence: number
+  refund_type: AdminReceiptRefund['refund_type']; reason: string; stripe_refund_id: string | null
+  orders: { id: string; short_ref: string | null; customer_name: string | null; customer_phone: string | null } | null
+}
+
+function normaliseRefunds(raw: RawRefund[]): AdminReceiptRefund[] {
+  return raw.map((r) => ({
+    id: r.id,
+    order_id: r.order_id,
+    created_at: r.created_at,
+    amount_pence: r.amount_pence,
+    refund_type: r.refund_type,
+    reason: r.reason,
+    stripe_refund_id: r.stripe_refund_id,
+    order_ref: `#${(r.orders?.short_ref ?? r.order_id.slice(-6)).toUpperCase()}`,
+    customer_name: r.orders?.customer_name ?? null,
+    customer_phone: r.orders?.customer_phone ?? null,
+  }))
+}
+
 export async function GET(req: NextRequest) {
   const userPerms = await getUserPermissions()
   if (!userPerms || !hasPermission(userPerms, 'Receipts')) {
@@ -83,6 +122,26 @@ export async function GET(req: NextRequest) {
   const format = sp.get('format') ?? 'json'
   const page   = Math.max(1, parseInt(sp.get('page') ?? '1', 10))
   const perPage = 50
+
+  if (sp.get('kind') === 'refunds') {
+    const join = 'orders!inner ( id, short_ref, customer_name, customer_phone, customer_email )'
+    const [{ data, error }, { data: all }] = await Promise.all([
+      buildRefundQuery(sp, `id, order_id, created_at, amount_pence, refund_type, reason, stripe_refund_id, ${join}`)
+        .order('created_at', { ascending: false })
+        .range((page - 1) * perPage, page * perPage - 1),
+      buildRefundQuery(sp, `amount_pence, ${join}`),
+    ])
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    const rows  = (all ?? []) as unknown as { amount_pence: number }[]
+    const total = rows.length
+    return NextResponse.json({
+      refunds: normaliseRefunds((data ?? []) as unknown as RawRefund[]),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / perPage)),
+      summary: { refunded: rows.reduce((s, r) => s + r.amount_pence, 0) / 100 },
+    })
+  }
 
   // For CSV: fetch all matching rows (no pagination)
   if (format === 'csv') {

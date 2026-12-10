@@ -77,10 +77,21 @@ export type SyncedOutcome = 'ran' | 'skipped'
  *   It is also skipped rather than duplicated, but counted as joined, because the
  *   in-flight request satisfies it.
  */
+/**
+ * The longest one sync may hold the slot. A request that never settles (a phone locked
+ * mid-fetch, a Wi-Fi → 4G handover) used to keep `inFlight` set forever, so every later
+ * poll, realtime event and wake-up was skipped and the board froze until a reload.
+ */
+export const SYNC_TIMEOUT_MS = 15_000
+
+export class SyncTimeoutError extends Error {
+  constructor() { super('sync timed out') }
+}
+
 export async function runSynced(
   slot: SyncSlot,
   task: () => Promise<void>,
-  opts: { join?: boolean } = {},
+  opts: { join?: boolean; timeoutMs?: number } = {},
 ): Promise<SyncedOutcome> {
   if (slot.inFlight) {
     if (opts.join) slot.joined++
@@ -88,10 +99,17 @@ export async function runSynced(
     return 'skipped'
   }
   slot.inFlight = true
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    await task()
+    await Promise.race([
+      task(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new SyncTimeoutError()), opts.timeoutMs ?? SYNC_TIMEOUT_MS)
+      }),
+    ])
     return 'ran'
   } finally {
+    clearTimeout(timer)
     slot.inFlight = false
   }
 }

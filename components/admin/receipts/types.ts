@@ -39,6 +39,28 @@ export interface AdminReceiptOrder {
   order_items: OrderItem[]
 }
 
+/** A completed refund, listed beside order receipts. */
+export interface AdminReceiptRefund {
+  id: string
+  order_id: string
+  created_at: string
+  amount_pence: number
+  refund_type: 'full' | 'items' | 'delivery' | 'custom'
+  reason: string
+  stripe_refund_id: string | null
+  order_ref: string
+  customer_name: string | null
+  customer_phone: string | null
+}
+
+export interface RefundReceiptsApiResponse {
+  refunds: AdminReceiptRefund[]
+  total: number
+  page: number
+  pages: number
+  summary: { refunded: number }
+}
+
 export interface ReceiptsApiResponse {
   orders: AdminReceiptOrder[]
   total: number

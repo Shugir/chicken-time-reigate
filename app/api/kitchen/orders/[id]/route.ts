@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { pingDrivers } from '@/lib/driver/assignment-ping'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 
@@ -50,6 +51,8 @@ export async function PATCH(
     }
     await supabaseAdmin.from('drivers').update({ status: 'on_delivery' }).eq('id', driver_id)
   }
+
+  if (driver_id !== undefined || status !== undefined) await pingDrivers([oldDriverId, driver_id])
 
   return NextResponse.json({ success: true })
 }
