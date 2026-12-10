@@ -5,6 +5,7 @@ import {
   hasTrackingConsent,
   isPaidReturn,
   qtyIncreased,
+  retryUntil,
   trackEvent,
 } from './pixel-events'
 
@@ -62,12 +63,31 @@ describe('trackEvent without consent', () => {
 })
 
 describe('trackEvent with consent', () => {
-  it('maps PageView', () => {
+  it('sends PageView to Meta and TikTok only (GA4/GTM count their own page views)', () => {
     const w = fakeWindow('granted')
-    trackEvent('PageView')
-    expect(w.gtag).toHaveBeenCalledWith('event', 'page_view')
+    expect(trackEvent('PageView')).toBe(true)
+    expect(w.gtag).not.toHaveBeenCalled()
     expect(w.fbq).toHaveBeenCalledWith('track', 'PageView')
     expect(w.ttq.page).toHaveBeenCalled()
+  })
+
+  it('pushes to the GTM dataLayer when gtag is absent', () => {
+    const push = vi.fn()
+    vi.stubGlobal('window', { localStorage: memoryStorage({ 'ct-consent-v1': 'granted' }), dataLayer: { push } })
+    expect(trackEvent('Purchase', { value: 9.5, transactionId: 'o-9' })).toBe(true)
+    expect(push).toHaveBeenNthCalledWith(1, { ecommerce: null })
+    expect(push).toHaveBeenNthCalledWith(2, { event: 'purchase', ecommerce: { currency: 'GBP', value: 9.5, transaction_id: 'o-9' } })
+    expect(trackEvent('PageView')).toBe(false)
+    expect(push).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses gtag instead of the dataLayer when both exist, so Google gets one copy', () => {
+    const push = vi.fn()
+    const gtag = vi.fn()
+    vi.stubGlobal('window', { localStorage: memoryStorage({ 'ct-consent-v1': 'granted' }), dataLayer: { push }, gtag })
+    trackEvent('AddToCart')
+    expect(gtag).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
   })
 
   it('maps AddToCart and InitiateCheckout to each network name', () => {
@@ -92,13 +112,13 @@ describe('trackEvent with consent', () => {
 
   it('skips networks whose script is absent', () => {
     vi.stubGlobal('window', { localStorage: memoryStorage({ 'ct-consent-v1': 'granted' }) })
-    expect(() => trackEvent('Purchase', { value: 1, transactionId: 'x' })).not.toThrow()
+    expect(trackEvent('Purchase', { value: 1, transactionId: 'x' })).toBe(false)
   })
 
   it('swallows a throwing global and still calls the others', () => {
     const w = fakeWindow('granted')
     w.gtag.mockImplementation(() => { throw new Error('blocked by extension') })
-    expect(() => trackEvent('AddToCart')).not.toThrow()
+    expect(trackEvent('AddToCart')).toBe(true)
     expect(w.fbq).toHaveBeenCalled()
     expect(w.ttq.track).toHaveBeenCalled()
   })
@@ -137,11 +157,67 @@ describe('firePurchaseOnce', () => {
     expect(fbq).toHaveBeenCalledTimes(1)
   })
 
+  it('marks nothing while no tracker script is loaded, then fires once when one appears', () => {
+    const localStorage = memoryStorage({ 'ct-consent-v1': 'granted' })
+    const win: { localStorage: typeof localStorage; fbq?: ReturnType<typeof vi.fn> } = { localStorage }
+    vi.stubGlobal('window', win)
+    expect(firePurchaseOnce('o-5', 5, 'o-5')).toBe(false)
+    expect(localStorage.data.has('ct-px-purchase-o-5')).toBe(false)
+    win.fbq = vi.fn()
+    expect(firePurchaseOnce('o-5', 5, 'o-5')).toBe(true)
+    expect(firePurchaseOnce('o-5', 5, 'o-5')).toBe(false)
+    expect(win.fbq).toHaveBeenCalledTimes(1)
+    expect(localStorage.data.get('ct-px-purchase-o-5')).toBe('1')
+  })
+
   it('does nothing and marks nothing without consent', () => {
     const w = fakeWindow(null)
     expect(firePurchaseOnce('o-4', 5, 'o-4')).toBe(false)
     expect(w.localStorage.data.has('ct-px-purchase-o-4')).toBe(false)
     expect(w.fbq).not.toHaveBeenCalled()
+  })
+})
+
+describe('retryUntil', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('retries until the attempt succeeds, then stops', () => {
+    let ready = false
+    const attempt = vi.fn(() => ready)
+    retryUntil(attempt, 500, 10_000)
+    expect(attempt).not.toHaveBeenCalled() // deferred one tick
+    vi.advanceTimersByTime(0)
+    expect(attempt).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1000)
+    expect(attempt).toHaveBeenCalledTimes(3)
+    ready = true
+    vi.advanceTimersByTime(500)
+    vi.advanceTimersByTime(5000)
+    expect(attempt).toHaveBeenCalledTimes(4)
+  })
+
+  it('gives up after maxMs', () => {
+    const attempt = vi.fn(() => false)
+    retryUntil(attempt, 500, 2000)
+    vi.advanceTimersByTime(60_000)
+    expect(attempt.mock.calls.length).toBeLessThanOrEqual(5)
+    expect(attempt.mock.calls.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('cancel stops it, including before the first try', () => {
+    const attempt = vi.fn(() => false)
+    const cancel = retryUntil(attempt)
+    cancel()
+    vi.advanceTimersByTime(60_000)
+    expect(attempt).not.toHaveBeenCalled()
+  })
+
+  it('survives a throwing attempt', () => {
+    const attempt = vi.fn(() => { throw new Error('x') })
+    retryUntil(attempt, 500, 1000)
+    expect(() => vi.advanceTimersByTime(2000)).not.toThrow()
+    expect(attempt).toHaveBeenCalled()
   })
 })
 

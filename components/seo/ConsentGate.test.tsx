@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { ReactNode } from 'react'
 import { ConsentGate } from './ConsentGate'
 import { Analytics } from './Analytics'
 
@@ -7,6 +8,14 @@ import { Analytics } from './Analytics'
  * No tracker markup may reach the page before the visitor presses Accept All.
  * Rendered with react-dom/server, like components/track/LiveStatusCard.test.tsx.
  */
+
+// next/script injects on the client only, so server markup would be empty either
+// way. Render it as a plain <script> so these tests see exactly what mounts.
+vi.mock('next/script', () => ({
+  default: ({ id, src, children }: { id?: string; src?: string; children?: ReactNode }) => (
+    <script id={id} data-src={src}>{children}</script>
+  ),
+}))
 
 const CONFIG = {
   ga4_measurement_id: 'G-ABC123XYZ',
@@ -38,6 +47,17 @@ describe('ConsentGate', () => {
     const html = renderToStaticMarkup(<ConsentGate config={CONFIG} enabled />)
     expect(html).not.toContain('Accept All')
     expect(html).not.toMatch(TRACKERS)
+  })
+
+  it('mounts the trackers once "Accept All" was stored', () => {
+    vi.stubGlobal('window', { localStorage: { getItem: () => 'granted', setItem: () => {} } })
+    const html = renderToStaticMarkup(<ConsentGate config={CONFIG} enabled />)
+    expect(html).not.toContain('Accept All')
+    expect(html).toContain('id="tiktok-pixel"')
+    expect(html).toContain('analytics.tiktok.com')
+    expect(html).toContain('fbevents')
+    expect(html).toContain('fbq.disablePushState=true')
+    expect(html).toContain('googletagmanager')
   })
 
   it('renders nothing when no tracking is configured', () => {

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { CART_CHANGED_EVENT, CART_KEY } from '@/lib/use-cart'
-import { cartQuantity, qtyIncreased, trackEvent } from '@/lib/marketing/pixel-events'
+import { cartQuantity, qtyIncreased, retryUntil, trackEvent } from '@/lib/marketing/pixel-events'
 
 function storedCartQuantity(): number {
   try {
@@ -29,7 +29,13 @@ export function PixelEventListeners() {
     const isFirst = lastPath.current === null
     lastPath.current = pathname
     if (!isFirst) trackEvent('PageView')
-    if (pathname === '/checkout') trackEvent('InitiateCheckout')
+  }, [pathname])
+
+  // Once per visit to /checkout. A full load straight to /checkout can beat the
+  // tracker scripts, so retry briefly until one receives it; leaving cancels.
+  useEffect(() => {
+    if (pathname !== '/checkout') return
+    return retryUntil(() => trackEvent('InitiateCheckout'))
   }, [pathname])
 
   useEffect(() => {
