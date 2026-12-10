@@ -13,6 +13,7 @@ import {
   type MarketingSettings,
 } from './marketing-settings'
 import type { BusinessHours } from './store-status'
+import { isDealLive } from './deal-engine'
 
 /**
  * Reads the singleton row. Never throws: a missing table (migration not yet
@@ -117,5 +118,31 @@ export function resolveBusinessIdentity(
     phone:   marketing.phone ?? store.contact_phone,
     email:   marketing.email ?? store.contact_email,
     hours:   store.business_hours,
+  }
+}
+
+export interface DealOption {
+  id:   string
+  name: string
+}
+
+/**
+ * Live deals for the admin promo-link picker: the same filter as the storefront
+ * list (GET /api/deals/active), id and name only. Never throws: on any failure
+ * the picker simply offers the fixed destinations.
+ */
+export async function getActiveDealOptions(): Promise<DealOption[]> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('deals')
+      .select('id, name, is_active, available_from, available_until')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+    if (error || !data) return []
+    return data
+      .filter((d) => isDealLive(d))
+      .map((d) => ({ id: String(d.id), name: String(d.name) }))
+  } catch {
+    return []
   }
 }

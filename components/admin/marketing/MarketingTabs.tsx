@@ -4,16 +4,14 @@ import { useState } from 'react'
 import AdminSidebar from '@/components/admin/admin-sidebar'
 import { BusinessTab } from './BusinessTab'
 import { SeoTab } from './SeoTab'
-import { AnalyticsTab } from './AnalyticsTab'
 import type { MarketingSettings } from '@/lib/marketing-settings'
 import type { BusinessHours } from '@/lib/store-status'
 
-type TabId = 'business' | 'seo' | 'analytics'
+type TabId = 'business' | 'seo'
 
 const TABS: Array<{ id: TabId; label: string; hint: string }> = [
   { id: 'business',  label: 'Business & AEO', hint: 'Address, phone, FAQ' },
   { id: 'seo',       label: 'SEO Overrides',  hint: 'Titles, descriptions, share image' },
-  { id: 'analytics', label: 'Analytics',      hint: 'Search Console, GA4, future tags' },
 ]
 
 export function MarketingTabs({
@@ -38,9 +36,9 @@ export function MarketingTabs({
       <main className="flex-1 flex flex-col min-w-0">
         <header className="flex items-center px-4 sm:px-8 py-5 border-b border-zinc-800 bg-zinc-900/50">
           <div className="min-w-0">
-            <h1 className="text-xl font-bold text-white">Marketing &amp; SEO</h1>
+            <h1 className="text-xl font-bold text-white">SEO, AEO &amp; GEO</h1>
             <p className="text-sm text-zinc-500 mt-0.5">
-              Structured data, search overrides and optional analytics
+              Business details for search and AI answers, plus page overrides. More tools arrive in the next update.
             </p>
           </div>
         </header>
@@ -102,7 +100,6 @@ export function MarketingTabs({
                 />
               )}
               {tab === 'seo' && <SeoTab initial={initial} />}
-              {tab === 'analytics' && <AnalyticsTab initial={initial} />}
             </div>
           </div>
         </div>

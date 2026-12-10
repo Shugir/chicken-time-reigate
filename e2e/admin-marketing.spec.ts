@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /**
- * Admin Marketing & SEO panel.
+ * Admin Marketing Tools: Social & Tracking (/admin/marketing), SEO, AEO & GEO
+ * (/admin/marketing/seo) and the AI Visibility placeholder.
  *
  * /admin is behind the Supabase auth proxy. For a local run we seed the
  * session through the sign-in page with the owner credentials from the
@@ -25,7 +26,7 @@ test.describe('Admin Marketing panel', () => {
 
   test.beforeEach(async ({ page }) => {
     await signIn(page)
-    await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
+    await page.goto('/admin/marketing/seo', { waitUntil: 'domcontentloaded' })
   })
 
   test('has the Marketing Tools entry in the sidebar', async ({ page }) => {
@@ -35,13 +36,15 @@ test.describe('Admin Marketing panel', () => {
     await expect(link.first()).toBeAttached()
   })
 
-  test('renders all three tabs', async ({ page }) => {
+  test('renders the Business and SEO tabs', async ({ page }) => {
     const tabs = page.getByRole('tablist', { name: /marketing settings sections/i })
     await expect(tabs).toBeVisible()
 
-    for (const name of [/business & aeo/i, /seo overrides/i, /analytics/i]) {
+    for (const name of [/business & aeo/i, /seo overrides/i]) {
       await expect(page.getByRole('tab', { name })).toBeVisible()
     }
+    // Analytics moved to the Pixels card on Social & Tracking.
+    await expect(page.getByRole('tab', { name: /analytics/i })).toHaveCount(0)
   })
 
   test('business tab shows read-only hours and links to Store Settings', async ({ page }) => {
@@ -64,10 +67,36 @@ test.describe('Admin Marketing panel', () => {
     await expect(page.locator('input[placeholder="Do you deliver to my area?"]')).toHaveCount(before)
   })
 
-  test('analytics tab reports tracking as off when no ID is set', async ({ page }) => {
-    await page.getByRole('tab', { name: /analytics/i }).click()
-    const status = page.getByText(/off, no scripts load|tracking enabled/i).first()
-    await expect(status).toBeVisible()
+  test('Social & Tracking shows every card and the cookie note', async ({ page }) => {
+    await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
+    for (const name of [/social media profiles/i, /whatsapp click-to-chat/i, /ad pixels & analytics/i, /social share preview/i, /promo link & qr/i]) {
+      await expect(page.getByRole('heading', { name })).toBeVisible()
+    }
+    await expect(page.getByText(/scripts only load after a visitor accepts cookies/i)).toBeVisible()
+  })
+
+  test('editing a field shows the save bar and Discard resets it', async ({ page }) => {
+    await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
+    const title = page.getByLabel('Share title')
+    const before = await title.inputValue()
+    await title.fill(`${before} e2e`)
+    await expect(page.getByText(/unsaved changes: 1 setting/i)).toBeVisible()
+    await page.getByRole('button', { name: /discard/i }).click()
+    await expect(title).toHaveValue(before)
+  })
+
+  test('an invalid social link shows an inline error', async ({ page }) => {
+    await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
+    const field = page.getByLabel('Instagram')
+    await field.fill('https://example.com/not-instagram')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await page.getByRole('button', { name: /discard/i }).click()
+  })
+
+  test('AI Visibility Check shows the coming-soon state', async ({ page }) => {
+    await page.goto('/admin/marketing/visibility', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('heading', { name: /ai visibility check/i })).toBeVisible()
+    await expect(page.getByText(/coming soon/i)).toBeVisible()
   })
 
   test('saving an override persists after reload', async ({ page }) => {
@@ -103,10 +132,26 @@ test.describe('Admin Marketing panel responsive', () => {
     test(`no horizontal overflow at ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await signIn(page)
-      await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
+      const noOverflow = async (label: string) => {
+        const overflow = await page.evaluate(() => ({
+          docWidth: document.documentElement.scrollWidth,
+          viewWidth: document.documentElement.clientWidth,
+        }))
+        expect(overflow.docWidth, `${viewport.name} ${label}: no horizontal scroll`).toBeLessThanOrEqual(overflow.viewWidth + 1)
+      }
 
+      for (const route of ['/admin/marketing', '/admin/marketing/visibility']) {
+        await page.goto(route, { waitUntil: 'domcontentloaded' })
+        await noOverflow(route)
+        await page.screenshot({
+          path: `e2e/__screenshots__/marketing-${viewport.name}-${route.split('/').pop()}.png`,
+          fullPage: true,
+        })
+      }
+
+      await page.goto('/admin/marketing/seo', { waitUntil: 'domcontentloaded' })
       // Every tab must render without horizontal scroll.
-      for (const tab of [/business & aeo/i, /seo overrides/i, /analytics/i]) {
+      for (const tab of [/business & aeo/i, /seo overrides/i]) {
         // The tablist sits inside the content area at every width; the sidebar
         // drawer must stay closed or it covers the panel.
         await page.getByRole('tab', { name: tab }).click()

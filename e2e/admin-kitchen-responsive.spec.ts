@@ -110,13 +110,13 @@ test.describe('Admin & Kitchen responsive', () => {
 
     // Opening, then following a link, closes it and lands on the new page.
     await open.click()
-    await nav.getByRole('link', { name: /marketing & seo/i }).click()
+    await nav.getByRole('link', { name: /social & tracking/i }).click()
     await page.waitForURL(/\/admin\/marketing/, { timeout: 15_000 })
     await expect(nav.evaluate((el) => el.getAttribute('inert'))).resolves.not.toBeNull()
 
     // From lg the sidebar is persistent and in the focus order.
     await page.setViewportSize({ width: 1024, height: 768 })
-    await expect(page.getByRole('link', { name: /marketing & seo/i }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: /social & tracking/i }).first()).toBeVisible()
     expect(await nav.evaluate((el) => el.getAttribute('inert'))).toBeNull()
   })
 

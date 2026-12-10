@@ -1,32 +1,26 @@
-import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
+import AdminSidebar from '@/components/admin/admin-sidebar'
 import AccessDenied from '@/components/admin/access-denied'
-import { getMarketingSettings, getStoreBasics } from '@/lib/marketing-settings-server'
-import { MarketingTabs } from '@/components/admin/marketing/MarketingTabs'
+import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
+import { getActiveDealOptions, getMarketingSettings } from '@/lib/marketing-settings-server'
+import { SocialTrackingForm } from '@/components/admin/marketing/SocialTrackingForm'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * Marketing and SEO settings.
- *
- * Server component: it gates on the Marketing permission (owners always pass),
- * and reads store_settings so the Business tab can point at the existing hours
- * editor instead of duplicating it.
- */
+/** Social & Tracking: profiles, WhatsApp, pixels, share preview and promo links. */
 export default async function MarketingPage() {
   const perms = await getUserPermissions()
   if (!perms || !hasPermission(perms, 'Marketing')) {
     return <AccessDenied />
   }
 
-  const [settings, store] = await Promise.all([getMarketingSettings(), getStoreBasics()])
+  const [settings, deals] = await Promise.all([getMarketingSettings(), getActiveDealOptions()])
 
   return (
-    <MarketingTabs
-      initial={settings}
-      storeHours={store.business_hours}
-      storeAddress={store.store_address}
-      storePhone={store.contact_phone}
-      storeEmail={store.contact_email}
-    />
+    <div className="min-h-screen bg-zinc-950 text-white">
+      <AdminSidebar />
+      <main className="min-w-0">
+        <SocialTrackingForm initial={settings} deals={deals} />
+      </main>
+    </div>
   )
 }
