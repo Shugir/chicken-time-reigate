@@ -7,14 +7,19 @@
  * the script loader and the Restaurant JSON-LD (for the Search Console tag).
  */
 
+import { TIKTOK_PIXEL_ID_PATTERN } from '@/lib/marketing-settings'
+
 export const GA4_RE   = /^G-[A-Z0-9]{4,16}$/
 export const GTM_RE   = /^GTM-[A-Z0-9]{4,12}$/
 export const PIXEL_RE = /^\d{5,20}$/
+/** Same pattern the admin API validates with, so the two can never drift. */
+export const TIKTOK_RE = TIKTOK_PIXEL_ID_PATTERN
 
 export interface TrackingConfig {
   ga4_measurement_id?: string | null
   gtm_container_id?:   string | null
   meta_pixel_id?:      string | null
+  tiktok_pixel_id?:    string | null
 }
 
 const clean = (value: string | null | undefined, pattern: RegExp): string | null => {
@@ -26,6 +31,7 @@ const clean = (value: string | null | undefined, pattern: RegExp): string | null
 export const sanitizeGa4Id   = (v: string | null | undefined) => clean(v, GA4_RE)
 export const sanitizeGtmId   = (v: string | null | undefined) => clean(v, GTM_RE)
 export const sanitizePixelId = (v: string | null | undefined) => clean(v, PIXEL_RE)
+export const sanitizeTikTokId = (v: string | null | undefined) => clean(v, TIKTOK_RE)
 
 /**
  * GTM counts as enabled too: a container can load tags of its own. A malformed
@@ -35,7 +41,8 @@ export function hasAnyTracking(config: TrackingConfig): boolean {
   return Boolean(
     sanitizeGa4Id(config.ga4_measurement_id) ||
     sanitizeGtmId(config.gtm_container_id) ||
-    sanitizePixelId(config.meta_pixel_id),
+    sanitizePixelId(config.meta_pixel_id) ||
+    sanitizeTikTokId(config.tiktok_pixel_id),
   )
 }
 

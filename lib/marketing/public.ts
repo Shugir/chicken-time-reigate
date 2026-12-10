@@ -7,13 +7,12 @@
  */
 import {
   SOCIAL_PLATFORMS,
-  TIKTOK_PIXEL_ID_PATTERN,
   validateSocialUrl,
   type MarketingSettings,
   type SocialPlatform,
 } from '@/lib/marketing-settings'
 import { buildWhatsAppLink } from '@/lib/marketing/campaign'
-import { sanitizeGa4Id, sanitizeGtmId, sanitizePixelId } from '@/lib/seo/analytics'
+import { sanitizeGa4Id, sanitizeGtmId, sanitizePixelId, sanitizeTikTokId } from '@/lib/seo/analytics'
 
 export interface PublicSocialLink {
   platform: SocialPlatform
@@ -33,11 +32,6 @@ export const EMPTY_PUBLIC_MARKETING: PublicMarketing = Object.freeze({
   tracking: { ga4: null, gtm: null, metaPixel: null, tiktokPixel: null },
 }) as PublicMarketing
 
-function sanitizeTikTok(value: string | null): string | null {
-  const v = value?.trim()
-  return v && TIKTOK_PIXEL_ID_PATTERN.test(v) ? v : null
-}
-
 export function toPublicMarketing(s: MarketingSettings): PublicMarketing {
   const socials: PublicSocialLink[] = []
   for (const [platform, { label, column }] of Object.entries(SOCIAL_PLATFORMS) as [SocialPlatform, (typeof SOCIAL_PLATFORMS)[SocialPlatform]][]) {
@@ -54,7 +48,7 @@ export function toPublicMarketing(s: MarketingSettings): PublicMarketing {
       ga4:         sanitizeGa4Id(s.ga4_measurement_id),
       gtm:         sanitizeGtmId(s.gtm_container_id),
       metaPixel:   sanitizePixelId(s.meta_pixel_id),
-      tiktokPixel: sanitizeTikTok(s.tiktok_pixel_id),
+      tiktokPixel: sanitizeTikTokId(s.tiktok_pixel_id),
     },
   }
 }

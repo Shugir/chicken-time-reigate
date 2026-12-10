@@ -7,6 +7,8 @@ import {
   sanitizeGa4Id,
   sanitizeGtmId,
   sanitizePixelId,
+  sanitizeTikTokId,
+  TIKTOK_RE,
 } from './analytics'
 
 const EMPTY = { ga4_measurement_id: null, gtm_container_id: null, meta_pixel_id: null }
@@ -55,5 +57,25 @@ describe('sanitize helpers', () => {
   it('exposes patterns that reject injection attempts', () => {
     expect(GA4_RE.test("G-ABC'><script>")).toBe(false)
     expect(GTM_RE.test('GTM-x"/>')).toBe(false)
+  })
+})
+
+describe('TikTok pixel', () => {
+  it('shares the admin validation pattern', async () => {
+    const { TIKTOK_PIXEL_ID_PATTERN } = await import('@/lib/marketing-settings')
+    expect(TIKTOK_RE.source).toBe(TIKTOK_PIXEL_ID_PATTERN.source)
+  })
+
+  it('accepts a trimmed uppercase id and rejects anything else', () => {
+    expect(sanitizeTikTokId(' C4ABCDEFGHIJKLMNOPQR ')).toBe('C4ABCDEFGHIJKLMNOPQR')
+    expect(sanitizeTikTokId('c4abcdefghijklmnopqr')).toBeNull()
+    expect(sanitizeTikTokId("C4ABCDEFGHIJKLMNOP');x")).toBeNull()
+    expect(sanitizeTikTokId('SHORT')).toBeNull()
+    expect(sanitizeTikTokId(null)).toBeNull()
+  })
+
+  it('counts a TikTok pixel on its own as tracking', () => {
+    expect(hasAnyTracking({ ...EMPTY, tiktok_pixel_id: 'C4ABCDEFGHIJKLMNOPQR' })).toBe(true)
+    expect(hasAnyTracking({ ...EMPTY, tiktok_pixel_id: 'bad' })).toBe(false)
   })
 })

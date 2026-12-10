@@ -11,6 +11,7 @@ import { DestinationCard } from '@/components/track/DestinationCard'
 import { OrderReceiptCard } from '@/components/track/OrderReceiptCard'
 import { TrackActions } from '@/components/track/TrackActions'
 import { CART_KEY } from '@/lib/use-cart'
+import { PurchasePixel } from '@/components/marketing/PurchasePixel'
 
 /** A quiet frame for loading and not-found, in the same dark surface as the rest. */
 function Shell({ children }: { children: ReactNode }) {
@@ -131,6 +132,7 @@ export default function TrackOrderPage() {
 
   return (
     <div className="min-h-[70vh] bg-white text-brand-dark dark:bg-[#0f0d0d] dark:text-white">
+      <PurchasePixel order={order} />
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="mb-4">
           <Link

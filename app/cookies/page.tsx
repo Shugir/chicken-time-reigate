@@ -42,6 +42,7 @@ export default async function CookiesPage() {
     ga4_measurement_id: context.settings.ga4_measurement_id,
     gtm_container_id:   context.settings.gtm_container_id,
     meta_pixel_id:      context.settings.meta_pixel_id,
+    tiktok_pixel_id:    context.settings.tiktok_pixel_id,
   })
 
   return (
@@ -87,7 +88,7 @@ export default async function CookiesPage() {
             {analyticsOn ? (
               <p>
                 We use analytics to understand how the site is used so we can improve it. These
-                cookies load only after you press Accept in the cookie banner. You can withdraw
+                cookies load only after you press Accept All in the cookie banner. You can withdraw
                 consent at any time by clearing this site&apos;s data in your browser settings.
               </p>
             ) : (

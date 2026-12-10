@@ -6,6 +6,7 @@ import { StoreStatusBanner } from '@/components/StoreStatusBanner'
 import { MaintenanceBanner } from '@/components/MaintenanceBanner'
 import { Footer } from '@/components/Footer'
 import { FloatingWhatsApp } from '@/components/marketing/FloatingWhatsApp'
+import { MarketingChrome } from '@/components/marketing/MarketingChrome'
 
 const BACK_OFFICE_PREFIXES = ['/admin', '/kitchen', '/driver']
 
@@ -36,6 +37,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       <main className="flex-1 min-h-[60vh]">{children}</main>
       <Footer />
       <FloatingWhatsApp />
+      <MarketingChrome />
     </>
   )
 }
