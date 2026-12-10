@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { generateReceiptBuffer, sendToPrinter } from '@/lib/printer'
+import { vatDisplay } from '@/lib/vat'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,7 +47,9 @@ export async function POST(req: NextRequest) {
 
   try {
     // 3. Generate ESC/POS buffer
-    const buffer = generateReceiptBuffer(order, driverName)
+    const { data: store } = await supabaseAdmin
+      .from('store_settings').select('contact_phone, show_vat, vat_rate, vat_number').eq('id', 1).maybeSingle()
+    const buffer = generateReceiptBuffer(order, driverName, { phone: store?.contact_phone, vat: vatDisplay(store) })
 
     // 4. Send to printer (troubleshoot with localhost/escpresso)
     await sendToPrinter(buffer, printerIp, 9100)

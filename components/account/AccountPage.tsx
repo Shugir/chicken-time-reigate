@@ -1,5 +1,6 @@
 'use client'
 
+import { contactValue, useStoreSnapshot } from '@/lib/use-vat-display'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -55,6 +56,7 @@ export default function AccountPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
 
+  const storeAddress = contactValue(useStoreSnapshot()?.store_address)
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<TabId>(() => parseTab(searchParams.get('tab')))
@@ -336,7 +338,7 @@ export default function AccountPage() {
       @media print{.no-print{display:none}}</style></head><body>
       <div class="no-print" style="margin-bottom:20px"><button onclick="window.print()" style="padding:8px 20px;cursor:pointer">Print</button></div>
       <h1>Chicken Time Reigate</h1>
-      <p style="color:#888;font-size:13px">85 High Street, Reigate RH2 9AE</p>
+      ${storeAddress ? `<p style="color:#888;font-size:13px">${escapeHtml(storeAddress)}</p>` : ''}
       <hr>
       <p><strong>Receipt</strong></p>
       <p class="mono" style="font-size:13px">#${receiptId}</p>

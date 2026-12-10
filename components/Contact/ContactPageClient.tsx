@@ -5,6 +5,7 @@ import { useState } from 'react'
 import '@fontsource-variable/oswald'
 import { MapPin, Phone, Mail, Clock, Send, CheckCircle, ChevronDown } from 'lucide-react'
 import type { FaqItem } from '@/lib/marketing-settings'
+import { contactValue, useStoreSnapshot } from '@/lib/use-vat-display'
 
 const oswald = { variable: "[--font-oswald:'Oswald Variable']" }
 
@@ -52,6 +53,11 @@ function InputField({
 }
 
 export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
+  // Contact details come from /admin/settings; a blank one is left out, never faked.
+  const store = useStoreSnapshot()
+  const storeAddress = contactValue(store?.store_address)
+  const storePhone = contactValue(store?.contact_phone)
+  const storeEmail = contactValue(store?.contact_email) ?? 'contact@newchickentime.com'
   const [form, setForm] = useState<FormState>(EMPTY)
   const [submitted, setSubmitted] = useState(false)
   const [sending, setSending] = useState(false)
@@ -218,10 +224,10 @@ export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
               CONTACT INFO
             </h3>
             {[
-              { Icon: MapPin, label: '12 High Street, Reigate, Surrey, RH2 9AZ' },
-              { Icon: Phone, label: '01737 000 000'                              },
-              { Icon: Mail,  label: 'contact@newchickentime.com'                },
-            ].map(({ Icon, label }) => (
+              { Icon: MapPin, label: storeAddress },
+              { Icon: Phone, label: storePhone },
+              { Icon: Mail,  label: storeEmail },
+            ].filter((row): row is { Icon: typeof MapPin; label: string } => Boolean(row.label)).map(({ Icon, label }) => (
               <div key={label} className="flex items-start gap-3">
                 <Icon size={17} className="text-brand-red shrink-0 mt-0.5" />
                 <span className="text-sm leading-snug">{label}</span>
@@ -289,9 +295,9 @@ export default function ContactPageClient({ faq = [] }: { faq?: FaqItem[] }) {
 
             {/* Bottom label */}
             <div className="relative z-10 w-full bg-gradient-to-t from-brand-dark/90 to-transparent p-5">
-              <p className="text-xs font-bold">12 High Street, Reigate RH2 9AZ</p>
+              {storeAddress && <p className="text-xs font-bold">{storeAddress}</p>}
               <a
-                href="https://maps.google.com/?q=Reigate+High+Street"
+                href={`https://maps.google.com/?q=${encodeURIComponent(storeAddress ?? 'Chicken Time Reigate')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs font-semibold hover:underline mt-0.5 inline-block"

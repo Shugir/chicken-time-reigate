@@ -146,3 +146,15 @@ describe('CustomerReceipt', () => {
     expect(html).not.toContain('Deal saving')
   })
 })
+
+describe('CustomerReceipt header contact', () => {
+  it('prints the store phone from settings, and no line or placeholder when blank', () => {
+    const withPhone = renderToStaticMarkup(createElement(CustomerReceipt, { order: { ...baseOrder, order_items: [] }, phone: '01737 555123', vat: null }))
+    expect(withPhone).toContain('01737 555123')
+    for (const phone of ['', '   ', null]) {
+      const html = renderToStaticMarkup(createElement(CustomerReceipt, { order: { ...baseOrder, order_items: [] }, phone, vat: null }))
+      expect(html).not.toContain('01737 000 000')
+      expect(html).toContain('<p class="font-black text-sm tracking-widest uppercase">Reigate</p><p class="text-xs">newchickentime.com</p>')
+    }
+  })
+})

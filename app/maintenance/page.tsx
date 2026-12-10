@@ -14,8 +14,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-const FALLBACK_ADDRESS = '12 High Street, Reigate, Surrey, RH2 9AZ'
-const FALLBACK_PHONE = '01737 000 000'
 
 /**
  * Contact details come from the same singleton row the header and footer read, so a
@@ -35,8 +33,8 @@ async function getContact() {
   return {
     message: message || DEFAULT_MAINTENANCE_MESSAGE,
     eta: eta || null,
-    address: data?.store_address?.trim() || FALLBACK_ADDRESS,
-    phone: data?.contact_phone?.trim() || FALLBACK_PHONE,
+    address: data?.store_address?.trim() || null,
+    phone: data?.contact_phone?.trim() || null,
   }
 }
 
@@ -90,17 +88,17 @@ export default async function MaintenancePage() {
             </p>
 
             <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-              <a
+              {phone && <a
                 href={`tel:${phone.replace(/\s+/g, '')}`}
                 className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 min-h-11 text-sm text-white/80 hover:border-white/20 hover:bg-white/[0.06] transition-colors"
               >
                 <Phone size={15} className="text-brand-red shrink-0" aria-hidden="true" />
                 <span className="font-mono tabular-nums truncate">{phone}</span>
-              </a>
-              <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 min-h-11 text-sm text-white/80">
+              </a>}
+              {address && <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 min-h-11 text-sm text-white/80">
                 <MapPin size={15} className="text-brand-red shrink-0" aria-hidden="true" />
                 <span className="leading-snug">{address}</span>
-              </div>
+              </div>}
             </div>
           </div>
 

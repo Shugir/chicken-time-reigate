@@ -114,3 +114,23 @@ describe('generateReceiptBuffer', () => {
     expect(text).toContain('20.85')
   })
 })
+
+describe('generateReceiptBuffer store details', () => {
+  const print = (store?: Parameters<typeof generateReceiptBuffer>[2]) =>
+    generateReceiptBuffer({ ...baseOrder, order_items: [] }, 'Dave', store).toString('latin1')
+
+  it('prints the real store phone, and no placeholder or phone line when blank', () => {
+    expect(print({ phone: '01737 555123' })).toContain('01737 555123\nnewchickentime.com')
+    const blank = print({ phone: '  ' })
+    expect(blank).not.toContain('01737 000 000')
+    expect(blank).toContain('\x00newchickentime.com') // straight after the size reset: no empty line
+    expect(print()).not.toContain('01737 000 000')
+  })
+
+  it('prints VAT lines only when VAT display is on', () => {
+    const on = print({ vat: { rate: 20, number: 'GB 123 456 789' } })
+    expect(on).toContain('Includes VAT (20%)')
+    expect(on).toContain('VAT No: GB 123 456 789')
+    expect(print({ vat: null })).not.toMatch(/VAT/)
+  })
+})

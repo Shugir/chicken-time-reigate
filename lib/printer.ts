@@ -1,4 +1,5 @@
 import net from 'node:net'
+import { vatBreakdownGbp, type VatDisplay } from './vat'
 import { buildTicket, dealPricesOf, type TicketItem } from '@/lib/orders/ticket-model'
 
 const WIDTH = 48
@@ -54,7 +55,14 @@ export interface PrintableOrder {
 /**
  * Generates the raw ESC/POS bytes for an order receipt.
  */
-export function generateReceiptBuffer(order: PrintableOrder, driverName?: string): Buffer {
+export interface PrintStore {
+  /** Header phone; blank prints no line. */
+  phone?: string | null
+  /** VAT display settings; null prints no VAT lines. */
+  vat?: VatDisplay | null
+}
+
+export function generateReceiptBuffer(order: PrintableOrder, driverName?: string, store: PrintStore = {}): Buffer {
   const chunks: string[] = []
   const rule = '-'.repeat(WIDTH) + '\n'
   const GBP = (n: number) => '\xa3' + Number(n).toFixed(2) // 0xA3 = £ in latin1 (CP850/PC858)
@@ -69,7 +77,8 @@ export function generateReceiptBuffer(order: PrintableOrder, driverName?: string
   chunks.push('CHICKEN TIME\nREIGATE\n')
   chunks.push(GS + '!\x00')  // Normal size
   chunks.push(ESC + 'E\x00') // Bold Off
-  chunks.push('01737 000 000\nnewchickentime.com\n')
+  const phone = store.phone?.trim()
+  chunks.push(`${phone ? `${phone}\n` : ''}newchickentime.com\n`)
   
   // 3. Order Info
   chunks.push(ESC + 'a\x00') // Left
@@ -147,6 +156,12 @@ export function generateReceiptBuffer(order: PrintableOrder, driverName?: string
   chunks.push(ESC + 'E\x01') // Bold On
   chunks.push(formatRow('TOTAL', GBP(order.total_amount)))
   chunks.push(ESC + 'E\x00') // Bold Off
+  const vat = vatBreakdownGbp(store.vat ?? null, order.total_amount)
+  if (vat) {
+    chunks.push(formatRow(vat.label, GBP(vat.vatPence / 100)))
+    chunks.push(formatRow('Net (ex VAT)', GBP(vat.netPence / 100)))
+    if (vat.numberLine) chunks.push(vat.numberLine + '\n')
+  }
 
   // 6. Delivery Details / Collection Banner
   if (isPickup) {

@@ -60,7 +60,7 @@ export function Footer() {
       .catch(() => {})
   }, [])
 
-  const address   = settings?.store_address ?? '📍 High Street, Reigate, Surrey RH2 9AZ'
+  const address   = settings?.store_address?.trim() || null
   const phone     = settings?.contact_phone
   const email     = settings?.contact_email
   const hoursRows = settings?.business_hours ? buildHoursRows(settings.business_hours) : FALLBACK_HOURS
@@ -77,7 +77,7 @@ export function Footer() {
           <p className="text-sm text-white/60 leading-relaxed max-w-[220px]">
             Fresh, crispy chicken made to order. Proudly serving Reigate since 2019.
           </p>
-          <p className="text-xs text-white/40">{address}</p>
+          {address && <p className="text-xs text-white/40">📍 {address}</p>}
           {phone && <p className="text-xs text-white/40">📞 {phone}</p>}
           {email && <p className="text-xs text-white/40">✉ {email}</p>}
         </div>

@@ -3,6 +3,7 @@
 import { Loader2, MapPin, Search } from 'lucide-react'
 import type { DeliveryZone, SavedAddress } from './use-checkout-state'
 import { SavedAddressPills } from './SavedAddressPills'
+import { contactValue, useStoreSnapshot } from '@/lib/use-vat-display'
 
 export function PostcodeCard({
   isPickup,
@@ -32,6 +33,7 @@ export function PostcodeCard({
   onSelectAddress?: (id: string) => void
   onUseDifferentAddress?: () => void
 }) {
+  const storeAddress = contactValue(useStoreSnapshot()?.store_address)
   if (isPickup) {
     return (
       <section
@@ -43,7 +45,7 @@ export function PostcodeCard({
         </h2>
         <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
           <MapPin size={12} aria-hidden="true" />
-          Chicken Time Reigate, 85 High Street, Reigate RH2 9AE
+          Chicken Time Reigate{storeAddress ? `, ${storeAddress}` : ''}
         </p>
       </section>
     )

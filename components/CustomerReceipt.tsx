@@ -1,7 +1,8 @@
 'use client'
 
 import { VatReceiptLines } from './VatReceiptLines'
-import { useVatDisplay } from '@/lib/use-vat-display'
+import { contactValue, useStoreSnapshot } from '@/lib/use-vat-display'
+import { vatDisplay } from '@/lib/vat'
 import type { VatDisplay } from '@/lib/vat'
 import {
   formatTime, formatDateMedium,
@@ -27,9 +28,15 @@ export interface ReceiptOrder {
  * `vat`: pass it to render deterministically (tests); omitted, the receipt reads the
  * store's VAT settings itself, so every print view (receipts, kitchen, dispatch) agrees.
  */
-export function CustomerReceipt({ order, vat }: { order: ReceiptOrder; vat?: VatDisplay | null }) {
-  const storeVat = useVatDisplay()
-  const shownVat = vat === undefined ? storeVat : vat
+export function CustomerReceipt({ order, vat, phone }: {
+  order: ReceiptOrder
+  vat?: VatDisplay | null
+  /** Store phone for the header; omitted, read from store settings. Blank prints no line. */
+  phone?: string | null
+}) {
+  const store = useStoreSnapshot()
+  const shownVat = vat === undefined ? vatDisplay(store) : vat
+  const storePhone = contactValue(phone === undefined ? store?.contact_phone : phone)
   const date = new Date(order.created_at)
   const items = order.order_items ?? []
   const isPickup = (order.order_type ?? 'delivery') === 'pickup'
@@ -60,7 +67,7 @@ export function CustomerReceipt({ order, vat }: { order: ReceiptOrder; vat?: Vat
       <div className="text-center mb-3">
         <p className="font-black text-sm tracking-widest uppercase">Chicken Time</p>
         <p className="font-black text-sm tracking-widest uppercase">Reigate</p>
-        <p className="text-xs mt-1">01737 000 000</p>
+        {storePhone && <p className="text-xs mt-1">{storePhone}</p>}
         <p className="text-xs">newchickentime.com</p>
       </div>
       <div className="border-t border-dashed border-black my-2" />
