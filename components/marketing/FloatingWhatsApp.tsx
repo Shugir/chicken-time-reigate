@@ -4,16 +4,24 @@ import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { MessageCircle } from 'lucide-react'
 import { getPublicMarketing } from '@/lib/marketing-public-client'
-import { isDealBuilderPath, shouldShowFloatingWhatsApp } from '@/lib/marketing/floating-whatsapp'
+import { floatingWhatsAppLift, shouldShowFloatingWhatsApp, type FloatingWhatsAppLift } from '@/lib/marketing/floating-whatsapp'
 
 /**
  * Bottom-right WhatsApp chat button.
  *
- * Sits at 5rem, above ScrollToTop (bottom-6, ~42px tall) and above the centred
- * CartPill (bottom-5, ~48px tall), so it never overlaps either at any width.
- * On the deal builders the pill is lifted to 7rem over a fixed Add bar below lg,
- * so the button goes to 11rem there. z-40 keeps it under the cookie bar (z-[60]).
+ * Default 5rem: above ScrollToTop (bottom-6, ~42px tall) and the centred CartPill
+ * (bottom-5, ~48px tall), so it never overlaps either at any width.
+ * Below lg, pages with a fixed Add bar (<= 81px + safe area; the deal builders also
+ * lift the pill to 7rem, top at ~10rem) get 11rem. Below sm, /deals has its own
+ * back-to-top button at bottom-24 (96-140px), so the button goes to 9.5rem there.
+ * z-40 keeps it under the cookie bar (z-[60]).
  */
+const OFFSETS: Record<FloatingWhatsAppLift, string> = {
+  'bottom-bar': 'bottom-[calc(11rem+env(safe-area-inset-bottom))] lg:bottom-[calc(5rem+env(safe-area-inset-bottom))]',
+  'deals-list': 'bottom-[calc(9.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]',
+  none:         'bottom-[calc(5rem+env(safe-area-inset-bottom))]',
+}
+
 export function FloatingWhatsApp() {
   const pathname = usePathname()
   const [link, setLink] = useState<string | null>(null)
@@ -28,9 +36,7 @@ export function FloatingWhatsApp() {
 
   if (!link || !shouldShowFloatingWhatsApp(pathname)) return null
 
-  const offset = isDealBuilderPath(pathname)
-    ? 'bottom-[calc(11rem+env(safe-area-inset-bottom))] lg:bottom-[calc(5rem+env(safe-area-inset-bottom))]'
-    : 'bottom-[calc(5rem+env(safe-area-inset-bottom))]'
+  const offset = OFFSETS[floatingWhatsAppLift(pathname)]
 
   return (
     <a

@@ -24,13 +24,16 @@ function query() {
 }
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: () => query() } }))
 
+const revalidateTag = vi.fn()
+vi.mock('next/cache', () => ({ revalidateTag: (...args: unknown[]) => revalidateTag(...args) }))
+
 import { PATCH } from '@/app/api/admin/marketing/route'
 
 const patch = (body: unknown) => PATCH(new NextRequest('http://x/api/admin/marketing', {
   method: 'PATCH', body: JSON.stringify(body),
 }))
 
-beforeEach(() => { updates.length = 0 })
+beforeEach(() => { updates.length = 0; revalidateTag.mockReset() })
 
 describe('PATCH /api/admin/marketing', () => {
   it('500 and no update when the current settings read errors', async () => {
@@ -46,6 +49,7 @@ describe('PATCH /api/admin/marketing', () => {
     read = { data: null, error: null }
     expect((await patch({ instagram_url: 'https://instagram.com/ct' })).status).toBe(500)
     expect(updates).toEqual([])
+    expect(revalidateTag).not.toHaveBeenCalled()
   })
 
   it('keeps stored profiles in same_as when one social link changes', async () => {
@@ -55,5 +59,7 @@ describe('PATCH /api/admin/marketing', () => {
       instagram_url: 'https://instagram.com/ct',
       same_as: ['https://facebook.com/ct', 'https://instagram.com/ct', 'https://www.tripadvisor.co.uk/ct'],
     })
+    // The root layout caches marketing settings under this tag; a save must invalidate it.
+    expect(revalidateTag).toHaveBeenCalledWith('marketing-settings', 'max')
   })
 })

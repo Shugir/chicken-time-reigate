@@ -12,6 +12,7 @@ describe('SocialLinks', () => {
       { platform: 'instagram', label: 'Instagram', url: 'https://instagram.com/ct' },
       { platform: 'tiktok',    label: 'TikTok',    url: 'https://www.tiktok.com/@ct' },
     ]} />)
+    expect(html).toContain('<ul aria-label="Social media"')
     expect(html.match(/<a /g)).toHaveLength(2)
     expect(html).toContain('href="https://instagram.com/ct"')
     expect(html).toContain('href="https://www.tiktok.com/@ct"')

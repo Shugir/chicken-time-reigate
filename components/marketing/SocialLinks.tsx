@@ -27,7 +27,7 @@ const ICONS: Record<SocialPlatform, React.ReactNode> = {
 export function SocialLinks({ socials, className = '' }: { socials: PublicSocialLink[]; className?: string }) {
   if (socials.length === 0) return null
   return (
-    <ul className={`flex flex-wrap gap-2 ${className}`}>
+    <ul aria-label="Social media" className={`flex flex-wrap gap-2 ${className}`}>
       {socials.map(({ platform, label, url }) => (
         <li key={platform}>
           <a

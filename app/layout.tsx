@@ -21,7 +21,7 @@ const geistMono = GeistMono;
 
 // Cached for 5 minutes so storefront pages stay prerendered (ISR) instead of every
 // route re-reading marketing_settings per request. getMarketingSettings never throws.
-const getRootMarketingSettings = unstable_cache(getMarketingSettings, ["root-metadata-marketing-settings"], { revalidate: 300 });
+const getRootMarketingSettings = unstable_cache(getMarketingSettings, ["root-metadata-marketing-settings"], { revalidate: 300, tags: ["marketing-settings"] });
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildRootMetadata(await getRootMarketingSettings(), getSiteUrl());

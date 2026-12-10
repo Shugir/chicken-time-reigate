@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { shouldShowFloatingWhatsApp, isDealBuilderPath } from './floating-whatsapp'
+import { shouldShowFloatingWhatsApp, hasFixedBottomBarPath, floatingWhatsAppLift } from './floating-whatsapp'
 
 describe('shouldShowFloatingWhatsApp', () => {
   it.each(['/', '/order', '/deals', '/deals/abc', '/contact', '/about', '/checkout-faq', '/tracker'])('shows on %s', (p) => {
@@ -18,15 +18,28 @@ describe('shouldShowFloatingWhatsApp', () => {
   })
 })
 
-describe('isDealBuilderPath', () => {
-  it('is true on the two deal builders that lift the cart pill above a bottom bar', () => {
-    expect(isDealBuilderPath('/deals/abc')).toBe(true)
-    expect(isDealBuilderPath('/order/deal/abc')).toBe(true)
+describe('hasFixedBottomBarPath', () => {
+  it('is true on pages with a mobile Add bar: deal builders and item customize', () => {
+    expect(hasFixedBottomBarPath('/deals/abc')).toBe(true)
+    expect(hasFixedBottomBarPath('/order/deal/abc')).toBe(true)
+    expect(hasFixedBottomBarPath('/order/customize/42')).toBe(true)
   })
-  it('is false on the deals list and elsewhere', () => {
-    expect(isDealBuilderPath('/deals')).toBe(false)
-    expect(isDealBuilderPath('/order')).toBe(false)
-    expect(isDealBuilderPath('/deals/abc/extra')).toBe(false)
-    expect(isDealBuilderPath(null)).toBe(false)
+  it('is false on list pages and elsewhere', () => {
+    expect(hasFixedBottomBarPath('/deals')).toBe(false)
+    expect(hasFixedBottomBarPath('/order')).toBe(false)
+    expect(hasFixedBottomBarPath('/order/customize')).toBe(false)
+    expect(hasFixedBottomBarPath('/deals/abc/extra')).toBe(false)
+    expect(hasFixedBottomBarPath(null)).toBe(false)
+  })
+})
+
+describe('floatingWhatsAppLift', () => {
+  it('lifts over bottom bars, over the /deals back-to-top button, otherwise none', () => {
+    expect(floatingWhatsAppLift('/order/customize/42')).toBe('bottom-bar')
+    expect(floatingWhatsAppLift('/deals/abc')).toBe('bottom-bar')
+    expect(floatingWhatsAppLift('/order/deal/abc')).toBe('bottom-bar')
+    expect(floatingWhatsAppLift('/deals')).toBe('deals-list')
+    expect(floatingWhatsAppLift('/')).toBe('none')
+    expect(floatingWhatsAppLift('/order')).toBe('none')
   })
 })

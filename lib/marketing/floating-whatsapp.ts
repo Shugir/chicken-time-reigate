@@ -14,9 +14,23 @@ export function shouldShowFloatingWhatsApp(pathname: string | null): boolean {
 }
 
 /**
- * The deal builders pin an Add bar to the bottom on small screens and lift the cart
- * pill above it (CartPill `lifted`), so the button must sit higher there.
+ * Pages that pin a full-width Add bar to the bottom below lg: the two deal builders
+ * (which also lift the cart pill above the bar) and the item customize page.
  */
-export function isDealBuilderPath(pathname: string | null): boolean {
-  return !!pathname && /^\/(deals|order\/deal)\/[^/]+$/.test(pathname)
+export function hasFixedBottomBarPath(pathname: string | null): boolean {
+  return !!pathname && /^\/(deals|order\/deal|order\/customize)\/[^/]+$/.test(pathname)
+}
+
+/**
+ * How far the button must rise to clear page-specific fixed UI:
+ * - 'bottom-bar': a mobile Add bar (and lifted cart pill), see hasFixedBottomBarPath
+ * - 'deals-list': /deals has its own back-to-top button at bottom-24 below sm (DealBrowser)
+ * - 'none': only ScrollToTop and the centred cart pill, cleared by the default offset
+ */
+export type FloatingWhatsAppLift = 'bottom-bar' | 'deals-list' | 'none'
+
+export function floatingWhatsAppLift(pathname: string | null): FloatingWhatsAppLift {
+  if (hasFixedBottomBarPath(pathname)) return 'bottom-bar'
+  if (pathname === '/deals') return 'deals-list'
+  return 'none'
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { requireMarketing } from '@/lib/marketing/require-marketing'
 import { getMarketingSettings, getMarketingSettingsStrict, updateMarketingSettings } from '@/lib/marketing-settings-server'
 import { syncSameAs, validateMarketingPatch } from '@/lib/marketing-settings'
@@ -33,6 +34,10 @@ export async function PATCH(request: NextRequest) {
   }
   const result = await updateMarketingSettings(syncSameAs(validated.patch, current.data))
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 500 })
+
+  // Root metadata caches these settings for 5 minutes. Mark them stale now: the next visit
+  // is served once more from cache while it refreshes, after that the save is live.
+  revalidateTag('marketing-settings', 'max')
 
   const settings = await getMarketingSettings()
   return NextResponse.json(settings)
