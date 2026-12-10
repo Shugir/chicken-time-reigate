@@ -78,3 +78,31 @@ describe('single-copy printing wiring', () => {
     expect(a4).not.toMatch(/position:\s*fixed/)
   })
 })
+
+describe('Report Builder sheet options', () => {
+  const custom: ReportDoc = { ...doc, id: 'custom', kpis: [], subtitle: 'Quarter to date', signoff: 'Checked against bank' }
+  it('landscape sheet class, subtitle, no empty summary, sign-off box', () => {
+    const html = renderToStaticMarkup(createElement(ReportA4, { doc: custom, store, meta, sheetClass: 'report-a4 report-a4-landscape' }))
+    expect(html).toContain('class="report-a4 report-a4-landscape hidden print:block"')
+    expect(html).toContain('Quarter to date')
+    expect(html).not.toContain('<h2>Summary</h2>')
+    expect(html).toContain('Checked against bank')
+    for (const l of ['Prepared by', 'Approved by', 'Signature', 'Date']) expect(html).toContain(`<span>${l}</span>`)
+  })
+  it('preview mode shows the sheet on screen instead of print-only', () => {
+    const html = renderToStaticMarkup(createElement(ReportA4, { doc, store, meta, preview: true }))
+    expect(html).toContain('class="report-a4 report-a4-preview"')
+    expect(html).not.toContain('hidden print:block')
+  })
+  it('landscape uses its own A4 landscape named page', () => {
+    const css = readFileSync(join(process.cwd(), 'app', 'globals.css'), 'utf8')
+    expect(css).toMatch(/@page a4l\s*\{\s*size: A4 landscape;\s*margin: 12mm;/)
+    expect(css).toMatch(/\.report-a4-landscape \{\s*page: a4l;/)
+  })
+  it('the builder prints one sheet through PrintPortal, never window.print', () => {
+    const src = readFileSync(join(process.cwd(), 'components', 'admin', 'reports', 'ReportBuilder.tsx'), 'utf8')
+    expect(src.match(/<PrintPortal>/g)).toHaveLength(1)
+    expect(src).toContain('usePrintOnce')
+    expect(src).not.toContain('window.print')
+  })
+})

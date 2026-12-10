@@ -45,5 +45,7 @@ describe('formatCell', () => {
     expect(formatCell(31.6, 'minutes')).toBe('32 min')
     expect(formatCell(0.2, 'minutes')).toBe('<1 min')
     expect(formatCell(null, 'money')).toBe('—')
+    expect(formatCell(-0, 'money')).toBe('£0.00')
+    expect(csvCell(-0, 'money')).toBe('0.00')
   })
 })

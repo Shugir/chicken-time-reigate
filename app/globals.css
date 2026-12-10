@@ -255,30 +255,11 @@ h6 {
   }
   .report-a4 {
     display: block !important;
-    font: 9.5pt/1.35 Arial, Helvetica, sans-serif;
   }
-  .report-a4 h1 { font-size: 14pt; font-weight: 700; margin: 0 0 2pt; }
-  .report-a4 h2 { font-size: 10.5pt; font-weight: 700; margin: 10pt 0 4pt; }
-  .report-a4 p { margin: 0; }
-  .report-a4 .ra4-header { display: flex; justify-content: space-between; gap: 12pt; border-bottom: 1.5pt solid #000; padding-bottom: 6pt; }
-  .report-a4 .ra4-store { font-size: 12pt; font-weight: 700; }
-  .report-a4 .ra4-right { text-align: right; }
-  .report-a4 table { width: 100%; border-collapse: collapse; }
-  .report-a4 thead { display: table-header-group; }
-  .report-a4 th,
-  .report-a4 td { border: 0.5pt solid #000; padding: 2.5pt 4pt; text-align: left; vertical-align: top; }
-  .report-a4 thead th { font-weight: 700; border-bottom-width: 1pt; }
-  .report-a4 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .report-a4 .ra4-summary { width: 60%; }
-  .report-a4 .ra4-summary th { font-weight: 400; }
-  .report-a4 .ra4-total td,
-  .report-a4 .ra4-total th { font-weight: 700; border-top-width: 1.2pt; }
-  .report-a4 tr,
-  .report-a4 .avoid { break-inside: avoid; }
-  .report-a4 h2 { break-after: avoid; }
-  .report-a4 .ra4-empty { font-style: italic; }
-  .report-a4 .ra4-notes { margin: 10pt 0 0; padding-left: 12pt; font-size: 8.5pt; }
-  .report-a4 .ra4-footer { margin-top: 12pt; border-top: 0.5pt solid #000; padding-top: 4pt; font-size: 8pt; text-align: center; }
+  /* Report Builder landscape sheets. */
+  .report-a4-landscape {
+    page: a4l;
+  }
 
   /* Reports on the 80mm roll: monospace, dashed rules, nothing wider than the paper. */
   .report-thermal { font: 11px/1.35 ui-monospace, 'Courier New', monospace; padding: 2mm 3mm; box-sizing: border-box; }
@@ -294,3 +275,53 @@ h6 {
   size: A4 portrait;
   margin: 12mm;
 }
+
+@page a4l {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+/*
+ * A4 report typography, shared by print and the Report Builder's on-screen paper preview
+ * (.report-a4-preview). Print-only rules (named pages, visibility) stay in @media print above.
+ */
+.report-a4 {
+  font: 9.5pt/1.35 Arial, Helvetica, sans-serif;
+}
+.report-a4 h1 { font-size: 14pt; font-weight: 700; margin: 0 0 2pt; }
+.report-a4 h2 { font-size: 10.5pt; font-weight: 700; margin: 10pt 0 4pt; }
+.report-a4 p { margin: 0; }
+.report-a4 .ra4-header { display: flex; justify-content: space-between; gap: 12pt; border-bottom: 1.5pt solid #000; padding-bottom: 6pt; }
+.report-a4 .ra4-store { font-size: 12pt; font-weight: 700; }
+.report-a4 .ra4-right { text-align: right; }
+.report-a4 table { width: 100%; border-collapse: collapse; }
+.report-a4 thead { display: table-header-group; }
+.report-a4 th,
+.report-a4 td { border: 0.5pt solid #000; padding: 2.5pt 4pt; text-align: left; vertical-align: top; }
+.report-a4 thead th { font-weight: 700; border-bottom-width: 1pt; }
+.report-a4 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.report-a4 .ra4-summary { width: 60%; }
+.report-a4 .ra4-summary th { font-weight: 400; }
+.report-a4 .ra4-total td,
+.report-a4 .ra4-total th { font-weight: 700; border-top-width: 1.2pt; }
+.report-a4 tr,
+.report-a4 .avoid { break-inside: avoid; }
+.report-a4 h2 { break-after: avoid; }
+.report-a4 .ra4-empty { font-style: italic; }
+.report-a4 .ra4-notes { margin: 10pt 0 0; padding-left: 12pt; font-size: 8.5pt; }
+.report-a4 .ra4-footer { margin-top: 12pt; border-top: 0.5pt solid #000; padding-top: 4pt; font-size: 8pt; text-align: center; }
+
+.report-a4 .ra4-subtitle { font-size: 10pt; }
+.report-a4 .ra4-signoff { margin-top: 14pt; border: 0.5pt solid #000; padding: 6pt 8pt; }
+.report-a4 .ra4-signoff h2 { margin-top: 0; }
+.report-a4 .ra4-signoff-note { white-space: pre-wrap; margin-bottom: 8pt; }
+.report-a4 .ra4-sign-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14pt 18pt; margin-top: 6pt; }
+.report-a4 .ra4-sign-grid p { border-bottom: 0.5pt solid #000; padding-top: 16pt; font-size: 8pt; }
+
+.report-a4-preview {
+  background: #fff;
+  color: #000;
+  padding: 12mm;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.45);
+}
+.report-a4-preview * { color: #000; }

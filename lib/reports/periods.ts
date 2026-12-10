@@ -125,3 +125,5 @@ export function resolveHubPeriod(p: HubPeriod): DateRange & { bucket: Bucket } {
     case 'custom': return { from: p.from, to: p.to, bucket: isYmd(p.from) && isYmd(p.to) && rangeDays(p) > 62 ? 'month' : 'day' }
   }
 }
+
+export const HUB_PRESETS: readonly HubPreset[] = ['day', 'daily', 'weekly', 'monthly', 'annual', 'tax_year', 'custom']

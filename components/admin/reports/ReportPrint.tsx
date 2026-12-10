@@ -15,6 +15,7 @@ function Header({ doc, store, meta }: { doc: ReportDoc; store: StoreHeader; meta
       </div>
       <div className="ra4-right">
         <h1>{doc.title}</h1>
+        {doc.subtitle && <p className="ra4-subtitle">{doc.subtitle}</p>}
         <p>Period: {meta.rangeLabel}</p>
         <p>Generated: {meta.generatedAt}</p>
         <p>Prepared by: {meta.preparedBy}</p>
@@ -47,26 +48,43 @@ function SectionTable({ s }: { s: Section }) {
   )
 }
 
-/** The A4 accounting sheet: black on white, bordered tables, headers repeat on every page. */
-export function ReportA4({ doc, store, meta }: { doc: ReportDoc; store: StoreHeader; meta: ReportMeta }) {
+/**
+ * The A4 accounting sheet: black on white, bordered tables, headers repeat on every page.
+ * `sheetClass` picks the page (report-a4, or report-a4 report-a4-landscape). `preview` shows it
+ * on screen (the Report Builder's live paper) instead of only in print.
+ */
+export function ReportA4({ doc, store, meta, sheetClass = 'report-a4', preview = false }: {
+  doc: ReportDoc; store: StoreHeader; meta: ReportMeta; sheetClass?: string; preview?: boolean
+}) {
   return (
-    <article className="report-a4 hidden print:block">
+    <article className={`${sheetClass} ${preview ? 'report-a4-preview' : 'hidden print:block'}`}>
       <Header doc={doc} store={store} meta={meta} />
-      <section className="ra4-section avoid">
-        <h2>Summary</h2>
-        <table className="ra4-summary">
-          <tbody>
-            {doc.kpis.map((k) => (
-              <tr key={k.label} className={k.strong ? 'ra4-total' : undefined}>
-                <th scope="row">{k.label}</th>
-                <td className="num">{formatCell(k.value, k.kind)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      {doc.kpis.length > 0 && (
+        <section className="ra4-section avoid">
+          <h2>Summary</h2>
+          <table className="ra4-summary">
+            <tbody>
+              {doc.kpis.map((k) => (
+                <tr key={k.label} className={k.strong ? 'ra4-total' : undefined}>
+                  <th scope="row">{k.label}</th>
+                  <td className="num">{formatCell(k.value, k.kind)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {doc.sections.map((s) => <SectionTable key={s.id} s={s} />)}
       {doc.notes.length > 0 && <ul className="ra4-notes">{doc.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {doc.signoff !== undefined && (
+        <section className="ra4-signoff avoid">
+          <h2>Notes &amp; sign-off</h2>
+          {doc.signoff && <p className="ra4-signoff-note">{doc.signoff}</p>}
+          <div className="ra4-sign-grid">
+            {['Prepared by', 'Approved by', 'Signature', 'Date'].map((l) => <p key={l}><span>{l}</span></p>)}
+          </div>
+        </section>
+      )}
       <footer className="ra4-footer">{REPORT_FOOTER}</footer>
     </article>
   )

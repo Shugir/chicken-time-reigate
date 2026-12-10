@@ -4,12 +4,10 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertTriangle, Download, FileText, Loader2, ReceiptText, RefreshCw, Router } from 'lucide-react'
 import { PrintPortal, usePrintOnce } from '@/components/admin/receipts/PrintPortal'
-import { inputClass } from '@/components/admin/settings/settings-ui'
 import { formatCell, reportCsv, type ReportDoc, type ReportId, type ReportMeta, type StoreHeader } from '@/lib/reports/doc'
-import {
-  defaultHubPeriod, resolveHubPeriod, taxYearLabel, type HubPeriod, type HubPreset,
-} from '@/lib/reports/periods'
+import { defaultHubPeriod, resolveHubPeriod, type HubPeriod } from '@/lib/reports/periods'
 import { ReportA4, ReportThermal } from './ReportPrint'
+import { PeriodControl, actionClass, pillClass } from './PeriodControl'
 
 const TABS: { id: ReportId; label: string }[] = [
   { id: 'day_end', label: 'Day End' },
@@ -20,21 +18,10 @@ const TABS: { id: ReportId; label: string }[] = [
   { id: 'deals', label: 'Offers & Deals' },
   { id: 'drivers', label: 'Drivers' },
 ]
-const PRESETS: { id: HubPreset; label: string }[] = [
-  { id: 'day', label: 'Day End' },
-  { id: 'daily', label: 'Daily' },
-  { id: 'weekly', label: 'Weekly' },
-  { id: 'monthly', label: 'Monthly' },
-  { id: 'annual', label: 'Annual' },
-  { id: 'tax_year', label: 'UK tax year' },
-  { id: 'custom', label: 'Custom' },
-]
 
 type Loaded = { key: string; doc: ReportDoc; store: StoreHeader; meta: ReportMeta } | { key: string; error: string }
-
-const pill = (on: boolean) =>
-  `min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red ${on ? 'bg-brand-red border-brand-red text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'}`
-const action = 'min-h-11 inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red'
+const pill = pillClass
+const action = actionClass
 
 export function ReportsHub() {
   const [tab, setTab] = useState<ReportId>('day_end')
@@ -121,9 +108,6 @@ export function ReportsHub() {
     }
   }
 
-  const years = Array.from({ length: 6 }, (_, i) => defaultHubPeriod(new Date()).year - i)
-  const taxYears = Array.from({ length: 6 }, (_, i) => defaultHubPeriod(new Date()).taxYear - i)
-
   return (
     <div className="space-y-5">
       <div className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible pb-1 -mx-1 px-1" role="tablist" aria-label="Reports">
@@ -132,46 +116,8 @@ export function ReportsHub() {
         ))}
       </div>
 
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-4">
-        {tab !== 'day_end' && (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
-            {PRESETS.map((p) => (
-              <button key={p.id} type="button" aria-pressed={period.preset === p.id} onClick={() => set({ preset: p.id })} className={pill(period.preset === p.id)}>{p.label}</button>
-            ))}
-          </div>
-        )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
-          {effective.preset === 'day' && (
-            <label className="block text-sm font-semibold text-zinc-200">Business day
-              <input type="date" value={period.day} onChange={(e) => set({ day: e.target.value })} className={`${inputClass} mt-1.5`} />
-            </label>
-          )}
-          {['daily', 'weekly', 'monthly', 'custom'].includes(effective.preset) && (
-            <>
-              <label className="block text-sm font-semibold text-zinc-200">From
-                <input type="date" value={period.from} max={period.to || undefined} onChange={(e) => set({ from: e.target.value })} className={`${inputClass} mt-1.5`} />
-              </label>
-              <label className="block text-sm font-semibold text-zinc-200">To
-                <input type="date" value={period.to} min={period.from || undefined} onChange={(e) => set({ to: e.target.value })} className={`${inputClass} mt-1.5`} aria-invalid={!valid} />
-              </label>
-            </>
-          )}
-          {effective.preset === 'annual' && (
-            <label className="block text-sm font-semibold text-zinc-200">Calendar year
-              <select value={period.year} onChange={(e) => set({ year: Number(e.target.value) })} className={`${inputClass} mt-1.5`}>
-                {years.map((y) => <option key={y} value={y}>{y}</option>)}
-              </select>
-            </label>
-          )}
-          {effective.preset === 'tax_year' && (
-            <label className="block text-sm font-semibold text-zinc-200">Tax year (6 Apr – 5 Apr)
-              <select value={period.taxYear} onChange={(e) => set({ taxYear: Number(e.target.value) })} className={`${inputClass} mt-1.5`}>
-                {taxYears.map((y) => <option key={y} value={y}>{taxYearLabel(y)}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-        {!valid && <p role="alert" className="text-sm text-red-400">Pick a start date on or before the end date.</p>}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 sm:p-5">
+        <PeriodControl period={period} onChange={set} dayOnly={tab === 'day_end'} valid={valid} />
       </div>
 
       <div className="flex flex-wrap gap-2">

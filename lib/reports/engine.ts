@@ -206,7 +206,7 @@ export function profitAndLoss(input: ReportInput): ProfitAndLoss {
 const col = (key: string, label: string, kind: Column['kind'] = 'money'): Column => ({ key, label, kind })
 const feeNote = (n: number) => `${n} paid order${n === 1 ? ' has' : 's have'} no Stripe fee synced yet; fee totals exclude them. Use "Sync missing Stripe fees".`
 
-function salesSection(rows: { label: string; totals: SalesTotals }[], vat: boolean, total: SalesTotals, title = 'Period breakdown'): Section {
+export function salesSection(rows: { label: string; totals: SalesTotals }[], vat: boolean, total: SalesTotals, title = 'Period breakdown'): Section {
   const cols = [
     col('period', 'Period', 'text'), col('orders', 'Orders', 'int'), col('collection', 'Collection', 'int'), col('delivery', 'Delivery', 'int'),
     col('gross', 'Gross sales'), col('discounts', 'Discounts'), col('fees', 'Delivery fees'), col('refunds', 'Refunds'), col('net', 'Net sales'),
@@ -238,7 +238,7 @@ function salesKpis(t: SalesTotals, vat: boolean): ReportDoc['kpis'] {
   ]
 }
 
-function itemSections(input: ReportInput): Section[] {
+export function itemSections(input: ReportInput): Section[] {
   const items = new Map<string, { qty: number; value: number }>()
   const cats = new Map<string, { qty: number; value: number }>()
   for (const o of input.orders) {
@@ -283,7 +283,7 @@ export function salesReport(input: ReportInput): ReportDoc {
   }
 }
 
-function pnlStatement(p: ProfitAndLoss, vat: boolean): Section {
+export function pnlStatement(p: ProfitAndLoss, vat: boolean): Section {
   const rows: Record<string, string | number>[] = [
     { line: 'Gross revenue (incl. delivery fees)', amount: p.sales.grossSales },
     { line: 'Less discounts & deals', amount: -p.sales.discounts },
@@ -300,7 +300,7 @@ function pnlStatement(p: ProfitAndLoss, vat: boolean): Section {
   }
 }
 
-function vatBox(p: ProfitAndLoss): Section {
+export function vatBox(p: ProfitAndLoss): Section {
   return {
     id: 'vat', title: 'HMRC VAT summary', columns: [col('line', 'Line', 'text'), col('amount', 'Amount')],
     rows: [
@@ -550,7 +550,7 @@ export function driverStats(input: ReportInput) {
     .sort((a, b) => b.completed - a.completed)
 }
 
-function driverSection(input: ReportInput): Section {
+export function driverSection(input: ReportInput): Section {
   const rows = driverStats(input)
   const sum = (k: 'completed' | 'refused' | 'failed' | 'fees' | 'value') => rows.reduce((s, r) => s + r[k], 0)
   return {

@@ -19,13 +19,17 @@ export interface Section {
 export interface Kpi { label: string; value: number | string; kind: Kind; strong?: boolean }
 
 export interface ReportDoc {
-  id: ReportId
+  id: ReportId | 'custom'
   title: string
+  /** Report Builder: a line under the title. */
+  subtitle?: string
   kpis: Kpi[]
   sections: Section[]
   notes: string[]
   /** Paid orders whose real Stripe fee has not been synced yet. */
   missingFees?: number
+  /** Report Builder: print a sign-off box with this note ('' for the box alone). */
+  signoff?: string
 }
 
 export const REPORT_IDS = ['day_end', 'sales', 'pnl', 'refunds', 'stripe', 'deals', 'drivers'] as const
@@ -55,6 +59,7 @@ const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' 
 export function formatCell(v: Cell, kind: Kind): string {
   if (v === null || v === '') return kind === 'text' ? '' : '—'
   if (typeof v === 'string') return v
+  if (v === 0) v = 0 // -0 (a negated zero) would print as "-£0.00"
   if (kind === 'money') return gbp.format(v / 100)
   if (kind === 'pct') return `${v.toFixed(1)}%`
   if (kind === 'minutes') return v > 0 && v < 1 ? '<1 min' : `${Math.round(v)} min`
@@ -69,6 +74,7 @@ export function csvCell(v: Cell, kind: Kind = 'text'): string {
   if (v === null) return ''
   let s: string
   if (typeof v === 'number') {
+    if (v === 0) v = 0 // -0
     // Plain numbers (pounds to 2dp) so spreadsheets can sum them.
     s = kind === 'money' ? (v / 100).toFixed(2) : kind === 'pct' ? v.toFixed(2) : kind === 'minutes' ? String(Math.round(v)) : String(v)
   } else {
@@ -86,15 +92,16 @@ export const BOM = '\uFEFF'
 export function reportCsv(doc: ReportDoc, store: StoreHeader, meta: ReportMeta): string {
   const text = (...cells: string[]) => cells.map((c) => csvCell(c)).join(',')
   const lines: string[] = [
-    text(store.name), text(doc.title), text(`Period: ${meta.rangeLabel}`), text(`Generated: ${meta.generatedAt} by ${meta.preparedBy}`),
+    text(store.name), text(doc.title), ...(doc.subtitle ? [text(doc.subtitle)] : []), text(`Period: ${meta.rangeLabel}`), text(`Generated: ${meta.generatedAt} by ${meta.preparedBy}`),
   ]
   if (store.vatNumber) lines.push(text(`VAT reg: ${store.vatNumber}`))
-  lines.push('', text('Summary'), text('Measure', 'Value'))
+  if (doc.kpis.length) lines.push('', text('Summary'), text('Measure', 'Value'))
   for (const k of doc.kpis) lines.push(`${csvCell(csvLabel(k))},${csvCell(k.value, k.kind)}`)
   for (const s of doc.sections) {
     lines.push('', text(s.title), s.columns.map((c) => csvCell(csvLabel(c))).join(','))
     for (const r of [...s.rows, ...(s.total ? [s.total] : [])]) lines.push(s.columns.map((c) => csvCell(r[c.key] ?? null, c.kind)).join(','))
   }
   for (const n of doc.notes) lines.push('', text(n))
+  if (doc.signoff !== undefined) lines.push('', text('Sign-off'), ...(doc.signoff ? [text(doc.signoff)] : []), text('Prepared by', ''), text('Approved by', ''), text('Date', ''))
   return BOM + lines.join('\r\n')
 }
