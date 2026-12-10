@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import type { PriceBooster } from '@/lib/pricing/price-booster'
 
 const USER_ID = 'user-1'
 
@@ -52,6 +53,9 @@ vi.mock('stripe', () => ({
 }))
 
 vi.mock('@/lib/email', () => ({ sendOrderConfirmedEmail: vi.fn() }))
+
+let activeBooster: PriceBooster | null = null
+vi.mock('@/lib/pricing/price-booster-server', () => ({ loadActiveBooster: async () => activeBooster }))
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: vi.fn(() => ({
@@ -222,6 +226,7 @@ function resetFixtures() {
   maintenanceMode = false
   authEmail = 'a@b.test'
   staffEmails = new Set(['admin@b.test'])
+  activeBooster = null
 }
 
 describe('POST /api/checkout — order received email', () => {
@@ -833,5 +838,44 @@ describe('POST /api/checkout — maintenance guard', () => {
     authEmail = 'someone@b.test'
 
     expect((await POST(checkoutRequest({}))).status).toBe(503)
+  })
+})
+
+describe('POST /api/checkout — Price Booster parity', () => {
+  beforeEach(resetFixtures)
+  const booster = (over: Partial<PriceBooster> = {}): PriceBooster => ({
+    mode: 'all', enabled: true, adjustment_type: 'percent', amount: 10, include_options: false, include_deals: false,
+    days: [], categories: [], products: [], per_product: false, ...over,
+  })
+
+  it('charges the boosted price the storefront showed, and snapshots it on the order', async () => {
+    activeBooster = booster()
+    const items = [{ ...CART[0], price: 11, totalPrice: 22 }]
+    const res = await POST(checkoutRequest({ items }))
+
+    expect(res.status).toBe(200)
+    expect(insertedOrder!.total_amount).toBe(25) // 2 × £11 + £3 delivery
+    expect(insertedOrderItems[0]).toMatchObject({ unit_price: 11 })
+  })
+
+  it('refuses the base price while a booster is on (never trusts the client)', async () => {
+    activeBooster = booster()
+    const res = await POST(checkoutRequest({}))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/Prices have changed/)
+  })
+
+  it('boosts options too when included', async () => {
+    activeBooster = booster({ adjustment_type: 'fixed', amount: 0.5, include_options: true })
+    const extras = [{ name: 'Coke', price: 2, category: 'drinks_regular' }]
+    const items = [{ ...CART[0], quantity: 1, price: 12.5, totalPrice: 12.5, extras }]
+    const res = await POST(checkoutRequest({ items }))
+    expect(res.status).toBe(200)
+    expect(insertedOrder!.total_amount).toBe(15.5)
+  })
+
+  it('a By Days booster on a different UK day leaves base prices', async () => {
+    activeBooster = booster({ mode: 'days', days: [] })
+    expect((await POST(checkoutRequest({}))).status).toBe(200)
   })
 })

@@ -202,6 +202,13 @@ export interface PinnedPrice {
   item_ids: string[]
   /** What the customer agreed to pay for this line. */
   price: number
+  /**
+   * The deal this line was built from, as the server has it. When given, the line's
+   * discount never exceeds what the engine itself grants those units, so a client box
+   * price (stale, tampered, or one box's price sent for a line of several) cannot buy
+   * a bigger saving than the deal offers.
+   */
+  deal?: Deal
 }
 
 /**
@@ -253,7 +260,10 @@ export function pinnedCartDiscount(
       worth += item.price
       remaining.set(id, left - 1)
     }
-    discount += Math.max(0, worth - pin.price)
+    const claimed = Math.max(0, worth - pin.price)
+    discount += pin.deal
+      ? Math.min(claimed, matchDeals(pin.item_ids.map((id) => ({ menu_item_id: id, quantity: 1 })), [pin.deal], menuItemsById).totalDiscount)
+      : claimed
   }
   return round2(discount)
 }

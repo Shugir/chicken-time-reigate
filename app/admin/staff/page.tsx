@@ -32,6 +32,7 @@ const ALL_PERMISSIONS = [
   { key: 'UserControl',        label: 'User Control',        desc: 'Manage staff accounts and permissions' },
   { key: 'Loyalty',            label: 'Loyalty Points',      desc: 'View and adjust customer loyalty balances' },
   { key: 'Receipts',           label: 'Receipts',            desc: 'View full order history, receipts and CSV export' },
+  { key: 'PriceBooster',       label: 'Price Booster',       desc: 'Turn temporary menu price increases on and off (admins/managers)' },
 ]
 
 interface StaffForm {

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { isDealLive } from '@/lib/deal-engine'
 import { isCatalogDeal } from '@/lib/deal-catalog'
+import { boostDeal } from '@/lib/pricing/price-booster'
+import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,6 +51,8 @@ export interface SectionNode {
  * rendering an empty card.
  */
 export async function GET(request: Request) {
+  const booster = await loadActiveBooster()
+  const now = new Date()
   if (new URL(request.url).searchParams.get('tree') !== '1') {
     const { data, error } = await supabaseAdmin
       .from('deals')
@@ -57,7 +61,7 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false })
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json((data ?? []).filter((d) => isDealLive(d)))
+    return NextResponse.json((data ?? []).filter((d) => isDealLive(d)).map((d) => boostDeal(d, booster, now)))
   }
 
   const [sectionsRes, categoriesRes, dealsRes] = await Promise.all([
@@ -75,7 +79,7 @@ export async function GET(request: Request) {
 
   const liveDeals = (dealsRes.data ?? []).filter(
     (d) => isCatalogDeal(d.type) && d.category_id && isDealLive(d as { is_active: boolean; available_from?: string | null; available_until?: string | null }),
-  )
+  ).map((d) => boostDeal(d, booster, now))
 
   const tree: SectionNode[] = (sectionsRes.data ?? []).map((section) => {
     const categories: CategoryNode[] = (categoriesRes.data ?? [])

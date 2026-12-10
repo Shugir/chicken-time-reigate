@@ -10,6 +10,8 @@ import { formatExtra, type SelectedExtra } from '@/lib/order-modifiers'
 import { priceCartLines, deliveryFeeFor, type PricingMenuRow } from '@/lib/checkout-pricing'
 import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
 import { getStaffUser } from '@/lib/maintenance/staff'
+import { boostDeal, boostMenuRow } from '@/lib/pricing/price-booster'
+import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2026-05-27.dahlia',
@@ -168,12 +170,16 @@ export async function POST(request: NextRequest) {
     const itemIdsToCheck = rawItems.map(i => i.menu_item_id).filter((id): id is string => Boolean(id))
     type DbItem = PricingMenuRow & { is_available: boolean; sold_out_extras: string[] | null; category: string }
     let dbItems: DbItem[] = []
+    // The same booster and clock the menu was shown with: every price below is boosted
+    // here, once, so what Stripe charges is what the storefront displayed.
+    const booster = await loadActiveBooster()
+    const pricedAt = new Date()
     if (itemIdsToCheck.length > 0) {
       const { data } = await supabaseAdmin
         .from('menu_items')
         .select('id, name, is_available, sold_out_extras, price, category, spicy_levels, extras, add_ons, drinks_regular, drinks_large, dips, sides, fries_regular, fries_large, other_extras, extra_ingredients, modifier_free_counts')
         .in('id', itemIdsToCheck)
-      dbItems = data ?? []
+      dbItems = ((data ?? []) as DbItem[]).map((row) => boostMenuRow(row, booster, pricedAt))
       const dbMap = new Map(dbItems.map(r => [r.id, r]))
       for (const item of rawItems) {
         if (!item.menu_item_id) continue
@@ -222,10 +228,12 @@ export async function POST(request: NextRequest) {
 
     const origin = request.headers.get('origin') || 'http://localhost:3000'
 
-    const { data: activeDeals } = await supabaseAdmin
+    const { data: rawActiveDeals } = await supabaseAdmin
       .from('deals')
       .select('id, type, name, config, is_active, available_from, available_until')
       .eq('is_active', true)
+    const activeDeals = (rawActiveDeals ?? []).map((d) => boostDeal(d, booster, pricedAt))
+    const liveDealById = new Map(activeDeals.filter((d) => isDealLive(d)).map((d) => [d.id, d as Deal]))
 
     const menuItemsById = new Map<string, MenuItemLite>(
       dbItems.map((m) => [m.id, { id: m.id, price: Number(m.price), category: m.category, is_available: m.is_available }]),
@@ -253,7 +261,7 @@ export async function POST(request: NextRequest) {
     const pins = [...lineUnits.entries()].flatMap(([key, item_ids]) => {
       const dealId = key.split('|')[0]
       const price = boxPrice.get(dealId)
-      return price === undefined ? [] : [{ item_ids, price }]
+      return price === undefined ? [] : [{ item_ids, price, deal: liveDealById.get(dealId) }]
     })
     if (pins.length === 0) {
       for (const item of priced.lines) {
@@ -261,7 +269,7 @@ export async function POST(request: NextRequest) {
         const price = boxPrice.get(item.deal_id)
         if (price === undefined) continue
         const units = Array.from({ length: item.quantity }, () => item.menu_item_id as string)
-        pins.push({ item_ids: units, price })
+        pins.push({ item_ids: units, price, deal: liveDealById.get(item.deal_id) })
       }
     }
     const rawDealsDiscountValue = pinnedCartDiscount(

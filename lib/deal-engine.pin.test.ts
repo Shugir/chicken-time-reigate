@@ -75,3 +75,33 @@ describe('pinnedCartDiscount', () => {
     expect(two).toBe(r2(2 * 7.49 - 12))
   })
 })
+
+describe('pinnedCartDiscount — capped by the server-side deal', () => {
+  // 2 wings + fries for £5 (worth 8.08, saving 3.08)
+  const box: Deal = {
+    id: 'box', type: 'bundle', name: 'Wing Box', is_active: true,
+    config: { price_type: 'fixed', price: 5, groups: [
+      { label: 'Wings', min_qty: 2, max_qty: 2, item_ids: ['wing'] },
+      { label: 'Side', min_qty: 1, max_qty: 1, item_ids: ['fries'] },
+    ] },
+  }
+  const oneBox = ['wing', 'wing', 'fries']
+
+  it('an honest single box is unchanged', () => {
+    const cart = [{ menu_item_id: 'wing', quantity: 2 }, { menu_item_id: 'fries', quantity: 1 }]
+    expect(pinnedCartDiscount(cart, [{ item_ids: oneBox, price: 5, deal: box }], menu)).toBe(3.08)
+  })
+
+  it('a line of two identical boxes is charged two box prices, not one', () => {
+    // The route pins a whole cart line with ONE box's price; uncapped that took £11.16 off £16.16
+    const cart = [{ menu_item_id: 'wing', quantity: 4 }, { menu_item_id: 'fries', quantity: 2 }]
+    const pin = { item_ids: [...oneBox, ...oneBox], price: 5 }
+    expect(pinnedCartDiscount(cart, [pin], menu)).toBe(11.16)
+    expect(pinnedCartDiscount(cart, [{ ...pin, deal: box }], menu)).toBe(6.16) // 16.16 - 2 × £5
+  })
+
+  it('a tampered £0 box price cannot buy more than the deal’s own saving', () => {
+    const cart = [{ menu_item_id: 'wing', quantity: 2 }, { menu_item_id: 'fries', quantity: 1 }]
+    expect(pinnedCartDiscount(cart, [{ item_ids: oneBox, price: 0, deal: box }], menu)).toBe(3.08)
+  })
+})
