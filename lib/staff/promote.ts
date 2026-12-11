@@ -1,0 +1,44 @@
+// Pure rules for turning an existing customer account into a staff account.
+// The route in app/api/admin/staff/route.ts does the I/O; this file decides.
+
+export const STAFF_ROLES = ['owner', 'admin', 'manager', 'kitchen', 'driver', 'staff'] as const
+export type StaffRole = (typeof STAFF_ROLES)[number]
+
+export const ALREADY_STAFF_MESSAGE =
+  'This email is already a staff member — edit their role in the staff list instead'
+
+export function isStaffRole(value: unknown): value is StaffRole {
+  return typeof value === 'string' && (STAFF_ROLES as readonly string[]).includes(value)
+}
+
+export interface Grantor {
+  role: string
+  permissions: string[]
+}
+
+/**
+ * Why `caller` may not hand out this role/permission set, or null when they may.
+ * Owners may grant anything. Anyone else may not create an owner, nor grant a
+ * page permission they do not hold themselves.
+ */
+export function escalationError(caller: Grantor, role: StaffRole, permissions: string[]): string | null {
+  if (caller.role === 'owner') return null
+  if (role === 'owner') return 'Only an owner can make someone an owner'
+  const extra = permissions.filter((p) => !caller.permissions.includes(p))
+  if (extra.length > 0) return `You cannot grant permissions you do not have yourself: ${extra.join(', ')}`
+  return null
+}
+
+/** The /driver board requires the Driver permission, so a driver role always carries it. */
+export function permissionsForRole(role: StaffRole, permissions: string[]): string[] {
+  const unique = [...new Set(permissions)]
+  if (role === 'driver' && !unique.includes('Driver')) unique.push('Driver')
+  return unique
+}
+
+/** Where a newly promoted staff member should go after signing in. */
+export function portalForRole(role: StaffRole): { label: string; path: string } {
+  if (role === 'driver') return { label: 'Driver app', path: '/driver' }
+  if (role === 'kitchen') return { label: 'Kitchen display', path: '/kitchen' }
+  return { label: 'Staff admin', path: '/admin' }
+}

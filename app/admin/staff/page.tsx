@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
+import toast from 'react-hot-toast'
 import {
   Loader2, Plus, Pencil, X, Check, Shield, ShieldCheck,
 } from 'lucide-react'
@@ -59,6 +60,8 @@ export default function StaffPage() {
   const [saving, setSaving]       = useState(false)
   const [saveError, setSaveError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null)
+  // Set when the invited email already has a customer account; the admin must confirm.
+  const [promoteOffer, setPromoteOffer] = useState<{ email: string; customerName: string | null } | null>(null)
 
   async function fetchStaff() {
     setLoading(true)
@@ -95,13 +98,13 @@ export default function StaffPage() {
   }, [q, role])
 
   function openAdd() {
-    setEditing(null); setForm(EMPTY_FORM); setSaveError(''); setShowForm(true)
+    setEditing(null); setForm(EMPTY_FORM); setSaveError(''); setPromoteOffer(null); setShowForm(true)
   }
 
   function openEdit(member: StaffMember) {
     setEditing(member)
     setForm({ email: member.email, role: member.role, permissions: [...member.permissions] })
-    setSaveError(''); setShowForm(true)
+    setSaveError(''); setPromoteOffer(null); setShowForm(true)
   }
 
   function togglePermission(key: string) {
@@ -113,13 +116,13 @@ export default function StaffPage() {
     }))
   }
 
-  async function handleSave() {
+  async function handleSave(confirmPromote = false) {
     if (!form.email.trim()) { setSaveError('Email is required'); return }
     setSaving(true); setSaveError('')
     try {
       const body = editing
         ? { role: form.role, permissions: form.permissions }
-        : { email: form.email.trim(), role: form.role, permissions: form.permissions }
+        : { email: form.email.trim(), role: form.role, permissions: form.permissions, ...(confirmPromote && { confirmPromote: true }) }
       const res = editing
         ? await fetch(`/api/admin/staff/${editing.id}`, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -127,9 +130,15 @@ export default function StaffPage() {
         : await fetch('/api/admin/staff', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
           })
-      if (!res.ok) { setSaveError((await res.json()).error ?? 'Save failed'); return }
+      const json = await res.json().catch(() => ({}))
+      if (res.status === 409 && json.code === 'EXISTING_CUSTOMER') {
+        setPromoteOffer({ email: json.email, customerName: json.customerName ?? null })
+        return
+      }
+      if (!res.ok) { setPromoteOffer(null); setSaveError(json.error ?? 'Save failed'); return }
       await fetchStaff()
-      setShowForm(false); setEditing(null)
+      if (json.promoted) toast.success(`${json.email} is now staff. They can sign in with their existing password.`, { duration: 6000 })
+      setShowForm(false); setEditing(null); setPromoteOffer(null)
     } finally {
       setSaving(false)
     }
@@ -279,7 +288,7 @@ export default function StaffPage() {
                 <input
                   type="email"
                   value={form.email}
-                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  onChange={(e) => { setPromoteOffer(null); setForm((f) => ({ ...f, email: e.target.value })) }}
                   disabled={!!editing}
                   placeholder="staff@example.com"
                   className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2.5 text-white text-sm placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-brand-red disabled:opacity-50"
@@ -290,7 +299,7 @@ export default function StaffPage() {
                 <label className="block text-sm font-medium text-zinc-400 mb-1.5">Role</label>
                 <select
                   value={form.role}
-                  onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as StaffForm['role'] }))}
+                  onChange={(e) => { setPromoteOffer(null); setForm((f) => ({ ...f, role: e.target.value as StaffForm['role'] })) }}
                   className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-red appearance-none"
                 >
                   <option value="staff">Staff (custom permissions)</option>
@@ -336,14 +345,32 @@ export default function StaffPage() {
                 </div>
               )}
 
-              {saveError && <p className="text-sm text-red-400">{saveError}</p>}
+              {saveError && <p role="alert" className="text-sm text-red-400 break-words">{saveError}</p>}
             </div>
+
+            {promoteOffer && (
+              <div role="alertdialog" aria-labelledby="promote-offer-text" className="mx-5 mb-1 rounded-xl border border-brand-red/40 bg-brand-red/10 p-4 shrink-0">
+                <p id="promote-offer-text" className="text-sm text-white break-words">
+                  This email already has a customer account ({promoteOffer.customerName || promoteOffer.email}). Promote them to{' '}
+                  <span className="font-semibold capitalize">{form.role}</span> instead? They will keep their existing password and past orders.
+                </p>
+                <div className="mt-3 flex flex-col-reverse sm:flex-row gap-2">
+                  <button type="button" onClick={() => setPromoteOffer(null)} className="flex-1 min-h-11 px-4 py-2.5 rounded-lg border border-zinc-700 text-sm font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors">
+                    Cancel
+                  </button>
+                  <button type="button" onClick={() => handleSave(true)} disabled={saving} className="flex-1 min-h-11 px-4 py-2.5 rounded-lg bg-brand-red hover:bg-red-600 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                    Promote to Staff
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="flex gap-3 px-5 py-4 border-t border-zinc-800 shrink-0">
               <button onClick={() => setShowForm(false)} className="flex-1 px-4 py-3 min-h-11 rounded-lg border border-zinc-700 text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
                 Cancel
               </button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 min-h-11 rounded-lg bg-brand-red hover:bg-red-600 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+              <button onClick={() => handleSave()} disabled={saving || !!promoteOffer} className="flex-1 px-4 py-3 min-h-11 rounded-lg bg-brand-red hover:bg-red-600 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 {editing ? 'Save Changes' : 'Send Invite'}
               </button>

@@ -2,7 +2,19 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/marketing-settings-server', () => ({ getStoreBasics: async () => ({ contact_phone: null }) }))
 
-import { buildOrderConfirmedHtml, buildContactHtml, trackingUrl } from './email'
+import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, trackingUrl } from './email'
+
+describe('buildStaffAddedHtml', () => {
+  it('names the portal, says to use the existing password, and escapes the name', () => {
+    const html = buildStaffAddedHtml({ name: 'Jo <i>', roleLabel: 'Driver', portalLabel: 'Driver app', portalPath: '/driver' })
+    expect(html).toContain('added as staff')
+    expect(html).toContain('Chicken Time Reigate')
+    expect(html).toContain('href="https://newchickentime.com/driver"')
+    expect(html).toContain('existing email and password')
+    expect(html).toContain('Forgot Password')
+    expect(html).toContain('Hi Jo &lt;i&gt;,')
+  })
+})
 
 const order = { id: 'abc-123-def456', customer_name: 'Sam <b>', total_amount: 12.5, delivery_address: null, items: [] }
 

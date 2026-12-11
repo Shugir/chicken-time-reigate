@@ -175,6 +175,35 @@ export function buildContactHtml(m: ContactMessage): string {
 <hr><p style="color:#9ca3af;font-size:12px;">Sent from the newchickentime.com contact form. Reply to answer the customer directly.</p>`
 }
 
+export interface StaffAddedMessage {
+  name: string | null
+  roleLabel: string
+  portalLabel: string
+  portalPath: string
+}
+
+export function buildStaffAddedHtml(m: StaffAddedMessage): string {
+  const portal = `${SITE}${m.portalPath}`
+  const signIn = `${SITE}/sign-in`
+  return `<p>Hi ${escapeHtml(m.name?.trim() || 'there')},</p>
+<p>You have been added as staff (<strong>${escapeHtml(m.roleLabel)}</strong>) at Chicken Time Reigate.</p>
+<p>Open the ${escapeHtml(m.portalLabel)}: <a href="${portal}">${portal}</a></p>
+<p>Sign in at <a href="${signIn}">${signIn}</a> with your existing email and password. Forgotten it? Use Forgot Password on the sign-in page.</p>
+<p>Your customer account and past orders are unchanged.</p>
+<hr><p style="color:#9ca3af;font-size:12px;">Chicken Time &middot; Reigate &middot; Surrey</p>`
+}
+
+/** Sent when an existing customer account is promoted to staff. */
+export async function sendStaffAddedEmail(to: string, m: StaffAddedMessage): Promise<void> {
+  await send(`staff added ${to}`, {
+    from:    FROM,
+    replyTo: 'contact@newchickentime.com',
+    to:      [to],
+    subject: 'You have been added as staff – Chicken Time Reigate',
+    html:    buildStaffAddedHtml(m),
+  })
+}
+
 /** A /contact form submission, delivered to the owner with Reply-To set to the customer. */
 export async function sendContactEmail(m: ContactMessage): Promise<void> {
   await send('contact form', {

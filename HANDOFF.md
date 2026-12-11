@@ -8,6 +8,13 @@ STATUS: IN PROGRESS
 - Gate at `a03c9080`: tsc 0, eslint 0 on touched files, vitest 2120/2120, next build 0. Playwright NOT run this session.
 - Uncommitted, deliberately: `.impeccable/config.json` (hook false-positive suppression), plus the long-standing local-only files listed under Blockers.
 
+## Promote existing customer to staff (2026-12-11)
+- Cause of the old failure: `POST /api/admin/staff` always called `inviteUserByEmail`, which Supabase refuses for an email that already has an `auth.users` row (customer). Staff access is read only from `staff_permissions` (by email); no `app_metadata`/`profiles` role exists.
+- Now: email already in `staff_permissions` → 409 "This email is already a staff member — edit their role in the staff list instead". Existing auth user without staff row → 409 `{ code: 'EXISTING_CUSTOMER', customerName, email }`, nothing written; with `confirmPromote: true` → insert `staff_permissions` (linked `user_id`), role `driver` also gets `Driver` permission and an active `drivers` row (re-activates an existing one), Resend email `sendStaffAddedEmail` (`lib/email.ts`). Auth user, profile, orders untouched. Rules in `lib/staff/promote.ts`.
+- Promote path only: non-owner cannot grant `owner` or any permission they lack → 403. Brand-new invites unchanged (an admin can still invite an owner there: follow-up). GET/POST now 401 when signed out (was 403); `[id]` route unchanged.
+- UI: inline confirm in the invite modal (Promote to Staff / Cancel, 44px), toast on success. Not visually checked (needs admin login). No migration.
+- Pre-existing bug found: sign-in links to `/forgot-password`, which has no page (404). Email points to `/sign-in` instead.
+
 ## Current: Marketing Tools (2026-12-10)
 - **Part 1 LIVE.** Commits 7dfe62bf..52dfeea2 pushed to master; Vercel prod `dpl_6wSDsFkmNsJH5gZpHfN2hCCzSVFq` READY (52dfeea2). Migration `supabase/migrations/20261224000000_marketing_tools.sql` applied to prod by user.
   - Sidebar "Marketing Tools" (after Reports, before Access): `/admin/marketing` (Social & Tracking), `/admin/marketing/seo` (existing SEO + Business tabs), `/admin/marketing/visibility` (shell).
