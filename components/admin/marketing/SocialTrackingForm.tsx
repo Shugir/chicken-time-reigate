@@ -16,6 +16,8 @@ import type { DealOption } from '@/lib/marketing-settings-server'
 import { ControlRow, Field, SaveBar, Section, StatusBadge, Switch, inputClass } from '@/components/admin/settings/settings-ui'
 import { patchMarketing } from './shared'
 import { PromoLinkCard, secondaryButton } from './PromoLinkCard'
+import { AiSocialPostCard } from './AiSocialPostCard'
+import type { MenuItemOption } from '@/lib/ai/marketing-context-server'
 
 const SECTIONS = [
   { id: 'social',   label: 'Social profiles' },
@@ -57,7 +59,9 @@ export function Counter({ value, max }: { value: string; max: number }) {
   )
 }
 
-export function SocialTrackingForm({ initial, deals }: { initial: MarketingSettings; deals: DealOption[] }) {
+export function SocialTrackingForm({ initial, deals, menuItems = [], aiEnabled = false }: {
+  initial: MarketingSettings; deals: DealOption[]; menuItems?: MenuItemOption[]; aiEnabled?: boolean
+}) {
   const [settings, setSettings] = useState(initial)
   const [draft, setDraft] = useState<SocialTrackingDraft>(() => draftFromSettings(initial))
   const [errors, setErrors] = useState<DraftErrors>({})
@@ -306,6 +310,7 @@ export function SocialTrackingForm({ initial, deals }: { initial: MarketingSetti
         </Section>
 
         <PromoLinkCard deals={deals} />
+        <AiSocialPostCard deals={deals} menuItems={menuItems} aiEnabled={aiEnabled} />
       </div>
 
       {showBar && (

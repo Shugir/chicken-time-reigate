@@ -3,6 +3,7 @@ import AccessDenied from '@/components/admin/access-denied'
 import { getMarketingSettings, getStoreBasics } from '@/lib/marketing-settings-server'
 import { MarketingTabs } from '@/components/admin/marketing/MarketingTabs'
 import { listFaqs } from '@/lib/marketing/faqs-server'
+import { isDeepInfraConfigured } from '@/lib/ai/deepinfra'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +31,7 @@ export default async function MarketingSeoPage() {
       storePhone={store.contact_phone}
       storeEmail={store.contact_email}
       faqs={faqs.ok ? faqs.data : []}
+      aiEnabled={isDeepInfraConfigured()}
     />
   )
 }

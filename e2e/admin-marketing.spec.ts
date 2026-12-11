@@ -85,7 +85,7 @@ test.describe('Admin Marketing panel', () => {
 
   test('Social & Tracking shows every card and the cookie note', async ({ page }) => {
     await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
-    for (const name of [/social media profiles/i, /whatsapp click-to-chat/i, /ad pixels & analytics/i, /social share preview/i, /promo link & qr/i]) {
+    for (const name of [/social media profiles/i, /whatsapp click-to-chat/i, /ad pixels & analytics/i, /social share preview/i, /promo link & qr/i, /ai social post writer/i]) {
       await expect(page.getByRole('heading', { name })).toBeVisible()
     }
     await expect(page.getByText(/scripts only load after a visitor accepts cookies/i)).toBeVisible()

@@ -25,6 +25,16 @@ describe('SocialTrackingForm', () => {
     }
   })
 
+  it('shows the AI setup note and disables Generate until DEEPINFRA_API_KEY is set', () => {
+    const off = render()
+    expect(off).toContain('AI social post writer')
+    expect(off).toContain('add <code class="text-zinc-100">DEEPINFRA_API_KEY</code> in Vercel')
+    expect(off).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<button).)*Generate post/)
+    const on = renderToStaticMarkup(<SocialTrackingForm initial={DEFAULT_MARKETING_SETTINGS} deals={[]} aiEnabled />)
+    expect(on).not.toContain('DEEPINFRA_API_KEY')
+    expect(on).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<button).)*Generate post/)
+  })
+
   it('offers only safe active deals as promo destinations', () => {
     const html = render()
     expect(html).toContain('value="/deals/abc-123"')

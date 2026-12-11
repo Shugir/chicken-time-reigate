@@ -11,6 +11,7 @@ import {
 import { AI_SEARCH_BOTS, AI_TRAINING_BOTS } from '@/lib/seo/robots'
 import { ControlRow, Field, SaveBar, Section, StatusBadge, Switch, inputClass } from '@/components/admin/settings/settings-ui'
 import { patchMarketing } from './shared'
+import { AiDraftButton, AiOffNote } from './ai-ui'
 
 const SNIPPET_DOMAIN = 'newchickentime.com'
 
@@ -64,7 +65,7 @@ const QUICK_LINKS = [
 const secondaryLink =
   'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-zinc-700 px-3.5 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red'
 
-export function SeoGeoForm({ initial }: { initial: MarketingSettings }) {
+export function SeoGeoForm({ initial, aiEnabled = false }: { initial: MarketingSettings; aiEnabled?: boolean }) {
   const [settings, setSettings] = useState(initial)
   const [draft, setDraft] = useState<SeoDraft>(() => seoDraftFromSettings(initial))
   const [saving, setSaving] = useState(false)
@@ -120,6 +121,7 @@ export function SeoGeoForm({ initial }: { initial: MarketingSettings }) {
 
   return (
     <div className="space-y-6">
+      {!aiEnabled && <AiOffNote />}
       {serverError && (
         <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-800/60 bg-red-950/30 p-4 text-sm text-red-200">
           <AlertTriangle className="w-5 h-5 shrink-0 text-red-400" aria-hidden="true" />
@@ -129,7 +131,15 @@ export function SeoGeoForm({ initial }: { initial: MarketingSettings }) {
 
       {/* ── SEO meta tags ── */}
       <Section id="meta" icon={Search} title="SEO meta tags"
-        description="The title and description Google shows for each page. Leave a field blank to use the default shown in the preview.">
+        description="The title and description Google shows for each page. Leave a field blank to use the default shown in the preview."
+        action={<AiDraftButton mode="meta" enabled={aiEnabled} onDraft={({ pages }) => setDraft((d) => {
+          const next = { ...d }
+          for (const page of PAGES) {
+            if (pages[page.id].title) next[page.title] = pages[page.id].title
+            if (pages[page.id].description) next[page.description] = pages[page.id].description
+          }
+          return next
+        })} />}>
         {PAGES.map((page) => {
           const title = draft[page.title]
           const description = draft[page.description]
@@ -161,7 +171,9 @@ export function SeoGeoForm({ initial }: { initial: MarketingSettings }) {
 
       {/* ── Local business & GEO profile ── */}
       <Section id="profile" icon={MapPin} title="Local business & GEO profile"
-        description="Plain facts AI assistants and Google use to describe you. Feeds the restaurant structured data and /llms.txt.">
+        description="Plain facts AI assistants and Google use to describe you. Feeds the restaurant structured data and /llms.txt."
+        action={<AiDraftButton mode="geo_summary" label="Draft summary with AI" enabled={aiEnabled}
+          onDraft={({ business_summary }) => setText('business_summary', business_summary)} />}>
         <Field id="business_summary" label="Business summary"
           hint="Two or three factual sentences: what you sell, where, and how people order. No slogans."
           counter={<span className="text-xs tabular-nums text-zinc-500">{draft.business_summary.length} / 1000</span>}>

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { ArrowDown, ArrowUp, HelpCircle, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { FAQ_ANSWER_MAX, FAQ_QUESTION_MAX, type MarketingFaq } from '@/lib/marketing/faqs'
 import { Field, Section, StatusBadge, Switch, inputClass } from '@/components/admin/settings/settings-ui'
+import { AiDraftButton } from './ai-ui'
 
 const API = '/api/admin/marketing/faqs'
 
@@ -56,11 +57,13 @@ function FaqEditor({ initial, onCancel, onSave, busy, idPrefix }: {
  * AEO FAQ manager over marketing_faqs. Every action saves at once and the list
  * is replaced by the server's copy, so order and publish state never drift.
  */
-export function FaqManager({ initial, legacyCount }: { initial: MarketingFaq[]; legacyCount: number }) {
+export function FaqManager({ initial, legacyCount, aiEnabled = false }: { initial: MarketingFaq[]; legacyCount: number; aiEnabled?: boolean }) {
   const [faqs, setFaqs] = useState(initial)
   const [busy, setBusy] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [prefill, setPrefill] = useState({ question: '', answer: '' })
+  const [aiDrafts, setAiDrafts] = useState<{ question: string; answer: string }[]>([])
 
   const run = async (key: string, fn: () => Promise<MarketingFaq[]>, success?: string) => {
     setBusy(key)
@@ -77,7 +80,10 @@ export function FaqManager({ initial, legacyCount }: { initial: MarketingFaq[]; 
   }
 
   const create = async (v: { question: string; answer: string }) => {
-    if (await run('new', () => call(API, { method: 'POST', body: JSON.stringify(v) }), 'Question added')) setAdding(false)
+    if (await run('new', () => call(API, { method: 'POST', body: JSON.stringify(v) }), 'Question added')) {
+      setAdding(false)
+      setAiDrafts((list) => list.filter((d) => d.question !== prefill.question))
+    }
   }
   const update = async (id: string, v: Partial<Pick<MarketingFaq, 'question' | 'answer' | 'is_published'>>, msg?: string) => {
     if (await run(id, () => call(`${API}/${id}`, { method: 'PATCH', body: JSON.stringify(v) }), msg)) setEditing(null)
@@ -157,20 +163,41 @@ export function FaqManager({ initial, legacyCount }: { initial: MarketingFaq[]; 
         </ol>
       )}
 
+      {aiDrafts.length > 0 && !adding && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-zinc-200">AI drafts — check each one before adding</p>
+          <ul className="space-y-2">
+            {aiDrafts.map((d) => (
+              <li key={d.question} className="flex flex-col gap-3 rounded-xl border border-dashed border-zinc-700 p-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-semibold text-white break-words">{d.question}</p>
+                  <p className="mt-1 text-sm text-zinc-400 break-words">{d.answer}</p>
+                </div>
+                <button type="button" className={`${secondary} shrink-0`} disabled={busy !== null}
+                  onClick={() => { setPrefill(d); setAdding(true) }}>
+                  <Pencil className="w-4 h-4" aria-hidden="true" /> Review &amp; add
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {adding ? (
         <div className="rounded-xl border border-zinc-700 bg-zinc-950/40 p-4">
-          <FaqEditor idPrefix="faq-new" initial={{ question: '', answer: '' }} busy={busy === 'new'}
+          <FaqEditor key={prefill.question} idPrefix="faq-new" initial={prefill} busy={busy === 'new'}
             onCancel={() => setAdding(false)} onSave={(v) => void create(v)} />
         </div>
       ) : (
         <div className="grid gap-2 sm:flex sm:flex-wrap">
-          <button type="button" onClick={() => setAdding(true)} disabled={busy !== null} className={secondary}>
+          <button type="button" onClick={() => { setPrefill({ question: '', answer: '' }); setAdding(true) }} disabled={busy !== null} className={secondary}>
             <Plus className="w-4 h-4" aria-hidden="true" /> Add question
           </button>
           <button type="button" onClick={() => void addDefaults('starter')} disabled={busy !== null} className={secondary}>
             {busy === 'starter' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Sparkles className="w-4 h-4" aria-hidden="true" />}
             Add Starter Takeaway FAQs
           </button>
+          <AiDraftButton mode="faqs" label="Draft FAQs with AI" enabled={aiEnabled && busy === null} onDraft={({ faqs: drafts }) => setAiDrafts(drafts)} />
         </div>
       )}
       <p className="text-xs text-zinc-500">Starter questions are added as drafts and never replace existing ones. Check and publish each one.</p>

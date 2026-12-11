@@ -14,7 +14,7 @@ import { Field, Section, inputClass } from '@/components/admin/settings/settings
 export const secondaryButton =
   'inline-flex min-h-11 items-center justify-center gap-2 px-4 rounded-lg border border-zinc-700 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red'
 
-const platformLabel = (p: CampaignPlatform) => (p === 'whatsapp' ? 'WhatsApp' : SOCIAL_PLATFORMS[p].label)
+export const platformLabel = (p: CampaignPlatform) => (p === 'whatsapp' ? 'WhatsApp' : SOCIAL_PLATFORMS[p].label)
 
 /** Copies with toast feedback; an insecure context or denied permission only shows an error. */
 export async function copyText(text: string, what: string) {

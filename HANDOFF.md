@@ -25,6 +25,12 @@ STATUS: IN PROGRESS
   - APIs: `/api/admin/marketing/faqs`, `faqs/[id]`, `faqs/reorder`, `faqs/starter`, `visibility-audit` — all `requireMarketing` first.
   - Verified: tsc 0, eslint 0 on touched files, vitest 2066/2066, next build 0; local browser check of robots/llms/admin pages at 375/768/desktop zero overflow. Playwright suite NOT run.
   - Owner to-do on prod: confirm `NEXT_PUBLIC_SITE_URL` = https://newchickentime.com (audit flags mismatch), fill business summary/service areas, add/publish FAQs, re-run audit.
+- **Part 3 shipped (AI Marketing Assistant, DeepInfra).** No migration. Admin-only; no storefront AI.
+  - `lib/ai/deepinfra.ts` (server-only fetch to DeepInfra OpenAI endpoint, 25s abort, max_tokens 800, fence-tolerant `extractJson`, `isDeepInfraConfigured`; env `DEEPINFRA_API_KEY`, optional `DEEPINFRA_MODEL`, default Llama-3.3-70B-Instruct-Turbo). `lib/ai/marketing-prompts.ts` (pure: facts block, no-invention rules, input/reply validation). `lib/ai/marketing-context-server.ts` (live store/marketing settings, boosted deals + menu).
+  - APIs (all `requireMarketing` first, covered by the route sweep): `GET /api/admin/marketing/ai/status`, `POST ai/social-post`, `POST ai/seo-draft`. Missing key → 503 calm message; timeouts 504; bad reply 502. Nothing is saved by AI routes.
+  - UI: "AI social post writer" card under Promo link & QR on `/admin/marketing` (deal/menu item + platform + tone + goal → editable fields → Copy post, optional tracked link). "Draft with AI" on Meta tags, GEO summary, FAQ manager (drafts → "Review & add" editor). Unset key → "AI Assistant ready — add DEEPINFRA_API_KEY…" note, buttons disabled.
+  - Footer/contact hours part of the brief was already done in `cc321e99` (no change).
+  - Owner to-do: add `DEEPINFRA_API_KEY` in Vercel env (Production) and redeploy. Admin E2E + live DeepInfra call NOT run (no E2E creds/key locally).
 - Known leftovers (accepted): AddToCart missed on hard load to /order after builder pages; Purchase retry cap 10s; GTM-only needs History Change trigger; TikTok history auto-tracking unverified.
 
 ## Goal

@@ -32,9 +32,11 @@ export function MarketingTabs({
   storePhone,
   storeEmail,
   faqs,
+  aiEnabled = false,
 }: {
   initial: MarketingSettings
   faqs: MarketingFaq[]
+  aiEnabled?: boolean
   storeHours: BusinessHours | null
   storeAddress: string | null
   storePhone: string | null
@@ -116,8 +118,8 @@ export function MarketingTabs({
                       ))}
                     </ul>
                   </nav>
-                  <SeoGeoForm initial={initial} />
-                  <FaqManager initial={faqs} legacyCount={initial.faq.length} />
+                  <SeoGeoForm initial={initial} aiEnabled={aiEnabled} />
+                  <FaqManager initial={faqs} legacyCount={initial.faq.length} aiEnabled={aiEnabled} />
                 </div>
               )}
               {tab === 'business' && (
