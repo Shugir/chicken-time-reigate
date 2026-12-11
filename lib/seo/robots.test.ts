@@ -28,6 +28,11 @@ describe('buildRobots', () => {
     expect(google?.allow).toEqual(['/feeds/google-merchant.xml'])
   })
 
+  it('allows the refund policy page', () => {
+    const rules = buildRobots({ siteUrl: 'https://x.test', extraDisallow: ['/refund'] }).rules as Array<{ allow?: string[] }>
+    expect(rules[0].allow).toContain('/refund-policy')
+  })
+
   it('disallows every private area, including dispatch and the bare /api', () => {
     expect(star(buildRobots(base)).disallow).toEqual(expect.arrayContaining([
       '/admin', '/kitchen', '/dispatch', '/driver', '/api', '/account', '/checkout',

@@ -24,6 +24,7 @@ export const STATIC_ROUTES: StaticRoute[] = [
   { path: '/allergens', changeFrequency: 'monthly', priority: 0.5 },
   { path: '/privacy',  changeFrequency: 'yearly',  priority: 0.3 },
   { path: '/terms',    changeFrequency: 'yearly',  priority: 0.3 },
+  { path: '/refund-policy', changeFrequency: 'yearly', priority: 0.3 },
   { path: '/cookies',  changeFrequency: 'yearly',  priority: 0.3 },
 ]
 

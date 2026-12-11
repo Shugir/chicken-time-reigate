@@ -27,7 +27,7 @@ export const PRIVATE_DISALLOW = [
 ]
 
 /** Public pages named explicitly so a broad extra rule cannot hide them. */
-export const PUBLIC_ALLOW = ['/', '/deals', '/order', '/about', '/contact', '/llms.txt', MERCHANT_FEED_PATH]
+export const PUBLIC_ALLOW = ['/', '/deals', '/order', '/about', '/contact', '/refund-policy', '/llms.txt', MERCHANT_FEED_PATH]
 
 /** Search and answer engines that cite and link back to the site. */
 export const AI_SEARCH_BOTS = ['OAI-SearchBot', 'PerplexityBot', 'Claude-SearchBot', 'Googlebot', 'Bingbot']

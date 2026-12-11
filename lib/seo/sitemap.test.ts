@@ -97,6 +97,6 @@ describe('STATIC_ROUTES', () => {
 
   it('contains the legal and informational pages', () => {
     const paths = STATIC_ROUTES.map((r) => r.path)
-    expect(paths).toEqual(expect.arrayContaining(['/', '/order', '/deals', '/about', '/contact', '/allergens', '/privacy', '/terms', '/cookies']))
+    expect(paths).toEqual(expect.arrayContaining(['/', '/order', '/deals', '/about', '/contact', '/allergens', '/privacy', '/terms', '/refund-policy', '/cookies']))
   })
 })

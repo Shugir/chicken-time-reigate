@@ -107,6 +107,7 @@ export function Footer() {
           <div className="flex flex-wrap items-center justify-center gap-x-5">
             <Link href="/privacy"   className="hover:text-white/60 transition-colors">Privacy</Link>
             <Link href="/terms"     className="hover:text-white/60 transition-colors">Terms</Link>
+            <Link href="/refund-policy" className="hover:text-white/60 transition-colors">Refund Policy</Link>
             <Link href="/allergens" className="hover:text-white/60 transition-colors">Allergens</Link>
             {hasTracking && (
               <button
