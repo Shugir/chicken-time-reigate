@@ -73,6 +73,18 @@ export const GROUP_LABELS: Record<AuditGroup, string> = {
 const SEO_PAGE = '/admin/marketing/seo'
 const SOCIAL_PAGE = '/admin/marketing'
 const STORE_SETTINGS = '/admin/settings'
+/** The Menu Manager is the admin index; there is no /admin/menu list page. */
+const MENU_PAGE = '/admin'
+const DEALS_PAGE = '/admin/deals'
+
+/** "A, B, C, D, E and 4 more": enough names to act on without flooding the card. */
+export function nameList(names: string[], max = 5): string {
+  if (names.length <= max) return names.join(', ')
+  return `${names.slice(0, max).join(', ')} and ${names.length - max} more`
+}
+
+/** A feed item's name, marked when it is a deal (deals and menu items can share a name). */
+export const feedItemName = (x: FeedSkip) => (x.kind === 'deal' ? `${x.name} (deal)` : x.name)
 
 type RobotsRule = { userAgent?: string | string[]; allow?: string | string[]; disallow?: string | string[] }
 const asList = (v: string | string[] | undefined) => (v == null ? [] : Array.isArray(v) ? v : [v])
@@ -134,14 +146,20 @@ export function runVisibilityAudit(input: AuditInput, now: Date = new Date()): A
   if (feed) {
     const included = feed.products + feed.deals
     const gaps = feed.skipped.length + feed.missingDescription.length
+    const noPhoto = feed.skipped.filter((x) => x.reason === 'image').map(feedItemName)
+    const noPrice = feed.skipped.filter((x) => x.reason === 'price').map(feedItemName)
+    const onlyDeals = feed.missingDescription.length === 0 && feed.skipped.length > 0 && feed.skipped.every((x) => x.kind === 'deal')
     add({ id: 'merchant-feed', group: 'seo', label: 'Google Merchant Center feed',
       status: included === 0 ? 'action' : gaps === 0 ? 'pass' : 'warning',
-      detail: included === 0
+      detail: (included === 0
         ? 'The product feed is live but empty: no published item has both a price and a photo.'
-        : `${feed.products} menu items and ${feed.deals} deals in the feed.`
-          + (feed.skipped.length ? ` ${feed.skipped.length} left out (no photo or no price).` : '')
-          + (feed.missingDescription.length ? ` ${feed.missingDescription.length} have no description.` : ''),
-      fixHref: '/admin/menu', fixLabel: 'Open menu' })
+        : `${feed.products} menu items and ${feed.deals} deals in the feed.`)
+        + (noPhoto.length ? ` Left out, no photo (${noPhoto.length}): ${nameList(noPhoto)}.` : '')
+        + (noPrice.length ? ` Left out, no fixed price (${noPrice.length}): ${nameList(noPrice)}.` : '')
+        + (feed.missingDescription.length
+          ? ` No description (${feed.missingDescription.length}): ${nameList(feed.missingDescription)}.`
+          : ''),
+      fixHref: onlyDeals ? DEALS_PAGE : MENU_PAGE, fixLabel: onlyDeals ? 'Open Deals' : 'Open Menu Manager' })
   }
 
   // ── AEO ────────────────────────────────────────────────────────────────────
@@ -166,7 +184,7 @@ export function runVisibilityAudit(input: AuditInput, now: Date = new Date()): A
     detail: input.menuItemCount > 0
       ? `The /order page publishes ${input.menuItemCount} available menu items as Menu / MenuItem data.`
       : 'No available menu items, so the Menu structured data is empty.',
-    fixHref: '/admin/menu', fixLabel: 'Open menu' })
+    fixHref: MENU_PAGE, fixLabel: 'Open Menu Manager' })
 
   // ── GEO / AI ───────────────────────────────────────────────────────────────
   const blockedSearch = AI_SEARCH_BOTS.filter((bot) => blocksAll(rulesFor(input.robots, bot)))

@@ -108,3 +108,17 @@ describe('merchant feed check', () => {
     expect(runVisibilityAudit({ ...input(), merchantFeed: { ...feed, products: 0, deals: 0 } }).checks.find((c) => c.id === 'merchant-feed')?.status).toBe('action')
   })
 })
+
+describe('merchant feed check names the items to fix', () => {
+  it('lists up to 5 names then "and N more", for photos and descriptions', async () => {
+    const { nameList } = await import('./visibility-audit')
+    expect(nameList(['A', 'B'])).toBe('A, B')
+    expect(nameList(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe('A, B, C, D, E and 2 more')
+    const skipped = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'].map((name) => ({ kind: 'item' as const, name, reason: 'image' as const }))
+    const r = runVisibilityAudit(input({ merchantFeed: { url: 'u', products: 82, deals: 0, skipped, missingDescription: ['3 Strips', 'Half Peri'] } }))
+    const c = r.checks.find((x) => x.id === 'merchant-feed')!
+    expect(c.detail).toContain('Left out, no photo (6): W1, W2, W3, W4, W5 and 1 more.')
+    expect(c.detail).toContain('No description (2): 3 Strips, Half Peri.')
+    expect(c.fixHref).toBe('/admin')
+  })
+})

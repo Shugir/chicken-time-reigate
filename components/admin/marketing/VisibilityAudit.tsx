@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Loader2, RefreshCw, XCircle } from 'lucide-react'
-import { GROUP_LABELS, type AuditGroup, type AuditResult, type AuditStatus } from '@/lib/marketing/visibility-audit'
+import { GROUP_LABELS, feedItemName, type AuditGroup, type AuditResult, type AuditStatus } from '@/lib/marketing/visibility-audit'
 import { CANONICAL_SITE_URL, MERCHANT_FEED_PATH } from '@/lib/seo/site-config'
 import { StatusBadge, type Tone } from '@/components/admin/settings/settings-ui'
 
@@ -71,8 +71,8 @@ export function VisibilityAudit({ initial }: { initial: AuditResult }) {
   }
 
   const feed = result.merchantFeed
-  const skippedImage = feed?.skipped.filter((x) => x.reason === 'image').map((x) => x.name) ?? []
-  const skippedPrice = feed?.skipped.filter((x) => x.reason === 'price').map((x) => x.name) ?? []
+  const skippedImage = feed?.skipped.filter((x) => x.reason === 'image').map(feedItemName) ?? []
+  const skippedPrice = feed?.skipped.filter((x) => x.reason === 'price').map(feedItemName) ?? []
   const action = result.checks.filter((c) => c.status === 'action').length
   const warnings = result.checks.filter((c) => c.status === 'warning').length
   const ranAt = new Date(result.generatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' })
@@ -182,6 +182,10 @@ export function VisibilityAudit({ initial }: { initial: AuditResult }) {
                 {feed.missingDescription.length > 0 && (
                   <p><span className="font-semibold text-amber-300">No description, a generic one is used ({feed.missingDescription.length}):</span> {feed.missingDescription.join(', ')}</p>
                 )}
+                <p className="flex flex-wrap gap-x-4">
+                  <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold text-brand-red hover:underline">Open Menu Manager</Link>
+                  <Link href="/admin/deals" className="inline-flex min-h-11 items-center font-semibold text-brand-red hover:underline">Open Deals</Link>
+                </p>
               </div>
             )}
           </>
