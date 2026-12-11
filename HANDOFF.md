@@ -1,5 +1,13 @@
 STATUS: IN PROGRESS
 
+## Latest session (2026-12-11) — all pushed to master, Vercel auto-deploys
+- **`cc321e99` Overnight opening hours.** One Europe/London helper in `lib/store-status.ts` (`openShiftAt`, `isOvernight`, `validateBusinessHours`, `groupHours`); yesterday's past-midnight shift honoured. Checkout scheduled slots via `generateScheduleSlots` / `validateScheduledFor` (`lib/utils/schedule-utils.ts`). Admin settings allow close < open ("Next day" badge), reject open === close. Footer + /contact read grouped hours from `store_settings` (fake fallbacks removed); llms.txt adds "(next day)". Owner to-do: prod hours still 00:00–23:59 every day.
+- **`cbdb2c26` Google Merchant Center feed** at `/feeds/google-merchant.xml` (`lib/seo/merchant-feed.ts` pure, `merchant-feed-server.ts`, route in `app/feeds/google-merchant.xml/`). RSS 2.0 + `g:`; storefront Price Booster prices; skips no-https-photo (stock `FALLBACK_IMG` counts as none) and £0; links items to `/order`, deals to `/deals` (detail pages are client-rendered). 503 on DB error. robots allows it even when AI search bots blocked. Visibility page has feed card + `merchant-feed` audit check. Brand = `SITE_NAME` (no store-name column). Locally 82 items in, 32 deals out (no real photos), 3 items without description.
+- **`77b53ab8` `/refund-policy`** (`components/legal/RefundPolicyContent.tsx`): no returns on fresh food, cancel before kitchen accepts, missing/wrong items same day, Stripe refunds 5–10 working days. Contact from store settings (marketing overrides first). Footer link, sitemap, robots. Shop should review wording before Merchant Center review.
+- **`a03c9080` Audit link fix.** Menu Manager is `/admin` (no `/admin/menu` page). Audit Fix links now `/admin` or `/admin/deals`; merchant check names up to 5 items per reason + "and N more". Regression test `lib/marketing/visibility-audit-links.test.ts` checks every `/admin` link maps to `app/**/page.tsx`.
+- Gate at `a03c9080`: tsc 0, eslint 0 on touched files, vitest 2120/2120, next build 0. Playwright NOT run this session.
+- Uncommitted, deliberately: `.impeccable/config.json` (hook false-positive suppression), plus the long-standing local-only files listed under Blockers.
+
 ## Current: Marketing Tools (2026-12-10)
 - **Part 1 LIVE.** Commits 7dfe62bf..52dfeea2 pushed to master; Vercel prod `dpl_6wSDsFkmNsJH5gZpHfN2hCCzSVFq` READY (52dfeea2). Migration `supabase/migrations/20261224000000_marketing_tools.sql` applied to prod by user.
   - Sidebar "Marketing Tools" (after Reports, before Access): `/admin/marketing` (Social & Tracking), `/admin/marketing/seo` (existing SEO + Business tabs), `/admin/marketing/visibility` (shell).
