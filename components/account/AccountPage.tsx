@@ -24,6 +24,7 @@ import { ProfileForm } from '@/components/account/ProfileForm'
 import { AddressBook, type AccountAddress, type AddressDraft } from '@/components/account/AddressBook'
 import { AccountSecurity } from '@/components/account/AccountSecurity'
 import { EmptyState, SectionHeading } from '@/components/account/ui'
+import { resetRedirectUrl } from '@/lib/auth/password-reset'
 import {
   parseTab,
   type Order,
@@ -376,7 +377,7 @@ export default function AccountPage() {
   async function handlePasswordReset() {
     if (!user?.email) return
     setResetLoading(true)
-    await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/account` })
+    await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: resetRedirectUrl(window.location.origin) })
     setResetSent(true)
     setResetLoading(false)
     toast.success('Reset email sent. Check your inbox.')

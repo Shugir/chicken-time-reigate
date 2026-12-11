@@ -47,6 +47,8 @@ const ALWAYS_ALLOWED_PREFIXES = [
 const ALWAYS_ALLOWED_EXACT = new Set([
   '/maintenance',
   '/sign-in',
+  '/forgot-password',
+  '/reset-password',
   '/favicon.ico',
   '/robots.txt',
   '/sitemap.xml',

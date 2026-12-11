@@ -75,6 +75,8 @@ describe('maintenance gate — shop closed', () => {
   it.each([
     '/maintenance',
     '/sign-in',
+    '/forgot-password',
+    '/reset-password',
     '/auth/callback',
     '/api/auth/signout',
     '/api/store-settings',

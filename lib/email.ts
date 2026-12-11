@@ -188,7 +188,7 @@ export function buildStaffAddedHtml(m: StaffAddedMessage): string {
   return `<p>Hi ${escapeHtml(m.name?.trim() || 'there')},</p>
 <p>You have been added as staff (<strong>${escapeHtml(m.roleLabel)}</strong>) at Chicken Time Reigate.</p>
 <p>Open the ${escapeHtml(m.portalLabel)}: <a href="${portal}">${portal}</a></p>
-<p>Sign in at <a href="${signIn}">${signIn}</a> with your existing email and password. Forgotten it? Use Forgot Password on the sign-in page.</p>
+<p>Sign in at <a href="${signIn}">${signIn}</a> with your existing email and password. Forgotten it? Use Forgot Password: <a href="${SITE}/forgot-password">${SITE}/forgot-password</a></p>
 <p>Your customer account and past orders are unchanged.</p>
 <hr><p style="color:#9ca3af;font-size:12px;">Chicken Time &middot; Reigate &middot; Surrey</p>`
 }

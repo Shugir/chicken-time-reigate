@@ -23,6 +23,8 @@ export const PRIVATE_DISALLOW = [
   '/api/',
   '/sign-in',
   '/sign-up',
+  '/forgot-password',
+  '/reset-password',
   '/track',
 ]
 

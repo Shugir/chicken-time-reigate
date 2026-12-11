@@ -11,7 +11,7 @@ describe('buildStaffAddedHtml', () => {
     expect(html).toContain('Chicken Time Reigate')
     expect(html).toContain('href="https://newchickentime.com/driver"')
     expect(html).toContain('existing email and password')
-    expect(html).toContain('Forgot Password')
+    expect(html).toContain('href="https://newchickentime.com/forgot-password"')
     expect(html).toContain('Hi Jo &lt;i&gt;,')
   })
 })
