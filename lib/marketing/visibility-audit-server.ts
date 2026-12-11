@@ -10,20 +10,39 @@ import { buildRobots } from '@/lib/seo/robots'
 import { buildSitemapEntries } from '@/lib/seo/sitemap'
 import { buildLlmsTxt } from '@/lib/seo/llms-txt'
 import { fullAddress, loadLlmsInput } from '@/lib/seo/llms-txt-server'
-import { runVisibilityAudit, type AuditResult } from './visibility-audit'
+import { buildFeedSummary } from '@/lib/seo/merchant-feed'
+import { loadMerchantFeedInput } from '@/lib/seo/merchant-feed-server'
+import { MERCHANT_FEED_PATH } from '@/lib/seo/site-config'
+import { runVisibilityAudit, type AuditResult, type MerchantFeedStatus } from './visibility-audit'
 
 async function getMaintenanceMode(): Promise<boolean> {
   const { data } = await supabaseAdmin.from('store_settings').select('maintenance_mode').eq('id', 1).maybeSingle()
   return data?.maintenance_mode === true
 }
 
+async function getMerchantFeedStatus(siteUrl: string): Promise<MerchantFeedStatus | undefined> {
+  try {
+    const summary = buildFeedSummary(await loadMerchantFeedInput())
+    return {
+      url: `${siteUrl}${MERCHANT_FEED_PATH}`,
+      products: summary.products.filter((p) => p.id.startsWith('item-')).length,
+      deals: summary.products.filter((p) => p.id.startsWith('deal-')).length,
+      skipped: summary.skipped,
+      missingDescription: summary.missingDescription,
+    }
+  } catch {
+    return undefined
+  }
+}
+
 export async function collectVisibilityAudit(): Promise<AuditResult> {
   const siteUrl = getSiteUrl()
-  const [settings, store, maintenanceMode, sections] = await Promise.all([
+  const [settings, store, maintenanceMode, sections, merchantFeed] = await Promise.all([
     getMarketingSettings(),
     getStoreBasics(),
     getMaintenanceMode().catch(() => false),
     getDealTree().catch(() => []),
+    getMerchantFeedStatus(siteUrl),
   ])
   const llms = await loadLlmsInput(settings, store, siteUrl)
   const identity = resolveBusinessIdentity(settings, store)
@@ -45,5 +64,6 @@ export async function collectVisibilityAudit(): Promise<AuditResult> {
     llmsTxt: settings.llms_txt_enabled ? buildLlmsTxt(llms.input) : null,
     menuItemCount: llms.menuItemCount,
     publishedFaqCount: llms.publishedFaqCount,
+    merchantFeed,
   })
 }

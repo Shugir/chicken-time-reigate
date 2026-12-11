@@ -11,6 +11,9 @@ const FALLBACK = 'http://localhost:3000'
 /** The live storefront's canonical origin. The visibility audit checks against it. */
 export const CANONICAL_SITE_URL = 'https://newchickentime.com'
 
+/** Google Merchant Center product feed, fetched on a schedule. */
+export const MERCHANT_FEED_PATH = '/feeds/google-merchant.xml'
+
 export function getSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim()
   // A production deploy with the variable missing must still emit the real

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Loader2, RefreshCw, XCircle } from 'lucide-react'
 import { GROUP_LABELS, type AuditGroup, type AuditResult, type AuditStatus } from '@/lib/marketing/visibility-audit'
-import { CANONICAL_SITE_URL } from '@/lib/seo/site-config'
+import { CANONICAL_SITE_URL, MERCHANT_FEED_PATH } from '@/lib/seo/site-config'
 import { StatusBadge, type Tone } from '@/components/admin/settings/settings-ui'
 
 const STATUS: Record<AuditStatus, { label: string; tone: Tone; icon: typeof CheckCircle2; color: string }> = {
@@ -12,6 +12,8 @@ const STATUS: Record<AuditStatus, { label: string; tone: Tone; icon: typeof Chec
   warning: { label: 'Warning',       tone: 'warn', icon: AlertTriangle, color: 'text-amber-400' },
   action:  { label: 'Action needed', tone: 'bad',  icon: XCircle,       color: 'text-red-400' },
 }
+
+const FEED_URL = `${CANONICAL_SITE_URL}${MERCHANT_FEED_PATH}`
 
 const GROUP_ORDER: AuditGroup[] = ['seo', 'aeo', 'geo', 'social']
 
@@ -68,6 +70,9 @@ export function VisibilityAudit({ initial }: { initial: AuditResult }) {
     }
   }
 
+  const feed = result.merchantFeed
+  const skippedImage = feed?.skipped.filter((x) => x.reason === 'image').map((x) => x.name) ?? []
+  const skippedPrice = feed?.skipped.filter((x) => x.reason === 'price').map((x) => x.name) ?? []
   const action = result.checks.filter((c) => c.status === 'action').length
   const warnings = result.checks.filter((c) => c.status === 'warning').length
   const ranAt = new Date(result.generatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' })
@@ -140,6 +145,50 @@ export function VisibilityAudit({ initial }: { initial: AuditResult }) {
           </ul>
         </section>
       ))}
+
+      {/* Google Merchant Center feed */}
+      <section aria-labelledby="merchant-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-6 space-y-4">
+        <div>
+          <h2 id="merchant-title" className="text-base font-bold text-white">Google Merchant Center feed</h2>
+          <p className="mt-0.5 text-sm text-zinc-400">
+            In Merchant Center choose Add products from a file, then Scheduled fetch, and paste this URL. Prices match the live menu, Price Booster included.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-950/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <code className="min-w-0 break-all text-sm text-zinc-200">{FEED_URL}</code>
+          <div className="flex shrink-0 gap-2">
+            <CopyButton text={FEED_URL} label="feed URL" />
+            <a href={MERCHANT_FEED_PATH} target="_blank" rel="noopener noreferrer"
+              className={`${button} border border-zinc-700 text-zinc-200 hover:bg-zinc-800`}>
+              Open XML <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          </div>
+        </div>
+        {feed ? (
+          <>
+            <p className="text-sm text-zinc-300">
+              <span className="font-bold text-white tabular-nums">{feed.products}</span> menu items and{' '}
+              <span className="font-bold text-white tabular-nums">{feed.deals}</span> deals are in the feed.
+            </p>
+            {skippedImage.length + skippedPrice.length + feed.missingDescription.length > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-zinc-300 space-y-2">
+                {skippedImage.length > 0 && (
+                  <p><span className="font-semibold text-amber-300">Left out, no photo ({skippedImage.length}):</span> {skippedImage.join(', ')}</p>
+                )}
+                {skippedPrice.length > 0 && (
+                  <p><span className="font-semibold text-amber-300">Left out, no fixed price ({skippedPrice.length}):</span> {skippedPrice.join(', ')}</p>
+                )}
+                {feed.missingDescription.length > 0 && (
+                  <p><span className="font-semibold text-amber-300">No description, a generic one is used ({feed.missingDescription.length}):</span> {feed.missingDescription.join(', ')}</p>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <p role="status" className="text-sm text-amber-300">Could not read the feed contents just now. Re-run the audit to try again.</p>
+        )}
+      </section>
 
       {/* Verify externally */}
       <section aria-labelledby="verify-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-6 space-y-5">

@@ -13,6 +13,7 @@ import { toOpeningHours } from '@/lib/seo/jsonld'
 import { splitList, type MarketingSettings } from '@/lib/marketing-settings'
 import { toPublicMarketing } from '@/lib/marketing/public'
 import type { BusinessHours } from '@/lib/store-status'
+import type { FeedSkip } from '@/lib/seo/merchant-feed'
 
 export type AuditStatus = 'pass' | 'warning' | 'action'
 export type AuditGroup = 'seo' | 'aeo' | 'geo' | 'social'
@@ -41,6 +42,16 @@ export interface AuditInput {
   llmsTxt:        string | null
   menuItemCount:  number
   publishedFaqCount: number
+  /** Google Merchant Center feed contents; the check is left out when absent. */
+  merchantFeed?:  MerchantFeedStatus
+}
+
+export interface MerchantFeedStatus {
+  url:      string
+  products: number
+  deals:    number
+  skipped:  FeedSkip[]
+  missingDescription: string[]
 }
 
 export interface AuditResult {
@@ -49,6 +60,7 @@ export interface AuditResult {
   total:   number
   groups:  Record<AuditGroup, { passed: number; total: number }>
   generatedAt: string
+  merchantFeed?: MerchantFeedStatus
 }
 
 export const GROUP_LABELS: Record<AuditGroup, string> = {
@@ -117,6 +129,20 @@ export function runVisibilityAudit(input: AuditInput, now: Date = new Date()): A
       ? 'robots.txt blocks admin, kitchen, dispatch, driver, account and API routes.'
       : `robots.txt does not block: ${privateMissing.join(', ')}.`,
     fixHref: null })
+
+  const feed = input.merchantFeed
+  if (feed) {
+    const included = feed.products + feed.deals
+    const gaps = feed.skipped.length + feed.missingDescription.length
+    add({ id: 'merchant-feed', group: 'seo', label: 'Google Merchant Center feed',
+      status: included === 0 ? 'action' : gaps === 0 ? 'pass' : 'warning',
+      detail: included === 0
+        ? 'The product feed is live but empty: no published item has both a price and a photo.'
+        : `${feed.products} menu items and ${feed.deals} deals in the feed.`
+          + (feed.skipped.length ? ` ${feed.skipped.length} left out (no photo or no price).` : '')
+          + (feed.missingDescription.length ? ` ${feed.missingDescription.length} have no description.` : ''),
+      fixHref: '/admin/menu', fixLabel: 'Open menu' })
+  }
 
   // ── AEO ────────────────────────────────────────────────────────────────────
   const faqs = input.publishedFaqCount
@@ -212,6 +238,7 @@ export function runVisibilityAudit(input: AuditInput, now: Date = new Date()): A
   }
 
   return {
+    merchantFeed: input.merchantFeed,
     checks,
     passed: checks.filter((c) => c.status === 'pass').length,
     total: checks.length,

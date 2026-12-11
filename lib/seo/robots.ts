@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { MERCHANT_FEED_PATH } from './site-config'
 
 export interface RobotsInput {
   siteUrl:       string
@@ -26,7 +27,7 @@ export const PRIVATE_DISALLOW = [
 ]
 
 /** Public pages named explicitly so a broad extra rule cannot hide them. */
-export const PUBLIC_ALLOW = ['/', '/deals', '/order', '/about', '/contact', '/llms.txt']
+export const PUBLIC_ALLOW = ['/', '/deals', '/order', '/about', '/contact', '/llms.txt', MERCHANT_FEED_PATH]
 
 /** Search and answer engines that cite and link back to the site. */
 export const AI_SEARCH_BOTS = ['OAI-SearchBot', 'PerplexityBot', 'Claude-SearchBot', 'Googlebot', 'Bingbot']
@@ -53,7 +54,8 @@ export function buildRobots(input: RobotsInput): MetadataRoute.Robots {
   return {
     rules: [
       { userAgent: '*', ...open },
-      { userAgent: AI_SEARCH_BOTS, ...(allowSearch ? open : blocked) },
+      // Googlebot fetches the Merchant Center feed, so it stays reachable even when search is blocked.
+      { userAgent: AI_SEARCH_BOTS, ...(allowSearch ? open : { allow: [MERCHANT_FEED_PATH], disallow: '/' }) },
       { userAgent: AI_TRAINING_BOTS, ...(allowTraining ? open : blocked) },
     ],
     sitemap: `${input.siteUrl}/sitemap.xml`,

@@ -91,3 +91,20 @@ describe('runVisibilityAudit', () => {
     expect(Object.values(r.groups).reduce((n, g) => n + g.total, 0)).toBe(r.total)
   })
 })
+
+describe('merchant feed check', () => {
+  const feed = { url: 'https://newchickentime.com/feeds/google-merchant.xml', products: 10, deals: 2, skipped: [], missingDescription: [] }
+
+  it('is absent without feed data and passes with a complete feed', () => {
+    expect(runVisibilityAudit(input()).checks.some((c) => c.id === 'merchant-feed')).toBe(false)
+    const r = runVisibilityAudit({ ...input(), merchantFeed: feed })
+    expect(r.checks.find((c) => c.id === 'merchant-feed')?.status).toBe('pass')
+    expect(r.merchantFeed).toEqual(feed)
+  })
+
+  it('warns about skipped or undescribed items and flags an empty feed', () => {
+    const skipped = [{ kind: 'item' as const, name: 'Dip', reason: 'image' as const }]
+    expect(runVisibilityAudit({ ...input(), merchantFeed: { ...feed, skipped } }).checks.find((c) => c.id === 'merchant-feed')?.status).toBe('warning')
+    expect(runVisibilityAudit({ ...input(), merchantFeed: { ...feed, products: 0, deals: 0 } }).checks.find((c) => c.id === 'merchant-feed')?.status).toBe('action')
+  })
+})

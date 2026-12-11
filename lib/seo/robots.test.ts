@@ -19,6 +19,15 @@ describe('buildRobots', () => {
     )
   })
 
+  it('allows the Google Merchant Center feed for every open group, and for Googlebot even when search is blocked', () => {
+    const open = buildRobots({ siteUrl: 'https://x.test', extraDisallow: [] })
+    const rules = open.rules as Array<{ userAgent: string | string[]; allow?: string | string[] }>
+    expect(rules[0].allow).toContain('/feeds/google-merchant.xml')
+    const shut = buildRobots({ siteUrl: 'https://x.test', extraDisallow: [], allowAiSearch: false })
+    const google = (shut.rules as typeof rules).find((r) => Array.isArray(r.userAgent) && r.userAgent.includes('Googlebot'))
+    expect(google?.allow).toEqual(['/feeds/google-merchant.xml'])
+  })
+
   it('disallows every private area, including dispatch and the bare /api', () => {
     expect(star(buildRobots(base)).disallow).toEqual(expect.arrayContaining([
       '/admin', '/kitchen', '/dispatch', '/driver', '/api', '/account', '/checkout',
