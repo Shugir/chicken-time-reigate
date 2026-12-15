@@ -17,6 +17,8 @@ type AudioCtor = new () => AudioContext
 
 let context: AudioContext | null = null
 let unlocked = false
+/** Set by a gesture handler we own: the fallback where navigator.userActivation is missing. */
+let gestureSeen = false
 /** WeakSet so a lost reference to the window does not keep it alive. */
 let listeningOn: Window | null = null
 
@@ -26,8 +28,33 @@ function ctor(): AudioCtor | null {
   return w.AudioContext ?? w.webkitAudioContext ?? null
 }
 
-/** The shared context, created on first use. Null when Web Audio is unavailable. */
+/**
+ * The shared context, or null when none exists yet. Never creates one: browsers log an
+ * autoplay warning for every AudioContext created (or resumed) before a user gesture, so
+ * creation happens only in unlockAudio once the page has been activated.
+ */
 export function getAudioContext(): AudioContext | null {
+  return context
+}
+
+/** True when this browser has Web Audio at all. */
+export function audioSupported(): boolean {
+  return ctor() !== null
+}
+
+/**
+ * Has the page had a user gesture yet? navigator.userActivation where the browser has
+ * it; otherwise only a gesture we saw ourselves. Creating or resuming audio before this
+ * is what floods the console with "The AudioContext was not allowed to start".
+ */
+function pageActivated(): boolean {
+  if (gestureSeen) return true
+  if (typeof navigator === 'undefined') return false
+  const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
+  return ua?.hasBeenActive === true
+}
+
+function createContext(): AudioContext | null {
   if (context) return context
   const Ctor = ctor()
   if (!Ctor) return null
@@ -45,11 +72,13 @@ export function isAudioUnlocked(): boolean {
 }
 
 /**
- * Called from a user gesture (and on mount/return). Resumes the shared context rather
- * than creating another, so navigating never strands the alarm on a dead one.
+ * Creates (once) and resumes the shared context, but only after the page has had a user
+ * gesture. Safe to call from mount effects, polls and Realtime callbacks: before the
+ * first gesture it does nothing at all, so the console stays clean.
  */
 export function unlockAudio(): void {
-  const ctx = getAudioContext()
+  if (!pageActivated()) return
+  const ctx = createContext()
   if (!ctx) return
   if (ctx.state === 'running') {
     unlocked = true
@@ -58,6 +87,12 @@ export function unlockAudio(): void {
   Promise.resolve(ctx.resume?.())
     .then(() => { unlocked = ctx.state === 'running' })
     .catch(() => { unlocked = false })
+}
+
+/** For click handlers (Start Shift, Sound On): this call is itself the gesture. */
+export function unlockAudioFromGesture(): void {
+  gestureSeen = true
+  unlockAudio()
 }
 
 /**
@@ -70,37 +105,47 @@ export function attachGestureUnlock(win: Window = window): () => void {
   listeningOn = win
   const opts = { capture: true, passive: true } as const
 
-  const onGesture = () => unlockAudio()
-  // Re-resume when the tab is shown again: browsers suspend background tabs.
+  // Only events that count as user activation: touchstart and pointerdown do not, and
+  // creating audio in them is exactly what logs the autoplay warning on phones.
+  const onGesture = () => { if (!unlocked) unlockAudioFromGesture() }
+  // Re-resume when the tab is shown again: browsers suspend background tabs. Only an
+  // existing context, and unlockAudio itself waits for activation.
   const onVisible = () => {
-    if (win.document?.visibilityState === 'visible') unlockAudio()
+    if (win.document?.visibilityState === 'visible' && context) unlockAudio()
   }
 
-  win.addEventListener('pointerdown', onGesture, opts)
+  win.addEventListener('pointerup', onGesture, opts)
   win.addEventListener('keydown', onGesture, opts)
-  win.addEventListener('touchstart', onGesture, opts)
   win.addEventListener('click', onGesture, opts)
   win.document?.addEventListener('visibilitychange', onVisible)
 
   return () => {
-    win.removeEventListener('pointerdown', onGesture, opts)
+    win.removeEventListener('pointerup', onGesture, opts)
     win.removeEventListener('keydown', onGesture, opts)
-    win.removeEventListener('touchstart', onGesture, opts)
     win.removeEventListener('click', onGesture, opts)
     win.document?.removeEventListener('visibilitychange', onVisible)
     if (listeningOn === win) listeningOn = null
   }
 }
 
-/** Plays a cue through the shared context. False when audio cannot play right now. */
-export function fireCue(cue: AlertCue): boolean {
-  const ctx = getAudioContext()
-  if (!ctx) return false
-  // A context the browser suspended must be nudged, but a cue still needs a gesture to
-  // be heard; unlocking is the caller's job, this just tries.
-  if (ctx.state === 'suspended') {
+/**
+ * The context to play through, or null to skip the sound quietly: no gesture yet means
+ * no context, and nothing is created or resumed here. A context the browser suspended
+ * after activation is nudged back.
+ */
+function playableContext(): AudioContext | null {
+  const ctx = context
+  if (!ctx) return null
+  if (ctx.state === 'suspended' && pageActivated()) {
     Promise.resolve(ctx.resume?.()).catch(() => {})
   }
+  return ctx
+}
+
+/** Plays a cue through the shared context. False when audio cannot play right now. */
+export function fireCue(cue: AlertCue): boolean {
+  const ctx = playableContext()
+  if (!ctx) return false
   try {
     playCue(ctx, cue)
     return true
@@ -115,11 +160,8 @@ export function fireCue(cue: AlertCue): boolean {
  * AudioContext, which is exactly how the kitchen alarm once rang into nothing.
  */
 export function fireTones(tones: AlertTone[], gain: number): boolean {
-  const ctx = getAudioContext()
+  const ctx = playableContext()
   if (!ctx) return false
-  if (ctx.state === 'suspended') {
-    Promise.resolve(ctx.resume?.()).catch(() => {})
-  }
   try {
     const start = ctx.currentTime
     for (const tone of tones) {
@@ -158,7 +200,7 @@ export function alarmShouldSound(input: { ordersWaiting: number; alertsOn: boole
  */
 export function audioBannerVisible(alertsOn: boolean): boolean {
   if (!alertsOn) return false
-  if (!getAudioContext()) return false
+  if (!audioSupported()) return false
   return !unlocked
 }
 
@@ -166,5 +208,6 @@ export function audioBannerVisible(alertsOn: boolean): boolean {
 export function resetAudioForTests(): void {
   context = null
   unlocked = false
+  gestureSeen = false
   listeningOn = null
 }

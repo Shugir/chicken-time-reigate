@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireKitchen } from '@/lib/kitchen/require-kitchen'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildKitchenDeliveryUpdate } from '@/lib/order-status'
+import { pushForOrderUpdate } from '@/lib/pwa/web-push'
 
 export async function PATCH(
   request: NextRequest,
@@ -33,5 +34,7 @@ export async function PATCH(
       .eq('id', order.driver_id)
   }
 
+  // Customer push for a delivered order: after the response, never failing this update.
+  pushForOrderUpdate(id, { status: delivery_status })
   return NextResponse.json({ success: true })
 }

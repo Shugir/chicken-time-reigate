@@ -23,7 +23,9 @@ import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-ke
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import { StartShiftToggle } from '@/components/ops/StartShiftToggle'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
+import { PushToggleButton } from '@/components/pwa/PushToggleButton'
 import { usePathname } from 'next/navigation'
+import { boardNavLinks, isOpsPath } from '@/lib/ops/scope'
 
 interface OrderItem {
   id: string
@@ -508,6 +510,8 @@ function ReturnedCard({
 export default function DispatchPage() {
   const { email } = usePermissions()
   const pathname = usePathname()
+  // Inside /ops the board tabs switch boards; links out would leave the installed app.
+  const navLinks = boardNavLinks('dispatch', pathname)
 
   const [board, setBoard] = useState<BoardData>({ unassigned: [], drivers: [], returned: [], pickup_ready: [] })
   const [loading, setLoading] = useState(true)
@@ -770,6 +774,7 @@ export default function DispatchPage() {
               </div>
             )}
 
+            {navLinks.includes('admin') && (
             <Link
               href="/admin"
               className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 hover:text-white text-xs font-bold transition-colors shrink-0"
@@ -777,7 +782,9 @@ export default function DispatchPage() {
               <ArrowLeft size={13} />
               <span className="hidden sm:inline">Back to Admin</span>
             </Link>
+            )}
 
+            {navLinks.includes('kitchen') && (
             <Link
               href="/kitchen"
               aria-label="Kitchen"
@@ -787,6 +794,7 @@ export default function DispatchPage() {
               <UtensilsCrossed size={14} className="shrink-0" />
               <span className="hidden md:inline whitespace-nowrap">Kitchen</span>
             </Link>
+            )}
 
             <button
               onClick={() => void live.syncNow()}
@@ -820,7 +828,8 @@ export default function DispatchPage() {
         <div className="px-4 pb-2 shrink-0 flex flex-wrap items-center gap-2">
           <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
           <StartShiftToggle />
-          <InstallAppControl appName={pathname?.startsWith('/ops') ? 'CT Kitchen' : 'CT Admin'} compact />
+          <InstallAppControl appName={isOpsPath(pathname) ? 'CT Kitchen' : 'CT Admin'} compact />
+          <PushToggleButton role={isOpsPath(pathname) ? 'kitchen' : 'admin'} />
         </div>
         <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} />
 

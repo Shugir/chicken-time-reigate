@@ -75,7 +75,14 @@ describe('every staff API route checks auth', () => {
       else if (name === 'route.ts') routes.push(p)
     }
   }
-  for (const area of ['admin', 'kitchen', 'driver', 'drivers']) walk(join(root, area))
+  for (const area of ['admin', 'kitchen', 'driver', 'drivers', 'push']) walk(join(root, area))
+  // Public by design: only says whether push is configured and returns the VAPID *public* key.
+  const PUBLIC = new Set([join('push', 'status', 'route.ts')])
+  routes.splice(0, routes.length, ...routes.filter((p) => !PUBLIC.has(p.slice(root.length + 1))))
+
+  it('includes the push subscribe route', () => {
+    expect(routes.some((p) => p.endsWith(join('push', 'subscribe', 'route.ts')))).toBe(true)
+  })
 
   it.each(routes.map((p) => [p.slice(root.length)]))('%s', (rel) => {
     expect(readFileSync(join(root, rel), 'utf8')).toMatch(AUTH)

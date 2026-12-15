@@ -9,7 +9,7 @@
  */
 export const OFFLINE_CACHE = 'ct-offline-v1'
 
-export const SERVICE_WORKER_SOURCE = `/* Chicken Time service worker — Phase 1: install + offline fallback only. */
+export const SERVICE_WORKER_SOURCE = `/* Chicken Time service worker: offline fallback + Web Push alerts. */
 const OFFLINE_URL = '/offline'
 const CACHE = '${OFFLINE_CACHE}'
 
@@ -41,18 +41,20 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
-// Phase 2 (order and dispatch alerts) fills these in.
+// Order, dispatch and delivery alerts sent by lib/pwa/web-push.ts.
 self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch (_) { data = { body: event.data ? event.data.text() : '' } }
   if (!data.title) return
-  event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body || '',
-      icon: data.icon || '/favicon.ico',
-      data: { url: data.url || '/' },
-    }),
-  )
+  const options = {
+    body: data.body || '',
+    icon: data.icon || '/favicon.ico',
+    badge: data.badge || data.icon || '/favicon.ico',
+    data: { url: data.url || '/' },
+  }
+  // A tag replaces the previous alert for the same order instead of stacking them.
+  if (data.tag) { options.tag = data.tag; options.renotify = true }
+  event.waitUntil(self.registration.showNotification(data.title, options))
 })
 
 self.addEventListener('notificationclick', (event) => {

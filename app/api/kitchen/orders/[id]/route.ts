@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { pingDrivers } from '@/lib/driver/assignment-ping'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
+import { pushForOrderUpdate } from '@/lib/pwa/web-push'
 
 export async function PATCH(
   request: NextRequest,
@@ -53,6 +54,8 @@ export async function PATCH(
   }
 
   if (driver_id !== undefined || status !== undefined) await pingDrivers([oldDriverId, driver_id])
+  // Driver and customer push alerts: after the response, never failing this update.
+  pushForOrderUpdate(id, updates, oldDriverId)
 
   return NextResponse.json({ success: true })
 }

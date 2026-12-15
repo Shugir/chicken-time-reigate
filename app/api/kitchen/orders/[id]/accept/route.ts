@@ -6,6 +6,7 @@ import { canAccept, buildAcceptUpdate, type AcceptableOrder } from '@/lib/kitche
 import { settlePayment } from '@/lib/kitchen/stripe-capture'
 import { livePaymentApi } from '@/lib/kitchen/stripe-adapter'
 import { recordStripeFee } from '@/lib/reports/stripe-fees'
+import { notifyCustomerOrderStatus, schedulePush } from '@/lib/pwa/web-push'
 
 export const dynamic = 'force-dynamic'
 
@@ -89,6 +90,8 @@ export async function POST(
   after(() => sendOrderConfirmation(order.id, order.user_id))
   // The real Stripe fee, for Reports. Runs after the response and never fails the accept.
   after(() => recordStripeFee(order.id, acceptable.stripe_payment_intent_id))
+  // Customer push: confirmed and being prepared. Never blocks or fails the accept.
+  schedulePush(() => notifyCustomerOrderStatus(order.id, 'preparing'))
 
   return NextResponse.json({ success: true, outcome: settlement.outcome })
 }

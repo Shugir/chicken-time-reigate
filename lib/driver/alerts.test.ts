@@ -6,7 +6,7 @@ import {
   newAssignmentMessage,
   vibrate,
 } from './alerts'
-import { fireTones, resetAudioForTests } from '@/lib/kitchen/audio'
+import { fireTones, resetAudioForTests, unlockAudioFromGesture } from '@/lib/kitchen/audio'
 
 describe('detectNewAssignments', () => {
   it('stays silent on the first load, whatever is already on the board', () => {
@@ -99,7 +99,13 @@ describe('fireTones', () => {
 
   afterEach(() => { vi.unstubAllGlobals(); resetAudioForTests() })
 
+  it('stays silent, creating nothing, until the driver has tapped the page', () => {
+    expect(fireTones(DRIVER_NEW_ASSIGNMENT_TONES, 0.25)).toBe(false)
+    expect(created).toHaveLength(0)
+  })
+
   it('schedules one oscillator pair per tone on the shared context', () => {
+    unlockAudioFromGesture()
     expect(fireTones(DRIVER_NEW_ASSIGNMENT_TONES, 0.25)).toBe(true)
     expect(created).toHaveLength(1)
     expect(created[0].createOscillator).toHaveBeenCalledTimes(DRIVER_NEW_ASSIGNMENT_TONES.length)

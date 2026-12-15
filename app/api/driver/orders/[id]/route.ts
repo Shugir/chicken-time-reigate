@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildDriverOrderUpdate, buildDriverRefuseUpdate } from '@/lib/order-status'
+import { pushForOrderUpdate } from '@/lib/pwa/web-push'
 
 export async function PATCH(
   request: NextRequest,
@@ -81,6 +82,10 @@ export async function PATCH(
   if (!remaining) {
     await supabaseAdmin.from('drivers').update({ status: 'available' }).eq('id', driver.id)
   }
+
+  // Customer push for a delivered order (a refusal or return is not their news). After the
+  // response, never failing this update.
+  if (action === 'delivered') pushForOrderUpdate(id, { status: 'delivered' })
 
   // No customer email from the driver app: the only customer email is the kitchen-accept one.
   return NextResponse.json({ success: true })

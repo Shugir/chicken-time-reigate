@@ -5,6 +5,7 @@ import { pingDrivers } from '@/lib/driver/assignment-ping'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildDispatchActionUpdate } from '@/lib/order-status'
 import { NEEDS_DRIVER } from '@/lib/admin/pipeline'
+import { pushForOrderUpdate } from '@/lib/pwa/web-push'
 
 export const dynamic = 'force-dynamic'
 
@@ -213,6 +214,8 @@ export async function PATCH(req: NextRequest) {
   if (typeof driver_id === 'string' && driver_id) affected.add(driver_id)
   await Promise.all([...affected].map(syncDriverStatus))
   await pingDrivers(affected)
+  // Driver and customer push alerts: after the response, never failing this update.
+  pushForOrderUpdate(order_id, update, prevDriverId)
 
   // No customer email here: the only customer email is the one sent when the
   // kitchen accepts the order (lib/checkout/confirmation-email.ts).

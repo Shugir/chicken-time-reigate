@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import { boardNavLinks } from '@/lib/ops/scope'
 import { usePermissions } from '@/components/admin/permissions-provider'
 import { supabase } from '@/lib/supabase-browser'
 import {
-  ChefHat, CheckCircle, Clock, RefreshCw, Bell, BellOff, Printer,
+  ChefHat, CheckCircle, Clock, RefreshCw, Volume2, VolumeX, Printer,
   ArrowLeft, LogOut, Truck, AlertTriangle, MapPin, Phone, MessageSquare, User, Search,
   Check, X, MoreHorizontal,
 } from 'lucide-react'
@@ -20,12 +21,13 @@ import { buildPackingView, type PackingLine } from '@/lib/orders/packing-view'
 import { buildTicket, dealPricesOf } from '@/lib/orders/ticket-model'
 import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, type AlertCue } from '@/lib/kitchen/alerts'
 import {
-  attachGestureUnlock, audioBannerVisible, fireCue, getAudioContext, unlockAudio,
+  attachGestureUnlock, audioBannerVisible, fireCue, getAudioContext, unlockAudio, unlockAudioFromGesture,
 } from '@/lib/kitchen/audio'
 import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import { StartShiftToggle } from '@/components/ops/StartShiftToggle'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
+import { PushToggleButton } from '@/components/pwa/PushToggleButton'
 
 interface Extra { name: string; price: number; qty?: number; category?: string }
 
@@ -503,6 +505,8 @@ function KitchenTicket({ order }: { order: Order }) {
 export default function KitchenDashboard() {
   const router = useRouter()
   const { can, email } = usePermissions()
+  // Inside /ops the board tabs switch boards; links out would leave the installed app.
+  const navLinks = boardNavLinks('kitchen', usePathname())
 
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -525,8 +529,8 @@ export default function KitchenDashboard() {
   // Print
   const [now, setNow] = useState(new Date())
   const [mounted, setMounted] = useState(false)
-  // Alerts default ON. Browsers refuse to play audio until a gesture, so the pill shows
-  // "Alerts On" from the start and the shared AudioContext is unlocked by the first
+  // Sound defaults ON. Browsers refuse to play audio until a gesture, so the pill shows
+  // "Sound On" from the start and the shared AudioContext is unlocked by the first
   // pointer or key interaction anywhere on the page.
   const [alertsOn, setAlertsOn] = useState(true)
   const [printOrder, setPrintOrder] = useState<Order | null>(null)
@@ -551,8 +555,8 @@ export default function KitchenDashboard() {
     const next = !alertsOnRef.current
     alertsOnRef.current = next
     setAlertsOn(next)
-    // Turning alerts back on is a gesture: use it to make sure the shared context runs.
-    if (next) unlockAudio()
+    // Turning sound back on is a gesture: use it to make sure the shared context runs.
+    if (next) unlockAudioFromGesture()
   }
 
   // Fires a cue now, through the shared context. False when audio cannot play.
@@ -883,13 +887,13 @@ export default function KitchenDashboard() {
   useEffect(() => {
     if (!audioBlocked) return
     function clear() {
-      unlockAudio()
+      unlockAudioFromGesture()
       window.setTimeout(() => setAudioBlocked(audioBannerVisible(alertsOnRef.current) && waitingCount > 0), 120)
     }
-    window.addEventListener('pointerdown', clear, { capture: true, once: true })
+    window.addEventListener('pointerup', clear, { capture: true, once: true })
     window.addEventListener('keydown', clear, { capture: true, once: true })
     return () => {
-      window.removeEventListener('pointerdown', clear, { capture: true })
+      window.removeEventListener('pointerup', clear, { capture: true })
       window.removeEventListener('keydown', clear, { capture: true })
     }
   }, [audioBlocked, waitingCount])
@@ -939,16 +943,18 @@ export default function KitchenDashboard() {
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} aria-hidden="true" />
                 <div role="menu" className="absolute right-0 top-10 z-50 w-52 rounded-xl border border-white/15 bg-[#1a1a1a] shadow-2xl p-1.5 space-y-0.5">
-                  {mounted && can('DispatchController') && (
+                  {mounted && navLinks.includes('dispatch') && can('DispatchController') && (
                     <Link href="/admin/dispatch" role="menuitem" onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-sky-400 hover:bg-sky-500/20 transition-colors">
                       <Truck size={14} /> Dispatch Board
                     </Link>
                   )}
-                  <Link href="/admin/redirect" role="menuitem" onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-white/70 hover:bg-white/10 transition-colors">
-                    <ArrowLeft size={14} /> Admin
-                  </Link>
+                  {navLinks.includes('admin') && (
+                    <Link href="/admin/redirect" role="menuitem" onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-white/70 hover:bg-white/10 transition-colors">
+                      <ArrowLeft size={14} /> Admin
+                    </Link>
+                  )}
                   <button role="menuitem" onClick={handleSignOut}
                     className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-red-400 hover:bg-brand-red hover:text-white transition-colors">
                     <LogOut size={14} /> Sign Out
@@ -965,7 +971,7 @@ export default function KitchenDashboard() {
                 <p className="text-xs text-white/60 font-medium leading-tight mt-0.5 max-w-[140px] truncate">{email}</p>
               </div>
             )}
-            {mounted && can('DispatchController') && (
+            {mounted && navLinks.includes('dispatch') && can('DispatchController') && (
               <Link
                 href="/admin/dispatch"
                 className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-400 hover:bg-sky-500/30 transition-colors whitespace-nowrap"
@@ -975,13 +981,15 @@ export default function KitchenDashboard() {
               </Link>
             )}
 
-            <Link
-              href="/admin/redirect"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors whitespace-nowrap"
-            >
-              <ArrowLeft size={13} />
-              Admin
-            </Link>
+            {navLinks.includes('admin') && (
+              <Link
+                href="/admin/redirect"
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors whitespace-nowrap"
+              >
+                <ArrowLeft size={13} />
+                Admin
+              </Link>
+            )}
 
             <button
               onClick={handleSignOut}
@@ -997,17 +1005,18 @@ export default function KitchenDashboard() {
             <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
             <StartShiftToggle />
             <InstallAppControl appName="CT Kitchen" compact />
+            <PushToggleButton role="kitchen" />
             <button
               onClick={toggleAudio}
               className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${alertsOn
                 ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
                 : 'bg-white/10 text-white/40 hover:bg-white/20 hover:text-white/70'
                 }`}
-              title={alertsOn ? 'Mute alerts' : 'Turn alerts on'}
+              title={alertsOn ? 'Mute sound' : 'Turn sound on'}
               aria-pressed={alertsOn}
             >
-              {alertsOn ? <Bell size={14} /> : <BellOff size={14} />}
-              {alertsOn ? 'Alerts On' : 'Alerts Off'}
+              {alertsOn ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              {alertsOn ? 'Sound On' : 'Sound Off'}
             </button>
 
             {/* Auto-accept: ON captures at checkout and orders arrive in Preparing.

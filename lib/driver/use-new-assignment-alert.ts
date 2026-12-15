@@ -8,13 +8,13 @@
 // vibration — so the page stays about layout.
 
 import { useCallback, useEffect, useRef } from 'react'
-import { attachGestureUnlock, fireTones, unlockAudio } from '@/lib/kitchen/audio'
+import { attachGestureUnlock, fireTones, unlockAudio, unlockAudioFromGesture } from '@/lib/kitchen/audio'
 import { detectNewAssignments, DRIVER_CHIME_GAIN, DRIVER_NEW_ASSIGNMENT_TONES, vibrate } from './alerts'
 
 export function useNewAssignmentAlert(input: {
   /** Order ids currently on the board. */
   orderIds: readonly string[]
-  /** The driver's Alerts On/Off toggle. */
+  /** The driver's Sound On/Off toggle. */
   alertsOn: boolean
   /** Awaiting the first successful load: nothing to compare against yet. */
   ready: boolean
@@ -59,7 +59,7 @@ export function useNewAssignmentAlert(input: {
 
   // Let the Alerts toggle itself unlock audio: the tap that turns alerts on is the
   // gesture browsers require before any sound can play.
-  const notifyNow = useCallback(() => { unlockAudio() }, [])
+  const notifyNow = useCallback(() => { unlockAudioFromGesture() }, [])
 
   return { notifyNow }
 }

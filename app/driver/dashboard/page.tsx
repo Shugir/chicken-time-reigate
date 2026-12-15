@@ -7,6 +7,7 @@ import { useOpsKeepAlive, type KeepAliveChannelSpec, type AuthorizedFetcher } fr
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import BagManifest from '@/components/driver/BagManifest'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
+import { PushToggleButton } from '@/components/pwa/PushToggleButton'
 import { useNewAssignmentAlert } from '@/lib/driver/use-new-assignment-alert'
 import { ASSIGNMENT_EVENT, driverTopic, newAssignmentBanner } from '@/lib/driver/alerts'
 import { shiftStripLabel, type DriverCompletedOrder, type DriverOrderItem, type ShiftSummary } from '@/lib/driver/view'
@@ -15,7 +16,7 @@ import toast from 'react-hot-toast'
 import {
   MapPin, Phone, MessageSquare, Truck, CheckCircle,
   Loader2, RefreshCw, LogOut, User, StickyNote, AlertCircle,
-  Bell, BellOff, Clock, Ban, X,
+  Bell, Clock, Ban, X, Volume2, VolumeX,
 } from 'lucide-react'
 
 interface Order {
@@ -318,21 +319,22 @@ export default function DriverDashboard() {
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <InstallAppControl appName="CT Driver" compact />
-            {/* Alerts: the one control a driver must be able to hit with gloves on, so it
+            <PushToggleButton role="driver" compact />
+            {/* Sound: the one control a driver must be able to hit with gloves on, so it
                 is a labelled 44px target rather than a bare icon. The tap also unlocks
                 audio, which is how a phone allows the chime at all. */}
             <button
               type="button"
               onClick={() => { setAlertsOn((v) => !v); notifyNow() }}
               aria-pressed={alertsOn}
-              aria-label={alertsOn ? 'Alerts on. Tap to mute.' : 'Alerts off. Tap to turn on.'}
+              aria-label={alertsOn ? 'Sound on. Tap to mute.' : 'Sound off. Tap to turn on.'}
               data-driver-alerts={alertsOn ? 'on' : 'off'}
               className={`h-11 min-w-11 px-2.5 rounded-2xl inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide transition-colors ${
                 alertsOn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'
               }`}
             >
-              {alertsOn ? <Bell className="w-4 h-4" aria-hidden="true" /> : <BellOff className="w-4 h-4" aria-hidden="true" />}
-              <span>{alertsOn ? 'On' : 'Off'}</span>
+              {alertsOn ? <Volume2 className="w-4 h-4" aria-hidden="true" /> : <VolumeX className="w-4 h-4" aria-hidden="true" />}
+              <span>{alertsOn ? 'Sound On' : 'Sound Off'}</span>
             </button>
             <button
               onClick={() => void live.syncNow()}

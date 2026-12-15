@@ -13,6 +13,8 @@ import { TrackActions } from '@/components/track/TrackActions'
 import { CART_KEY } from '@/lib/use-cart'
 import { PurchasePixel } from '@/components/marketing/PurchasePixel'
 import { AFTER_PAYMENT_PATH } from '@/lib/post-order-nav'
+import { PushToggleButton } from '@/components/pwa/PushToggleButton'
+import { orderAcceptsCustomerPush } from '@/lib/pwa/push-subscription'
 
 /** A quiet frame for loading and not-found, in the same dark surface as the rest. */
 function Shell({ children }: { children: ReactNode }) {
@@ -171,6 +173,9 @@ export default function TrackOrderPage() {
                 rejectionReason={order.rejection_reason ?? null}
                 acceptedAt={order.accepted_at ?? null}
               />
+              {orderAcceptsCustomerPush(order.status) && (
+                <PushToggleButton role="customer" orderId={order.id} variant="customer" />
+              )}
               <DestinationCard pickup={pickup} deliveryAddress={order.delivery_address} />
             </div>
 

@@ -2,13 +2,13 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { Power } from 'lucide-react'
-import { fireCue, unlockAudio } from '@/lib/kitchen/audio'
+import { fireCue, unlockAudioFromGesture } from '@/lib/kitchen/audio'
 import { getShift, SHIFT_OFF, type ShiftState } from '@/lib/ops/shift'
 
 const shift = () => getShift(() => ({
   nav: typeof navigator === 'undefined' ? undefined : navigator,
   doc: typeof document === 'undefined' ? undefined : document,
-  unlockAudio,
+  unlockAudio: unlockAudioFromGesture,
   chime: () => { fireCue('preparing') },
 }))
 
