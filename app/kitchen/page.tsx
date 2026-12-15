@@ -24,6 +24,8 @@ import {
 } from '@/lib/kitchen/audio'
 import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
+import { StartShiftToggle } from '@/components/ops/StartShiftToggle'
+import { InstallAppControl } from '@/components/pwa/InstallAppControl'
 
 interface Extra { name: string; price: number; qty?: number; category?: string }
 
@@ -991,8 +993,10 @@ export default function KitchenDashboard() {
           </div>
 
           {/* Live controls: own row below lg so the state pills never squish. */}
-          <div className="flex items-center gap-1.5 sm:gap-3 w-full lg:flex-1 lg:w-auto order-last lg:order-none shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 w-full lg:flex-1 lg:w-auto order-last lg:order-none shrink-0">
             <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
+            <StartShiftToggle />
+            <InstallAppControl appName="CT Kitchen" compact />
             <button
               onClick={toggleAudio}
               className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${alertsOn

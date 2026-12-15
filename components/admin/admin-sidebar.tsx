@@ -11,6 +11,7 @@ import {
   Menu, X,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
+import { InstallAppControl } from '@/components/pwa/InstallAppControl'
 import { usePermissions } from './permissions-provider'
 import { brandLogo, DEFAULT_BRAND_MARK } from '@/lib/brand-logo'
 import { useBrandLogo } from '@/lib/use-brand-logo'
@@ -229,6 +230,7 @@ export default function AdminSidebar() {
           Kitchen Display
           <ExternalLink className="w-3 h-3 ml-auto opacity-40" />
         </a>
+        <InstallAppControl appName="CT Admin" variant="sidebar" />
       </div>
 
       {/* Footer */}

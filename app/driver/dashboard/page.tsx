@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase-browser'
 import { useOpsKeepAlive, type KeepAliveChannelSpec, type AuthorizedFetcher } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import BagManifest from '@/components/driver/BagManifest'
+import { InstallAppControl } from '@/components/pwa/InstallAppControl'
 import { useNewAssignmentAlert } from '@/lib/driver/use-new-assignment-alert'
 import { ASSIGNMENT_EVENT, driverTopic, newAssignmentBanner } from '@/lib/driver/alerts'
 import { shiftStripLabel, type DriverCompletedOrder, type DriverOrderItem, type ShiftSummary } from '@/lib/driver/view'
@@ -316,6 +317,7 @@ export default function DriverDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <InstallAppControl appName="CT Driver" compact />
             {/* Alerts: the one control a driver must be able to hit with gloves on, so it
                 is a labelled 44px target rather than a bare icon. The tap also unlocks
                 audio, which is how a phone allows the chime at all. */}

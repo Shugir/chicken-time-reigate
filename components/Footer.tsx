@@ -12,6 +12,7 @@ import type { PublicSocialLink } from '@/lib/marketing/public'
 import { groupHours, type BusinessHours } from '@/lib/store-status'
 import { brandLogo, DEFAULT_BRAND_WORDMARK } from '@/lib/brand-logo'
 import { useBrandLogo } from '@/lib/use-brand-logo'
+import { InstallAppControl } from '@/components/pwa/InstallAppControl'
 
 const QUICK_LINKS = [
   { label: 'Home',     href: '/' },
@@ -112,6 +113,7 @@ export function Footer() {
             <Link href="/terms"     className="hover:text-white/60 transition-colors">Terms</Link>
             <Link href="/refund-policy" className="hover:text-white/60 transition-colors">Refund Policy</Link>
             <Link href="/allergens" className="hover:text-white/60 transition-colors">Allergens</Link>
+            <InstallAppControl appName="Chicken Time" variant="link" />
             {hasTracking && (
               <button
                 type="button"

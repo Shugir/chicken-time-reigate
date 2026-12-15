@@ -4,6 +4,7 @@ import {
   decideMaintenanceAccess,
   hasSupabaseSessionCookie,
   isAlwaysAllowed,
+  isPwaPublicPath,
   isPreview,
   MAINTENANCE_HEADERS,
   DEFAULT_MAINTENANCE_MESSAGE,
@@ -190,7 +191,7 @@ describe('proxy identity fast path', () => {
     expect(skip({ pathname: '/_next/data/build/order.json' })).toBe(true)
   })
 
-  it.each(['/admin', '/admin/settings', '/kitchen', '/account', '/account/rewards', '/driver', '/driver/dashboard'])(
+  it.each(['/admin', '/admin/settings', '/kitchen', '/account', '/account/rewards', '/driver', '/driver/dashboard', '/ops', '/ops/anything'])(
     'never skips auth on the protected route %s',
     (pathname) => {
       expect(skip({ pathname })).toBe(false)
@@ -232,5 +233,28 @@ describe('supabase session cookie detection', () => {
   it('ignores unrelated cookies', () => {
     expect(hasSupabaseSessionCookie([{ name: 'theme' }, { name: 'cart' }])).toBe(false)
     expect(hasSupabaseSessionCookie([])).toBe(false)
+  })
+})
+
+describe('installable apps (PWA)', () => {
+  const PWA = [
+    '/manifest.webmanifest', '/admin/manifest.webmanifest', '/ops/manifest.webmanifest',
+    '/driver/manifest.webmanifest', '/api/pwa-icon', '/sw.js', '/offline',
+  ]
+
+  it.each(PWA)('%s stays reachable while the shop is closed', (pathname) => {
+    expect(isPwaPublicPath(pathname)).toBe(true)
+    expect(decideMaintenanceAccess(input({ pathname, ...ON }))).toEqual({ type: 'allow' })
+  })
+
+  it.each(PWA)('%s needs no session lookup when the shop is open', (pathname) => {
+    expect(canSkipIdentityLookup({ pathname, maintenanceOn: false, hasSessionCookie: false })).toBe(true)
+  })
+
+  it('only the exact files are public, never the apps themselves', () => {
+    for (const pathname of ['/admin', '/ops', '/driver/dashboard', '/admin/manifest.webmanifest/x', '/ops/manifest']) {
+      expect(isPwaPublicPath(pathname), pathname).toBe(false)
+    }
+    expect(decideMaintenanceAccess(input({ pathname: '/ops', ...ON }))).toEqual({ type: 'rewrite' })
   })
 })

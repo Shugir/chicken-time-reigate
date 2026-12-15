@@ -6,6 +6,7 @@ import {
   canSkipIdentityLookup,
   decideMaintenanceAccess,
   hasSupabaseSessionCookie,
+  isPwaPublicPath,
   MAINTENANCE_HEADERS,
   MAINTENANCE_PATH,
   MAINTENANCE_STATUS,
@@ -16,9 +17,12 @@ import {
 // plus the Store Maintenance Mode gate, which has to run on every route to be a gate.
 
 /** Routes that already require a signed-in user before the page renders. */
-const PROTECTED_PREFIXES = ['/admin', '/kitchen', '/account', '/driver']
+const PROTECTED_PREFIXES = ['/admin', '/kitchen', '/account', '/driver', '/ops']
 
 function isProtected(pathname: string) {
+  // An app's manifest sits under its scope (/admin/manifest.webmanifest) but browsers
+  // fetch it without credentials: it must never bounce to /sign-in.
+  if (isPwaPublicPath(pathname)) return false
   return PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 

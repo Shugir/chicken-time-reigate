@@ -7,8 +7,9 @@ import { MaintenanceBanner } from '@/components/MaintenanceBanner'
 import { Footer } from '@/components/Footer'
 import { FloatingWhatsApp } from '@/components/marketing/FloatingWhatsApp'
 import { MarketingChrome } from '@/components/marketing/MarketingChrome'
+import { InstallAppPrompt } from '@/components/pwa/InstallAppPrompt'
 
-const BACK_OFFICE_PREFIXES = ['/admin', '/kitchen', '/driver']
+const BACK_OFFICE_PREFIXES = ['/admin', '/kitchen', '/driver', '/ops']
 
 // The maintenance page is a closed shop's whole storefront: the header and footer both
 // read settings and offer routes that are not reachable while it is showing.
@@ -34,6 +35,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       <MaintenanceBanner />
       <StoreStatusBanner />
       <SiteHeader />
+      <InstallAppPrompt />
       <main className="flex-1 min-h-[60vh]">{children}</main>
       <Footer />
       <FloatingWhatsApp />

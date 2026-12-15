@@ -81,3 +81,15 @@ describe('every staff API route checks auth', () => {
     expect(readFileSync(join(root, rel), 'utf8')).toMatch(AUTH)
   })
 })
+
+/**
+ * Sweep: every staff screen layout checks the signed-in staff member server-side before
+ * rendering its board. /ops is the combined Kitchen + Dispatch app.
+ */
+describe('every staff screen layout checks auth', () => {
+  it.each(['kitchen/layout.tsx', 'ops/layout.tsx'])('app/%s', (rel) => {
+    const src = readFileSync(join(process.cwd(), 'app', rel), 'utf8')
+    expect(src).toMatch(/getUserPermissions\(\)/)
+    expect(src).toMatch(/AccessDenied/)
+  })
+})

@@ -1,10 +1,17 @@
 import { ReactNode } from 'react'
+import type { Metadata } from 'next'
+import { pwaLayoutMetadata } from '@/lib/pwa/layout-metadata'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
 import { describeBooster } from '@/lib/pricing/price-booster'
 import PriceBoosterAlert, { PriceBoosterProvider } from '@/components/admin/price-booster-alert'
 import PermissionsProvider from '@/components/admin/permissions-provider'
 import AdminRootGuard from '@/components/admin/admin-root-guard'
+
+/** CT Admin: its own manifest (scope /admin) in place of the storefront's. */
+export function generateMetadata(): Promise<Metadata> {
+  return pwaLayoutMetadata('admin')
+}
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const perms = await getUserPermissions()

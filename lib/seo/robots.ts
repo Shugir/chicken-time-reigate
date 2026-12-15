@@ -16,6 +16,8 @@ export const PRIVATE_DISALLOW = [
   '/admin/',
   '/kitchen',
   '/dispatch',
+  '/ops',
+  '/offline',
   '/driver',
   '/account',
   '/checkout',

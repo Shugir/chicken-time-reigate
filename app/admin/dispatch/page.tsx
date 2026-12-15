@@ -21,6 +21,9 @@ import { buildTicket, dealPricesOf } from '@/lib/orders/ticket-model'
 import { attachGestureUnlock, fireCue, unlockAudio } from '@/lib/kitchen/audio'
 import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
+import { StartShiftToggle } from '@/components/ops/StartShiftToggle'
+import { InstallAppControl } from '@/components/pwa/InstallAppControl'
+import { usePathname } from 'next/navigation'
 
 interface OrderItem {
   id: string
@@ -504,6 +507,7 @@ function ReturnedCard({
 
 export default function DispatchPage() {
   const { email } = usePermissions()
+  const pathname = usePathname()
 
   const [board, setBoard] = useState<BoardData>({ unassigned: [], drivers: [], returned: [], pickup_ready: [] })
   const [loading, setLoading] = useState(true)
@@ -813,8 +817,10 @@ export default function DispatchPage() {
 
         {/* A slim status line of its own: the header row is already flush at 375px, so
             the live indicator gets its own row rather than competing for that space. */}
-        <div className="px-4 pb-2 shrink-0 flex items-center gap-2">
+        <div className="px-4 pb-2 shrink-0 flex flex-wrap items-center gap-2">
           <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
+          <StartShiftToggle />
+          <InstallAppControl appName={pathname?.startsWith('/ops') ? 'CT Kitchen' : 'CT Admin'} compact />
         </div>
         <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} />
 

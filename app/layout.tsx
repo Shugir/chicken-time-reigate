@@ -15,6 +15,8 @@ import { buildBrandedRootMetadata } from "@/lib/seo/root-metadata";
 import { getSiteUrl } from "@/lib/seo/site-config";
 import { restaurantSchema } from "@/lib/seo/page-seo";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { pwaMetadata } from "@/lib/pwa/apps";
+import { PwaBootstrap } from "@/components/pwa/PwaBootstrap";
 
 // `geist` exposes the same `variable` contract as next/font, so the CSS variable
 // names the rest of the app reads are unchanged.
@@ -30,7 +32,9 @@ const getRootStoreBasics = unstable_cache(getStoreBasics, ["root-store-basics"],
 
 export async function generateMetadata(): Promise<Metadata> {
   const [settings, store] = await Promise.all([getRootMarketingSettings(), getRootStoreBasics()]);
-  return buildBrandedRootMetadata(settings, getSiteUrl(), store.logo_url);
+  // The customer app's manifest, iOS web-app tags and its own Apple touch icon; /admin,
+  // /ops and /driver replace these with their own app's in their layouts.
+  return { ...buildBrandedRootMetadata(settings, getSiteUrl(), store.logo_url), ...pwaMetadata("customer", store.logo_url) };
 }
 
 export default async function RootLayout({
@@ -53,6 +57,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-white text-brand-dark" suppressHydrationWarning>
         <JsonLd data={restaurant} />
+        <PwaBootstrap />
 
         <ThemeProvider>
           <Toaster position="top-center" toastOptions={{ duration: 3000 }} />

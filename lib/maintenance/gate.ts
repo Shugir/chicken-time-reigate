@@ -8,6 +8,8 @@
  * whole site down for customers.
  */
 
+import { PWA_PUBLIC_PATHS } from '@/lib/pwa/apps'
+
 export type MaintenanceGateInput = {
   /** Pathname only, e.g. `/deals`, `/api/checkout`. Query string is passed separately. */
   pathname: string
@@ -55,7 +57,18 @@ const ALWAYS_ALLOWED_EXACT = new Set([
   '/api/brand-icon',
   '/robots.txt',
   '/sitemap.xml',
+  // Installable apps: manifests, icons, the service worker and its offline page. A
+  // browser fetches these without a session and must always get them.
+  ...PWA_PUBLIC_PATHS,
 ])
+
+/**
+ * Public PWA plumbing, including the manifests that live under /admin, /ops and
+ * /driver: never redirected to sign-in, never gated.
+ */
+export function isPwaPublicPath(pathname: string): boolean {
+  return PWA_PUBLIC_PATHS.includes(pathname)
+}
 
 /** Assets and metadata that browsers and crawlers fetch without a session. */
 const STATIC_ASSET = /\.(?:css|js|mjs|map|json|txt|xml|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm)$/i
@@ -98,10 +111,11 @@ export function isPreview(search: string): boolean {
  * has to be able to redirect. `/maintenance` is included because a signed-in staff
  * member visiting it with ?preview=1 must be recognised as staff.
  */
-const SESSION_SENSITIVE_PREFIXES = ['/admin', '/kitchen', '/account', '/driver']
+const SESSION_SENSITIVE_PREFIXES = ['/admin', '/kitchen', '/account', '/driver', '/ops']
 
 export function needsIdentityLookup(pathname: string): boolean {
   if (pathname === MAINTENANCE_PAGE) return true
+  if (isPwaPublicPath(pathname)) return false
   return SESSION_SENSITIVE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   )
