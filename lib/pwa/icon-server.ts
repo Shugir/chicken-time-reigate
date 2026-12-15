@@ -11,7 +11,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { brandLogoVersion, customBrandLogo, DEFAULT_BRAND_ICON } from '@/lib/brand-logo'
 import { defaultIcon, loadLogo, publicLogoFile, type IconImage } from '@/lib/brand-icon-server'
 import { absoluteUrl, getSiteUrl } from '@/lib/seo/site-config'
-import { PWA_APPS, PWA_BACKGROUND, type PwaIconParams } from './apps'
+import { PWA_APPS, PWA_BACKGROUND, PWA_SCREENSHOT_SIZES, type PwaIconParams, type PwaScreenshotParams } from './apps'
 
 const BADGE_RED = '#E4002B'
 const TIMEOUT_MS = 5000
@@ -124,24 +124,24 @@ export async function renderPwaIcon(params: Pick<PwaIconParams, 'app' | 'size' |
   return sharp(composed).flatten({ background: PWA_BACKGROUND }).png().toBuffer()
 }
 
-export async function pwaIconResponse(params: PwaIconParams): Promise<NextResponse> {
-  let logoUrl: string | null = null
+/** Logo URL from Store Settings, or null (read failures included). */
+async function readLogoUrl(): Promise<string | null> {
   try {
     const { data } = await supabaseAdmin.from('store_settings').select('logo_url').eq('id', 1).maybeSingle()
-    logoUrl = customBrandLogo(data?.logo_url)
+    return customBrandLogo(data?.logo_url)
   } catch (err) {
     console.error('[pwa-icon] store_settings read failed:', err)
+    return null
   }
+}
 
-  const saved = await loadSavedLogo(logoUrl)
-  const body = await renderPwaIcon(params, saved ?? (await loadDefault()))
-
+function cacheControl(logoUrl: string | null, saved: IconImage | null, version: string | null): string {
   // Long cache only for the current logo's version; a logo that failed to load is retried soon.
-  const current = brandLogoVersion(logoUrl)
-  const cache = logoUrl && !saved
-    ? 'public, max-age=60'
-    : params.version === current ? 'public, max-age=31536000, immutable' : 'public, max-age=300, s-maxage=300'
+  if (logoUrl && !saved) return 'public, max-age=60'
+  return version === brandLogoVersion(logoUrl) ? 'public, max-age=31536000, immutable' : 'public, max-age=300, s-maxage=300'
+}
 
+function pngResponse(body: Buffer, cache: string): NextResponse {
   return new NextResponse(new Uint8Array(body) as BodyInit, {
     headers: {
       'Content-Type': 'image/png',
@@ -150,4 +150,42 @@ export async function pwaIconResponse(params: PwaIconParams): Promise<NextRespon
       'X-Content-Type-Options': 'nosniff',
     },
   })
+}
+
+export async function pwaIconResponse(params: PwaIconParams): Promise<NextResponse> {
+  const logoUrl = await readLogoUrl()
+  const saved = await loadSavedLogo(logoUrl)
+  const body = await renderPwaIcon(params, saved ?? (await loadDefault()))
+  return pngResponse(body, cacheControl(logoUrl, saved, params.version))
+}
+
+/**
+ * An install-dialog preview: the app's icon (logo + badge) centred on the brand
+ * background with a crimson bar, at the exact size the manifest declares. No text: the
+ * server may have no fonts, and the dialog already shows the app's name.
+ */
+export async function renderPwaScreenshot(params: Pick<PwaScreenshotParams, 'app' | 'form'>, logo: IconImage | null): Promise<Buffer> {
+  const sharp = (await import('sharp')).default
+  const { width, height } = PWA_SCREENSHOT_SIZES[params.form]
+  const iconSize = Math.round(Math.min(width, height) * 0.5)
+  const icon = await sharp(await renderPwaIcon({ app: params.app, size: 512, purpose: 'any' }, logo))
+    .resize(iconSize, iconSize)
+    .png()
+    .toBuffer()
+  const bar = Math.max(8, Math.round(height * 0.012))
+  const composed = await sharp({ create: { width, height, channels: 4, background: PWA_BACKGROUND } })
+    .composite([
+      { input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${bar}"><rect width="${width}" height="${bar}" fill="${BADGE_RED}"/></svg>`), left: 0, top: 0 },
+      { input: icon, left: Math.round((width - iconSize) / 2), top: Math.round((height - iconSize) / 2) },
+    ])
+    .png()
+    .toBuffer()
+  return sharp(composed).flatten({ background: PWA_BACKGROUND }).png().toBuffer()
+}
+
+export async function pwaScreenshotResponse(params: PwaScreenshotParams): Promise<NextResponse> {
+  const logoUrl = await readLogoUrl()
+  const saved = await loadSavedLogo(logoUrl)
+  const body = await renderPwaScreenshot(params, saved ?? (await loadDefault()))
+  return pngResponse(body, cacheControl(logoUrl, saved, params.version))
 }

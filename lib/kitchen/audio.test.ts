@@ -91,7 +91,11 @@ describe('singleton AudioContext', () => {
     await Promise.resolve()
     // The browser suspends it while the tab is hidden.
     ctx.state = 'suspended'
+    // A focus or visibility return outside a gesture must not resume it...
     unlockAudio()
+    expect(ctx.resume).toHaveBeenCalledTimes(1)
+    // ...the next tap does.
+    unlockAudioFromGesture()
     await Promise.resolve()
     expect(ctx.resume).toHaveBeenCalledTimes(2)
     expect(created).toHaveLength(1)
@@ -169,6 +173,53 @@ describe('no AudioContext before a user gesture', () => {
       const src = readFileSync(join(process.cwd(), rel), 'utf8')
       expect(src, rel).not.toMatch(/new\s+(window\.)?(webkit)?AudioContext/)
     }
+  })
+})
+
+describe('navigator.userActivation: transient activation only', () => {
+  const activation = (isActive: boolean) =>
+    vi.stubGlobal('navigator', { userActivation: { isActive, hasBeenActive: true } })
+
+  it('an earlier gesture (sticky activation) is not enough to create or resume', () => {
+    activation(false)
+    unlockAudio()
+    unlockAudioFromGesture()
+    expect(fireCue('incoming')).toBe(false)
+    expect(created).toHaveLength(0)
+  })
+
+  it('a non-activating key on the global listener creates nothing', () => {
+    activation(false)
+    const win = new EventTarget() as EventTarget & Record<string, unknown>
+    win.AudioContext = class { constructor() { const c = new FakeContext(); created.push(c); return c } }
+    win.document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    vi.stubGlobal('window', win)
+    const detach = attachGestureUnlock(win as unknown as Window)
+    win.dispatchEvent(new Event('keydown'))
+    win.dispatchEvent(new Event('click'))
+    expect(created).toHaveLength(0)
+    detach()
+  })
+
+  it('creates during a live gesture, from any caller', () => {
+    activation(true)
+    unlockAudio()
+    expect(created).toHaveLength(1)
+  })
+
+  it('a suspended context is only resumed during a live gesture', async () => {
+    activation(true)
+    unlockAudio()
+    const ctx = created[0]
+    await Promise.resolve()
+    ctx.state = 'suspended'
+    activation(false)
+    unlockAudio()
+    fireCue('preparing')
+    expect(ctx.resume).toHaveBeenCalledTimes(1)
+    activation(true)
+    unlockAudio()
+    expect(ctx.resume).toHaveBeenCalledTimes(2)
   })
 })
 

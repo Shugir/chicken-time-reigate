@@ -23,6 +23,7 @@ import { GET as adminManifest } from '../../admin/manifest.webmanifest/route'
 import { GET as opsManifest } from '../../ops/manifest.webmanifest/route'
 import { GET as driverManifest } from '../../driver/manifest.webmanifest/route'
 import { GET as swGET } from '../../sw.js/route'
+import { GET as screenshotGET } from '../pwa-screenshot/route'
 import { GET as offlineGET } from '../../offline/route'
 
 const SUPABASE = 'https://abc.supabase.co'
@@ -125,7 +126,37 @@ describe('manifest routes', () => {
     expect(m.icons).toHaveLength(4)
     for (const icon of m.icons) expect(icon.src).toContain(`app=${app}&`)
     expect(m.icons[0].src).toContain(`v=${brandLogoVersion(LOGO)}`)
+    // "Richer PWA install UI": one wide and one narrow PNG screenshot, sizes declared.
+    expect(m.screenshots).toEqual([
+      expect.objectContaining({ sizes: '1280x720', type: 'image/png', form_factor: 'wide' }),
+      expect.objectContaining({ sizes: '540x960', type: 'image/png', form_factor: 'narrow' }),
+    ])
+    for (const shot of m.screenshots) {
+      expect(shot.src).toMatch(new RegExp(`^/api/pwa-screenshot\\?app=${app}&form=(wide|narrow)&v=${brandLogoVersion(LOGO)}$`))
+      expect(shot.label).toBeTruthy()
+    }
   })
+})
+
+describe('GET /api/pwa-screenshot', () => {
+  const shot = (q: string) => screenshotGET(new NextRequest(`https://newchickentime.com/api/pwa-screenshot?${q}`))
+
+  it.each([
+    ['customer', 'wide', 1280, 720], ['admin', 'narrow', 540, 960],
+    ['kitchen', 'wide', 1280, 720], ['driver', 'narrow', 540, 960],
+  ] as const)('%s %s: 200 opaque PNG at exactly %ix%i', async (app, form, width, height) => {
+    const res = await shot(`app=${app}&form=${form}`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('image/png')
+    const meta = await sharp(await bytes(res)).metadata()
+    expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual(['png', width, height, false])
+  })
+
+  it.each(['app=admin', 'app=boss&form=wide', 'app=admin&form=square', 'app=admin&form=wide&x=1', 'app=admin&form=wide&form=narrow'])(
+    '400 on invalid query %j', async (q) => {
+      expect((await shot(q)).status).toBe(400)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
 })
 
 describe('/sw.js and /offline', () => {

@@ -317,7 +317,20 @@ export default function DriverDashboard() {
               <p className="text-xs text-zinc-500 mt-1 truncate">Chicken Time Reigate</p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={handleSignOut}
+            className="w-11 h-11 rounded-2xl bg-zinc-800 active:bg-zinc-700 flex items-center justify-center"
+            aria-label="Sign out"
+          >
+            <LogOut className="w-5 h-5 text-zinc-300" />
+          </button>
+        </header>
+
+        {/* Its own slim row with the live state and the shift controls, so the header
+            keeps the driver's name and restaurant readable on a 375px phone. */}
+        <div className="pt-3 flex flex-wrap items-center justify-between gap-2">
+          <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
+          <div className="flex items-center gap-1.5">
             <InstallAppControl appName="CT Driver" compact />
             <PushToggleButton role="driver" compact />
             {/* Sound: the one control a driver must be able to hit with gloves on, so it
@@ -343,20 +356,7 @@ export default function DriverDashboard() {
             >
               <RefreshCw className="w-5 h-5 text-zinc-300" />
             </button>
-            <button
-              onClick={handleSignOut}
-              className="w-11 h-11 rounded-2xl bg-zinc-800 active:bg-zinc-700 flex items-center justify-center"
-              aria-label="Sign out"
-            >
-              <LogOut className="w-5 h-5 text-zinc-300" />
-            </button>
           </div>
-        </header>
-
-        {/* Its own slim row, so the driver's name and restaurant keep the header space
-            they had before and the live state is still unmissable at a glance. */}
-        <div className="pt-3 flex items-center gap-2">
-          <LiveStatusBadge status={live.status} lastSyncedAt={live.lastSyncedAt} />
         </div>
 
         {newBanner && (

@@ -80,9 +80,9 @@ describe('parsePwaIconParams', () => {
   ])('rejects %j', (q) => expect(p(q)).toBeNull())
 })
 
-it('public PWA paths cover the four manifests, icons, worker and offline page', () => {
+it('public PWA paths cover the four manifests, icons, screenshots, worker and offline page', () => {
   expect([...PWA_PUBLIC_PATHS].sort()).toEqual([
-    '/admin/manifest.webmanifest', '/api/pwa-icon', '/driver/manifest.webmanifest',
+    '/admin/manifest.webmanifest', '/api/pwa-icon', '/api/pwa-screenshot', '/driver/manifest.webmanifest',
     '/manifest.webmanifest', '/offline', '/ops/manifest.webmanifest', '/sw.js',
   ])
 })

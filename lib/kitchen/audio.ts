@@ -17,8 +17,8 @@ type AudioCtor = new () => AudioContext
 
 let context: AudioContext | null = null
 let unlocked = false
-/** Set by a gesture handler we own: the fallback where navigator.userActivation is missing. */
-let gestureSeen = false
+/** True only while a click/key handler we own is running: the fallback where navigator.userActivation is missing. */
+let inGestureHandler = false
 /** WeakSet so a lost reference to the window does not keep it alive. */
 let listeningOn: Window | null = null
 
@@ -43,15 +43,18 @@ export function audioSupported(): boolean {
 }
 
 /**
- * Has the page had a user gesture yet? navigator.userActivation where the browser has
- * it; otherwise only a gesture we saw ourselves. Creating or resuming audio before this
- * is what floods the console with "The AudioContext was not allowed to start".
+ * Is a user gesture happening right now? Chrome logs "The AudioContext was not allowed
+ * to start" for any create or resume outside one, even after an earlier gesture (a
+ * modifier key, a focus or visibility return, a poll). So: transient activation only,
+ * navigator.userActivation.isActive where the browser has it, otherwise only inside a
+ * handler that told us it is one.
  */
-function pageActivated(): boolean {
-  if (gestureSeen) return true
-  if (typeof navigator === 'undefined') return false
-  const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
-  return ua?.hasBeenActive === true
+function gestureActive(): boolean {
+  const ua = typeof navigator === 'undefined'
+    ? undefined
+    : (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation
+  if (ua) return ua.isActive === true
+  return inGestureHandler
 }
 
 function createContext(): AudioContext | null {
@@ -72,12 +75,16 @@ export function isAudioUnlocked(): boolean {
 }
 
 /**
- * Creates (once) and resumes the shared context, but only after the page has had a user
- * gesture. Safe to call from mount effects, polls and Realtime callbacks: before the
- * first gesture it does nothing at all, so the console stays clean.
+ * Creates (once) and resumes the shared context, but only during a user gesture. Safe to
+ * call from mount effects, polls, focus and Realtime callbacks: outside a gesture it only
+ * notes a context that is already running, and never creates or resumes one.
  */
 export function unlockAudio(): void {
-  if (!pageActivated()) return
+  if (context?.state === 'running') {
+    unlocked = true
+    return
+  }
+  if (!gestureActive()) return
   const ctx = createContext()
   if (!ctx) return
   if (ctx.state === 'running') {
@@ -91,8 +98,12 @@ export function unlockAudio(): void {
 
 /** For click handlers (Start Shift, Sound On): this call is itself the gesture. */
 export function unlockAudioFromGesture(): void {
-  gestureSeen = true
-  unlockAudio()
+  inGestureHandler = true
+  try {
+    unlockAudio()
+  } finally {
+    inGestureHandler = false
+  }
 }
 
 /**
@@ -107,7 +118,9 @@ export function attachGestureUnlock(win: Window = window): () => void {
 
   // Only events that count as user activation: touchstart and pointerdown do not, and
   // creating audio in them is exactly what logs the autoplay warning on phones.
-  const onGesture = () => { if (!unlocked) unlockAudioFromGesture() }
+  // unlockAudio still checks navigator.userActivation.isActive, so a key that does not
+  // count as activation (a bare modifier, say) creates nothing.
+  const onGesture = () => { if (context?.state !== 'running') unlockAudioFromGesture() }
   // Re-resume when the tab is shown again: browsers suspend background tabs. Only an
   // existing context, and unlockAudio itself waits for activation.
   const onVisible = () => {
@@ -136,7 +149,7 @@ export function attachGestureUnlock(win: Window = window): () => void {
 function playableContext(): AudioContext | null {
   const ctx = context
   if (!ctx) return null
-  if (ctx.state === 'suspended' && pageActivated()) {
+  if (ctx.state === 'suspended' && gestureActive()) {
     Promise.resolve(ctx.resume?.()).catch(() => {})
   }
   return ctx
@@ -208,6 +221,6 @@ export function audioBannerVisible(alertsOn: boolean): boolean {
 export function resetAudioForTests(): void {
   context = null
   unlocked = false
-  gestureSeen = false
+  inGestureHandler = false
   listeningOn = null
 }

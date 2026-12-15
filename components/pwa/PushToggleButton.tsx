@@ -7,7 +7,7 @@
 // alerts only work once the site is added to the Home Screen.
 
 import { useEffect, useState } from 'react'
-import { Bell, BellOff, BellRing } from 'lucide-react'
+import { Bell, BellOff, BellRing, X } from 'lucide-react'
 import { currentInstallPlatform } from '@/lib/pwa/install-platform'
 import { disablePush, enablePush, pushSupported, readPushState, type PushState } from '@/lib/pwa/push-client'
 import type { PushRole } from '@/lib/pwa/push-subscription'
@@ -26,6 +26,15 @@ export function PushToggleButton({ role, orderId, variant = 'staff', compact = f
 }) {
   const [view, setView] = useState<View>('loading')
   const [error, setError] = useState(false)
+  const [blockedHintOpen, setBlockedHintOpen] = useState(false)
+
+  // Escape closes the "blocked" hint.
+  useEffect(() => {
+    if (!blockedHintOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setBlockedHintOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [blockedHintOpen])
 
   useEffect(() => {
     let live = true
@@ -50,6 +59,12 @@ export function PushToggleButton({ role, orderId, variant = 'staff', compact = f
 
   const on = view === 'on'
   async function toggle() {
+    // Blocked (settings, or Incognito, where Chrome denies notifications outright): the
+    // browser will not even ask again, so explain where to fix it instead.
+    if (view === 'blocked') {
+      setBlockedHintOpen((v) => !v)
+      return
+    }
     setError(false)
     setView('busy')
     const next = on ? await disablePush(role, orderId) : await enablePush(role, orderId)
@@ -63,8 +78,26 @@ export function PushToggleButton({ role, orderId, variant = 'staff', compact = f
 
   const blocked = view === 'blocked'
   const busy = view === 'busy'
-  const hint = blocked ? 'Notifications are blocked in this browser’s settings' : undefined
+  const hint = blocked ? 'Notifications are blocked in this browser. Tap for help.' : undefined
   const errorNote = error && <span role="status" className="text-[11px] text-red-400">Couldn’t change alerts. Try again.</span>
+  const blockedHint = blockedHintOpen && (
+    <div
+      role="status"
+      className="fixed inset-x-4 bottom-4 z-[400] mx-auto flex max-w-sm items-start gap-2 rounded-xl border border-white/12 bg-[#171515] p-3 pl-4 text-left text-sm text-white/85 shadow-2xl"
+    >
+      <p className="flex-1 py-2 leading-snug">
+        Notifications are blocked by this browser (or Incognito mode). Open a normal window or allow notifications in Site Settings.
+      </p>
+      <button
+        type="button"
+        onClick={() => setBlockedHintOpen(false)}
+        aria-label="Dismiss"
+        className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      >
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
+  )
 
   if (variant === 'customer') {
     return (
@@ -72,7 +105,7 @@ export function PushToggleButton({ role, orderId, variant = 'staff', compact = f
         <button
           type="button"
           onClick={toggle}
-          disabled={blocked || busy}
+          disabled={busy}
           aria-pressed={on}
           title={hint}
           className="min-h-11 px-4 inline-flex items-center gap-2 rounded-xl border border-black/10 dark:border-white/12 text-sm font-semibold text-zinc-700 dark:text-white/80 hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
@@ -81,6 +114,7 @@ export function PushToggleButton({ role, orderId, variant = 'staff', compact = f
           {blocked ? 'Notifications blocked' : on ? 'Live updates on' : 'Get live order updates'}
         </button>
         {errorNote}
+        {blockedHint}
       </div>
     )
   }
@@ -95,9 +129,10 @@ export function PushToggleButton({ role, orderId, variant = 'staff', compact = f
       <button
         type="button"
         onClick={toggle}
-        disabled={blocked || busy}
+        disabled={busy}
         aria-pressed={on}
-        aria-label={on ? 'Push alerts on. Tap to turn off.' : 'Push alerts off. Tap to turn on.'}
+        aria-label={blocked ? 'Push alerts blocked. Tap for how to allow them.' : on ? 'Push alerts on. Tap to turn off.' : 'Push alerts off. Tap to turn on.'}
+        aria-expanded={blocked ? blockedHintOpen : undefined}
         title={hint ?? 'Alerts on this device even when the app is closed'}
         data-push-toggle={on ? 'on' : 'off'}
         className={className}
@@ -106,6 +141,7 @@ export function PushToggleButton({ role, orderId, variant = 'staff', compact = f
         {!compact && label}
       </button>
       {errorNote}
+      {blockedHint}
     </>
   )
 }

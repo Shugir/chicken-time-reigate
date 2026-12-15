@@ -239,7 +239,7 @@ describe('supabase session cookie detection', () => {
 describe('installable apps (PWA)', () => {
   const PWA = [
     '/manifest.webmanifest', '/admin/manifest.webmanifest', '/ops/manifest.webmanifest',
-    '/driver/manifest.webmanifest', '/api/pwa-icon', '/sw.js', '/offline',
+    '/driver/manifest.webmanifest', '/api/pwa-icon', '/api/pwa-screenshot', '/sw.js', '/offline',
   ]
 
   it.each(PWA)('%s stays reachable while the shop is closed', (pathname) => {

@@ -79,6 +79,19 @@ export interface WebManifest {
   background_color: string
   theme_color: string
   icons: { src: string; sizes: string; type: 'image/png'; purpose: PwaIconPurpose }[]
+  screenshots: { src: string; sizes: string; type: 'image/png'; form_factor: PwaScreenshotForm; label: string }[]
+}
+
+/** Install-dialog previews ("Richer PWA install UI"): one wide (desktop), one narrow (phone). */
+export const PWA_SCREENSHOT_PATH = '/api/pwa-screenshot'
+export type PwaScreenshotForm = 'wide' | 'narrow'
+export const PWA_SCREENSHOT_SIZES: Record<PwaScreenshotForm, { width: number; height: number }> = {
+  wide: { width: 1280, height: 720 },
+  narrow: { width: 540, height: 960 },
+}
+
+export function pwaScreenshotUrl(app: PwaAppKey, form: PwaScreenshotForm, version: string): string {
+  return `${PWA_SCREENSHOT_PATH}?app=${app}&form=${form}&v=${version}`
 }
 
 /** The manifest for one app. `logoUrl` only feeds the icon cache-buster. */
@@ -104,6 +117,13 @@ export function buildManifest(key: PwaAppKey, logoUrl: string | null | undefined
         purpose,
       })),
     ),
+    screenshots: (['wide', 'narrow'] as const).map((form) => ({
+      src: pwaScreenshotUrl(key, form, v),
+      sizes: `${PWA_SCREENSHOT_SIZES[form].width}x${PWA_SCREENSHOT_SIZES[form].height}`,
+      type: 'image/png' as const,
+      form_factor: form,
+      label: `${app.name} on ${form === 'wide' ? 'desktop' : 'mobile'}`,
+    })),
   }
 }
 
@@ -154,10 +174,28 @@ export function parsePwaIconParams(params: URLSearchParams): PwaIconParams | nul
   return { app: app as PwaAppKey, size: Number(size) as PwaIconParams['size'], purpose, version }
 }
 
+export type PwaScreenshotParams = { app: PwaAppKey; form: PwaScreenshotForm; version: string | null }
+const SCREENSHOT_KEYS = new Set(['app', 'form', 'v'])
+
+/** Strict parse of /api/pwa-screenshot's query, same rules as the icon route. */
+export function parsePwaScreenshotParams(params: URLSearchParams): PwaScreenshotParams | null {
+  const keys = [...params.keys()]
+  if (keys.some((k) => !SCREENSHOT_KEYS.has(k))) return null
+  if (new Set(keys).size !== keys.length) return null
+  const app = params.get('app')
+  const form = params.get('form')
+  const version = params.get('v')
+  if (!app || !Object.prototype.hasOwnProperty.call(PWA_APPS, app)) return null
+  if (form !== 'wide' && form !== 'narrow') return null
+  if (version !== null && !VERSION_RE.test(version)) return null
+  return { app: app as PwaAppKey, form, version }
+}
+
 /** Paths every install needs without a session or an open shop. */
 export const PWA_PUBLIC_PATHS: readonly string[] = [
   ...Object.values(PWA_APPS).map((a) => a.manifestPath),
   PWA_ICON_PATH,
+  PWA_SCREENSHOT_PATH,
   '/sw.js',
   '/offline',
 ]
