@@ -25,4 +25,24 @@ describe('post-order navigation', () => {
     expect(page).toContain('href={AFTER_PAYMENT_PATH}')
     expect(page).toContain('<PurchasePixel order={order} />')
   })
+
+  it('the order lookup page reached from tracking links back to /deals', () => {
+    expect(src('app/track/page.tsx')).toContain('href={AFTER_PAYMENT_PATH}')
+  })
+
+  // Sweep: nothing a customer sees after paying (Stripe success_url -> /track/[id],
+  // its status cards in every state, and the lookup page) may link to the menu.
+  it.each([
+    'app/track/[id]/page.tsx',
+    'app/track/page.tsx',
+    'components/track/TrackActions.tsx',
+    'components/track/LiveStatusCard.tsx',
+    'components/track/TrackHero.tsx',
+    'components/track/OrderReceiptCard.tsx',
+    'components/track/DestinationCard.tsx',
+    'components/track/OrderLookupForm.tsx',
+    'lib/track/journey.ts',
+  ])('%s has no link or redirect to /order', (file) => {
+    expect(src(file)).not.toMatch(/['"`]\/order(?:['"`?#/])/)
+  })
 })

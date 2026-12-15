@@ -136,9 +136,11 @@ describe('orderJourney — declined', () => {
     expect(delivery({ status: 'cancelled', delivery_status: 'out_for_delivery' }).headline).toBe('Order cancelled')
   })
 
-  it('offers the way back to the menu', () => {
-    expect(delivery({ status: 'cancelled' }).recoveryHref).toBe('/order')
-    expect(delivery({ status: 'cancelled' }).recoveryLabel).toBe('Back to menu')
+  it('offers the way back to the deals', () => {
+    expect(delivery({ status: 'cancelled' }).recoveryHref).toBe('/deals')
+    expect(delivery({ status: 'cancelled' }).recoveryLabel).toBe('Browse deals')
+    expect(delivery({ status: 'cancelled', rejection_reason: 'x' }).recoveryHref).toBe('/deals')
+    expect(delivery({ status: 'cancelled', delivery_status: 'out_for_delivery' }).recoveryHref).toBe('/deals')
   })
 })
 

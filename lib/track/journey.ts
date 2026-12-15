@@ -4,6 +4,8 @@
 // accepted, or declined — and /track and /account must say the same thing about each.
 // Everything here is derived from the row alone, so it can be unit tested without a
 // database, a clock or a network.
+import { AFTER_PAYMENT_PATH } from '@/lib/post-order-nav'
+
 //
 // `orders.status` is the order_status enum, which has NO `rejected` member: a kitchen
 // rejection is stored as `cancelled` and explains itself in `rejection_reason`. A
@@ -176,8 +178,8 @@ export function orderJourney(order: JourneyInput): OrderJourney {
       trail: trailFor('declined', order.order_type),
       reasonIsFallback: reason === null,
       paymentNote: PAYMENT_RELEASED_NOTE,
-      recoveryHref: '/order',
-      recoveryLabel: 'Back to menu',
+      recoveryHref: AFTER_PAYMENT_PATH,
+      recoveryLabel: 'Browse deals',
       isTerminal: true,
     }
   }
@@ -193,8 +195,8 @@ export function orderJourney(order: JourneyInput): OrderJourney {
       trail: trailFor('declined', order.order_type),
       reasonIsFallback: reason === null,
       paymentNote: null,
-      recoveryHref: '/order',
-      recoveryLabel: 'Back to menu',
+      recoveryHref: AFTER_PAYMENT_PATH,
+      recoveryLabel: 'Browse deals',
       isTerminal: true,
     }
   }

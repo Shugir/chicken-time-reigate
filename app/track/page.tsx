@@ -8,6 +8,7 @@ import { LiveStatusCard } from '@/components/track/LiveStatusCard'
 import { OrderReceiptCard } from '@/components/track/OrderReceiptCard'
 import { isLiveStatus } from '@/lib/account/order-progress'
 import type { RawOrderItem } from '@/lib/track/group-order-items'
+import { AFTER_PAYMENT_PATH } from '@/lib/post-order-nav'
 
 interface LookupOrder {
   id: string
@@ -90,10 +91,10 @@ export default function TrackPage() {
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <div className="mb-5">
           <Link
-            href="/order"
+            href={AFTER_PAYMENT_PATH}
             className="rounded text-xs text-zinc-500 transition-colors hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red dark:text-zinc-400 dark:hover:text-white"
           >
-            ← Back to menu
+            ← Back to deals
           </Link>
           <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Track your order</h1>
         </div>

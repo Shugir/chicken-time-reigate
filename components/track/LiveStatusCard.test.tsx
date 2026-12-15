@@ -87,8 +87,9 @@ describe('LiveStatusCard — declined', () => {
     expect(html).toContain('Order declined')
     expect(html).toContain('Kitchen closed early')
     expect(html).toContain('Your card authorisation has been released — you have not been charged.')
-    expect(html).toContain('Back to menu')
-    expect(html).toMatch(/href="\/order"/)
+    expect(html).toContain('Browse deals')
+    expect(html).toMatch(/href="\/deals"/)
+    expect(html).not.toMatch(/href="\/order"/)
   })
 
   it('shows no forward delivery milestones at all', () => {

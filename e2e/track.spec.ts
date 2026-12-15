@@ -281,11 +281,11 @@ test.describe('Track order — kitchen accept / reject visibility', () => {
     await expect(page.getByText('Sold out of spicy wings')).toBeVisible()
     await expect(page.getByText(/authorisation has been released — you have not been charged/i)).toBeVisible()
 
-    // The card's own recovery CTA, not the page's navigation link (both say Back to menu).
+    // The card's own recovery CTA, not the page's navigation link.
     const declinedCard = page.getByRole('region', { name: 'Order declined' })
-    const recovery = declinedCard.getByRole('link', { name: 'Back to menu' })
+    const recovery = declinedCard.getByRole('link', { name: 'Browse deals' })
     await expect(recovery).toBeVisible()
-    await expect(recovery).toHaveAttribute('href', '/order')
+    await expect(recovery).toHaveAttribute('href', '/deals')
 
     // Badge and card agree: the hero cannot say "Cancelled" over a declined order.
     const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: /Order\s*#4D5E6F/i }) })
