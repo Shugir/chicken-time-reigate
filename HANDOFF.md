@@ -1,16 +1,39 @@
 STATUS: IN PROGRESS
 
-## Installable PWAs, Phase 2: Web Push + audio + /ops scope (2026-12-15) — committed locally, NOT pushed
-- **HOLD THE PUSH until the user applies `supabase/migrations/20261226000000_push_subscriptions.sql`** (`npx supabase db push --remote`). Additive only: `push_subscriptions` (unique endpoint, role check admin/kitchen/driver/customer, user_id/driver_id/order_id FKs on delete cascade), RLS on with no policies, revoked from anon/authenticated.
+## Installable PWAs, live verification (2026-12-15) — `f20f30f6` pushed to master
+- Polish commit `f20f30f6` (on top of Phase 2 `5dccfef4`):
+  - Audio is created/resumed only during *transient* activation (`navigator.userActivation.isActive`, or inside our own click/key handler). Sticky activation no longer counts.
+  - All 4 manifests list `screenshots` (wide 1280x720 + narrow 540x960) from `GET /api/pwa-screenshot?app&form=wide|narrow[&v]`. Strict parse, sharp, in `PWA_PUBLIC_PATHS`.
+  - "Push Blocked" tap opens a dismissible hint (Incognito / Site Settings).
+  - Driver header keeps only name + Sign out; Install/Push/Sound/Refresh moved to the LIVE row.
+  - Gate: tsc 0, eslint 0 on touched files, vitest 2454/2454, next build 0.
+- Live checks on newchickentime.com:
+  - Manifests (Obscura, signed out): all 4 list both screenshots; all 8 PNGs return 200 `image/png` at the declared sizes.
+  - `/kitchen` and `/driver/dashboard` (user's signed-in Chrome, AudioContext instrumented):
+    - 0 contexts created or resumed after load + focus/visibilitychange + 8–10 s of polling.
+    - Exactly 1 created on tapping Sound, with `userActivation.isActive=true`.
+    - No console messages captured. The console reader starts after page load, so the counter is the stronger evidence.
+  - Driver header at 375px:
+    - Measured with the page container forced to 375px, because the Chrome window would not resize.
+    - No overflow, name/subtitle not clipped, buttons 44px; controls wrap to their own line under the LIVE badge.
+    - Real phone not checked.
+- Still unverified (needs the user):
+  - Push Allow + "Push On" per role. Notification permission was `default`, so the Push Blocked hint was not seen live.
+  - Real push delivery.
+  - Device installs (Windows/Android/iOS).
+  - Real-card order → accept → assign → delivered alert loop, and refund netting to £0.00.
+  - Test each role in its own browser/profile (one push row per browser).
+
+## Installable PWAs, Phase 2: Web Push + audio + /ops scope (2026-12-15) — pushed (`5dccfef4`)
+- Migration `supabase/migrations/20261226000000_push_subscriptions.sql` (`npx supabase db push --remote`; user applies). Additive only: `push_subscriptions` (unique endpoint, role check admin/kitchen/driver/customer, user_id/driver_id/order_id FKs on delete cascade), RLS on with no policies, revoked from anon/authenticated.
 - Env (Vercel, user sets): `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, optional `VAPID_SUBJECT` (default `mailto:orders@newchickentime.com`). Generate with `npx web-push generate-vapid-keys`. Without keys everything is a silent no-op and the toggles are hidden.
-- Audio: `lib/kitchen/audio.ts` never creates/resumes an AudioContext before user activation (`navigator.userActivation.hasBeenActive` or a gesture we saw). Gesture listeners are pointerup/keydown/click (not touchstart/pointerdown). Click handlers call `unlockAudioFromGesture()`. Sound toggles relabelled **Sound On/Off** (kitchen + driver, speaker icon); push is **Push On/Off** (bell).
+- Audio: `lib/kitchen/audio.ts` never creates/resumes an AudioContext outside a live gesture (tightened in `f20f30f6`, see above). Gesture listeners are pointerup/keydown/click (not touchstart/pointerdown). Click handlers call `unlockAudioFromGesture()`. Sound toggles relabelled **Sound On/Off** (kitchen + driver, speaker icon); push is **Push On/Off** (bell).
 - /ops scope: `lib/ops/scope.ts` `boardNavLinks()` hides Dispatch Board / Admin (kitchen) and Back to Admin / Kitchen (dispatch) inside `/ops`; unchanged on `/kitchen` and `/admin/dispatch`.
 - Server: `lib/pwa/web-push.ts` (`notifyStaffNewOrder`, `notifyDriverAssigned`, `notifyCustomerOrderStatus`, `pushForOrderUpdate`, `schedulePush` = `after()` + catch + 8s cap; 404/410 rows deleted). Pure rules in `lib/pwa/push-subscription.ts` (endpoint host allow-list = FCM/Mozilla/WNS/Apple, SSRF guard), `lib/pwa/push-access.ts` (admin = Dashboard|Fleet, kitchen = opsAccess, driver = Driver + active drivers row).
 - Routes: `GET /api/push/status` (public, public key only), `POST|DELETE /api/push/subscribe` (staff via getUserPermissions; customer via order UUID like /track/[id], live orders only, never overwrites a staff device row). Auth sweep now covers `app/api/push` (status allow-listed).
 - Triggers (all after the response): `markPaid` (webhook + redirect confirm, only the call that flipped the row) → staff; kitchen accept → customer "preparing"; kitchen PATCH, dispatch PATCH → assigned driver + customer status; driver delivered, kitchen delivery delivered → customer.
 - Admin alert opens `/admin/redirect` (there is no `/admin/orders` page). One push row per device: a customer device follows one order at a time.
 - UI: `components/pwa/PushToggleButton.tsx` (+ `lib/pwa/push-client.ts`) in kitchen live row, dispatch status row (kitchen role in /ops, admin otherwise), admin sidebar, driver header (icon only), `/track/[id]` "Get live order updates" on live orders; iOS Safari non-standalone shows "Add to Home Screen first to enable alerts".
-- Not verified: real push delivery on devices (needs keys + migration + prod SW), staff pages in a browser.
 
 ## Installable PWAs, Phase 1 (2026-12-15) — no migration
 - **Four apps, one domain** (`lib/pwa/apps.ts` is the single table): Chicken Time (`/manifest.webmanifest`, id `/?app=customer`, start `/deals?source=pwa`, scope `/`), CT Admin (`/admin/...`, scope `/admin`), CT Kitchen (`/ops/...`, scope `/ops`), CT Driver (`/driver/...`, scope `/driver`). Manifests are route handlers (`app/**/manifest.webmanifest/route.ts`) reading `store_settings.logo_url` for the icon `?v=`. No store-name column exists, so the description uses `SITE_NAME`.
@@ -23,7 +46,7 @@ STATUS: IN PROGRESS
 - Start Shift: `lib/ops/shift.ts` + `components/ops/StartShiftToggle.tsx` on kitchen and dispatch (so also /ops): unlock audio + chime + wake lock, re-acquired on visibilitychange; unsupported → sound only.
 - Not done: real-device install checks (iOS/Android/Windows/macOS), printing receipts from inside /ops.
 
-## AI Campaign Studio (2026-12-15) — committed locally, NOT pushed
+## AI Campaign Studio (2026-12-15) — pushed (`1d3162c5`)
 - **Migration first:** `supabase/migrations/20261225000000_marketing_campaigns.sql` (new `marketing_campaigns` table only; public SELECT RLS, no write policies — service role via admin API). User runs `npx supabase db push --remote` before deploying this code.
 - **Stale image root cause:** the old Social Share Preview image was bound only to the site-wide `default_og_image_url`, so picking a deal/item never changed it, and a shared `/deals/<id>` link always carried that same og:image (page metadata passes the default). Uploads elsewhere reuse fixed paths with upsert (`brand/logos/logo`), so the URL never changes and browsers/CDN keep the first picture. Fix: visual state is keyed to the target (`shareImage()` in `lib/marketing/campaigns.ts`, ignores a visual picked for another deal/campaign), every campaign upload/generation gets a new `marketing-campaigns/<Date.now()>-<uuid>.<ext>` URL in the `brand` bucket (`upsert: false`), `<img key={url}>`, and each campaign has its own `/c/<slug>` og card.
 - `/admin/marketing`: Promo Link & QR, AI Social Post Writer and Social Share Preview replaced by `CampaignStudio` (target + tone + platforms + text/image model → Build with AI → photo/upload/FLUX, WhatsApp/Facebook/X preview, per-platform copy tabs, save → link/QR/image, saved shelf). Default share card kept, collapsed. Old `social-post` AI route kept (unused by UI).
