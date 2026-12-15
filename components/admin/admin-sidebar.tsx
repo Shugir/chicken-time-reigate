@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
 import { usePermissions } from './permissions-provider'
+import { brandLogo, DEFAULT_BRAND_MARK } from '@/lib/brand-logo'
+import { useBrandLogo } from '@/lib/use-brand-logo'
 
 const NAV_GROUPS = [
   {
@@ -73,6 +75,7 @@ const NAV_GROUPS = [
 export default function AdminSidebar() {
   const pathname       = usePathname()
   const { can, email } = usePermissions()
+  const logoUrl = useBrandLogo()
   const [open, setOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
   // Narrow screens get the drawer; lg+ keeps the persistent sidebar. `hidden` (not
@@ -168,7 +171,7 @@ export default function AdminSidebar() {
       <div className="shrink-0 px-5 py-5 border-b border-zinc-800/60">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-brand-red flex items-center justify-center shrink-0 shadow-lg shadow-red-900/40">
-            <Image src="/Logo_v3-removebg-preview.png" alt="Chicken Time" width={28} height={28} className="w-7 h-7 object-contain" />
+            <Image src={brandLogo(logoUrl, DEFAULT_BRAND_MARK)} alt="Chicken Time" width={28} height={28} className="w-7 h-7 object-contain" unoptimized={!!logoUrl} />
           </div>
           <div>
             <p className="text-sm font-bold text-white leading-tight">Chicken Time</p>

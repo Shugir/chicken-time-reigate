@@ -49,6 +49,19 @@ describe('buildContactHtml', () => {
   })
 })
 
+describe('buildOrderConfirmedHtml logo', () => {
+  it('uses the logo saved in store settings, escaped for the attribute', () => {
+    const logo = 'https://abc.supabase.co/storage/v1/object/public/brand/logos/logo?t=1&x=2'
+    const html = buildOrderConfirmedHtml(order, null, null, logo)
+    expect(html).toContain('src="https://abc.supabase.co/storage/v1/object/public/brand/logos/logo?t=1&amp;x=2"')
+    expect(html).not.toContain('email-logo.png')
+  })
+
+  it('falls back to the bundled email logo when none is saved', () => {
+    expect(buildOrderConfirmedHtml(order, null, null, '  ')).toContain('src="https://newchickentime.com/email-logo.png"')
+  })
+})
+
 describe('buildOrderConfirmedHtml VAT', () => {
   const withItems = { ...order, total_amount: 12, items: [{ name: 'Zinger', quantity: 1 }] }
   it('shows the included VAT under the total and the VAT number in the footer when on', () => {

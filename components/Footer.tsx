@@ -10,6 +10,8 @@ import { SocialLinks } from '@/components/marketing/SocialLinks'
 import { resetCookieConsent } from '@/components/seo/CookieConsent'
 import type { PublicSocialLink } from '@/lib/marketing/public'
 import { groupHours, type BusinessHours } from '@/lib/store-status'
+import { brandLogo, DEFAULT_BRAND_WORDMARK } from '@/lib/brand-logo'
+import { useBrandLogo } from '@/lib/use-brand-logo'
 
 const QUICK_LINKS = [
   { label: 'Home',     href: '/' },
@@ -31,6 +33,7 @@ export function Footer() {
   const [socials, setSocials] = useState<PublicSocialLink[]>([])
   // The banner only exists while a tracking ID is set, so only then offer to reopen it.
   const [hasTracking, setHasTracking] = useState(false)
+  const logoUrl = useBrandLogo()
 
   useEffect(() => {
     getStoreSettings()
@@ -54,7 +57,7 @@ export function Footer() {
         {/* Brand */}
         <div className="space-y-4">
           <Link href="/" className="flex items-center">
-            <Image src="/LOGOS.png" alt="Chicken Time Reigate" width={960} height={200} className="w-full max-w-[280px] h-auto" />
+            <Image src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)} alt="Chicken Time Reigate" width={960} height={200} className="w-full max-w-[280px] h-auto" unoptimized={!!logoUrl} />
           </Link>
           <p className="text-sm text-white/60 leading-relaxed max-w-[220px]">
             Fresh, crispy chicken made to order. Proudly serving Reigate since 2019.

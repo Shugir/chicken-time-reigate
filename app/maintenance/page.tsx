@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ChefHat, Clock, LogIn, MapPin, Phone, Wrench } from 'lucide-react'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { DEFAULT_MAINTENANCE_MESSAGE } from '@/lib/maintenance/gate'
+import { brandLogo, customBrandLogo } from '@/lib/brand-logo'
 
 // The message and ETA are edited in /admin/settings and must show up on the next visit,
 // so this page is never cached — matching the gate's no-store rewrite.
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
 async function getContact() {
   const { data } = await supabaseAdmin
     .from('store_settings')
-    .select('contact_phone, store_address, maintenance_message, maintenance_eta')
+    .select('contact_phone, store_address, maintenance_message, maintenance_eta, logo_url')
     .eq('id', 1)
     .maybeSingle()
 
@@ -35,11 +36,12 @@ async function getContact() {
     eta: eta || null,
     address: data?.store_address?.trim() || null,
     phone: data?.contact_phone?.trim() || null,
+    logoUrl: customBrandLogo(data?.logo_url),
   }
 }
 
 export default async function MaintenancePage() {
-  const { message, eta, address, phone } = await getContact()
+  const { message, eta, address, phone, logoUrl } = await getContact()
 
   return (
     <div className="min-h-screen bg-[#0f0d0d] text-white flex flex-col">
@@ -48,8 +50,9 @@ export default async function MaintenancePage() {
 
           <div className="flex justify-center">
             <Image
-              src="/chicken-time-logo_v1.png"
+              src={brandLogo(logoUrl)}
               alt="Chicken Time Reigate"
+              unoptimized={!!logoUrl}
               width={700}
               height={150}
               className="h-14 w-auto sm:h-16"

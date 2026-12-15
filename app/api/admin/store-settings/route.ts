@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { VAT_NUMBER_MAX, cleanVatNumber } from '@/lib/vat'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
@@ -88,6 +89,16 @@ export async function PATCH(request: NextRequest) {
   // request rather than waiting out the TTL. Cheap and harmless for other edits, so it
   // is not gated on which columns the patch touched.
   resetMaintenanceCache()
+
+  // The root layout caches store basics (logo, hours, address) under this tag for its
+  // metadata, favicon link and Restaurant schema. Expire it now, not stale-while-revalidate,
+  // so a new logo is on the very next page load. A failed revalidation never fails the save.
+  try {
+    revalidateTag('marketing-settings', { expire: 0 })
+    revalidatePath('/', 'layout')
+  } catch (err) {
+    console.error('[store-settings] revalidation failed:', err)
+  }
 
   return NextResponse.json(data)
 }

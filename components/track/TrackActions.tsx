@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Search, User } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase-browser'
+import { AFTER_PAYMENT_PATH } from '@/lib/post-order-nav'
 
 const primary =
   'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand-red px-4 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900 active:scale-[0.99]'
@@ -27,8 +28,8 @@ export function TrackActions() {
 
   return (
     <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900/60" aria-label="Order actions">
-      <Link href="/order" className={`${primary} w-full`}>
-        Back to menu
+      <Link href={AFTER_PAYMENT_PATH} className={`${primary} w-full`}>
+        Order more deals
       </Link>
 
       <div className="mt-2.5 flex flex-col gap-1">

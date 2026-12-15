@@ -16,6 +16,8 @@ import {
   type DraftErrors, type SettingsDraft, type StoreSettingsRow,
 } from '@/lib/admin/settings-form'
 import { ControlRow, Field, SaveBar, Section, StatusBadge, Switch, inputClass } from './settings-ui'
+import { brandLogo, customBrandLogo } from '@/lib/brand-logo'
+import { announceBrandLogoChange } from '@/lib/use-brand-logo'
 
 const DAY_LABELS: Record<DayKey, string> = {
   monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday',
@@ -192,6 +194,7 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
       if (uploadError) throw new Error(uploadError.message)
       const { data: { publicUrl } } = supabase.storage.from('brand').getPublicUrl('logos/logo')
       setSettings(await patchSettings({ logo_url: `${publicUrl}?t=${Date.now()}` }))
+      announceBrandLogoChange()
       toast.success('Logo updated')
     } catch (err) {
       setLogoError(err instanceof Error ? err.message : 'Upload failed')
@@ -344,8 +347,8 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center pt-1">
             <div className="w-36 h-16 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center overflow-hidden shrink-0">
-              <Image src={settings.logo_url ?? '/chicken-time-logo_v1.png'} alt="Current brand logo" width={144} height={64}
-                className="object-contain w-full h-full p-1" unoptimized={!!settings.logo_url} />
+              <Image src={brandLogo(settings.logo_url)} alt="Current brand logo" width={144} height={64}
+                className="object-contain w-full h-full p-1" unoptimized={!!customBrandLogo(settings.logo_url)} />
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-zinc-200">Brand logo</p>

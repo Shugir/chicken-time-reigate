@@ -50,6 +50,7 @@ const ALWAYS_ALLOWED_EXACT = new Set([
   '/forgot-password',
   '/reset-password',
   '/favicon.ico',
+  '/api/brand-icon',
   '/robots.txt',
   '/sitemap.xml',
 ])

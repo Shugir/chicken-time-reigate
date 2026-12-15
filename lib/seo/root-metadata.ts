@@ -6,6 +6,7 @@
 import type { Metadata } from 'next'
 import { GSC_TOKEN_PATTERN, type MarketingSettings } from '@/lib/marketing-settings'
 import { absoluteUrl } from './site-config'
+import { brandIcons, customBrandLogo } from '@/lib/brand-logo'
 
 export const ROOT_TITLE = 'Chicken Time Reigate'
 export const ROOT_DESCRIPTION = 'Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks.'
@@ -36,4 +37,15 @@ export function buildRootMetadata(s: MarketingSettings, siteUrl: string): Metada
   if (token && GSC_TOKEN_PATTERN.test(token)) meta.verification = { google: token }
 
   return meta
+}
+
+/**
+ * Root metadata plus the live brand: favicon, shortcut and Apple touch icon all point at
+ * /api/brand-icon?v=<logo version>, and a saved logo stands in for a missing default
+ * share image (the same fallback lib/seo/page-seo.ts uses).
+ */
+export function buildBrandedRootMetadata(s: MarketingSettings, siteUrl: string, logoUrl: string | null | undefined): Metadata {
+  const logo = customBrandLogo(logoUrl)
+  const settings = logo && !blank(s.default_og_image_url) ? { ...s, default_og_image_url: logo } : s
+  return { ...buildRootMetadata(settings, siteUrl), icons: brandIcons(logoUrl) }
 }

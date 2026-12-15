@@ -11,7 +11,7 @@ import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/lib/theme-context";
 import { buildThemeInitScript } from "@/lib/theme";
 import { getMarketingSettings, getStoreBasics } from "@/lib/marketing-settings-server";
-import { buildRootMetadata } from "@/lib/seo/root-metadata";
+import { buildBrandedRootMetadata } from "@/lib/seo/root-metadata";
 import { getSiteUrl } from "@/lib/seo/site-config";
 import { restaurantSchema } from "@/lib/seo/page-seo";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -29,7 +29,8 @@ const getRootMarketingSettings = unstable_cache(getMarketingSettings, ["root-met
 const getRootStoreBasics = unstable_cache(getStoreBasics, ["root-store-basics"], { revalidate: 300, tags: ["marketing-settings"] });
 
 export async function generateMetadata(): Promise<Metadata> {
-  return buildRootMetadata(await getRootMarketingSettings(), getSiteUrl());
+  const [settings, store] = await Promise.all([getRootMarketingSettings(), getRootStoreBasics()]);
+  return buildBrandedRootMetadata(settings, getSiteUrl(), store.logo_url);
 }
 
 export default async function RootLayout({

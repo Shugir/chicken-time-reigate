@@ -12,6 +12,7 @@ import { OrderReceiptCard } from '@/components/track/OrderReceiptCard'
 import { TrackActions } from '@/components/track/TrackActions'
 import { CART_KEY } from '@/lib/use-cart'
 import { PurchasePixel } from '@/components/marketing/PurchasePixel'
+import { AFTER_PAYMENT_PATH } from '@/lib/post-order-nav'
 
 /** A quiet frame for loading and not-found, in the same dark surface as the rest. */
 function Shell({ children }: { children: ReactNode }) {
@@ -136,10 +137,10 @@ export default function TrackOrderPage() {
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="mb-4">
           <Link
-            href="/order"
+            href={AFTER_PAYMENT_PATH}
             className="rounded text-xs text-zinc-500 transition-colors hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red dark:text-zinc-400 dark:hover:text-white"
           >
-            ← Back to menu
+            ← Back to deals
           </Link>
         </div>
 

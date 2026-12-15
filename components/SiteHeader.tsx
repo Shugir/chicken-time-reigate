@@ -9,6 +9,8 @@ import { supabase } from '@/lib/supabase-browser'
 import { HeaderCartButton } from '@/components/Cart/HeaderCartButton'
 import { StandaloneCartDrawer } from '@/components/Cart/StandaloneCartDrawer'
 import { CART_CHANGED_EVENT, requestOpenCart, storedCartCount } from '@/lib/cart-events'
+import { brandLogo } from '@/lib/brand-logo'
+import { useBrandLogo } from '@/lib/use-brand-logo'
 
 const NAV_LINKS = [
   { label: 'Home',     href: '/' },
@@ -21,7 +23,7 @@ const NAV_LINKS = [
 export function SiteHeader() {
   const pathname = usePathname()
   const [open, setOpen]               = useState(false)
-  const [logoUrl, setLogoUrl]         = useState<string | null>(null)
+  const logoUrl                       = useBrandLogo()
   const [isLoggedIn, setIsLoggedIn]   = useState(false)
   const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null)
   const [cartCount, setCartCount]     = useState(0)
@@ -43,13 +45,6 @@ export function SiteHeader() {
     // A page with its own drawer (menu, deals) opens it; elsewhere the header shows one.
     if (!requestOpenCart()) setCartOpen(true)
   }
-
-  useEffect(() => {
-    fetch('/api/admin/store-settings')
-      .then((r) => r.json())
-      .then((d) => { if (d.logo_url) setLogoUrl(d.logo_url) })
-      .catch(() => {})
-  }, [])
 
   useEffect(() => {
     function syncFromSession(hasSession: boolean) {
@@ -81,7 +76,7 @@ export function SiteHeader() {
         {/* Logo */}
         <Link href="/" className="flex items-center shrink-0">
           <Image
-            src={logoUrl ?? '/chicken-time-logo_v1.png'}
+            src={brandLogo(logoUrl)}
             alt="Chicken Time Reigate Logo"
             width={700}
             height={150}

@@ -27,6 +27,7 @@ import { cartCount, cartTotal } from '@/components/Cart/totals'
 import { unitsFromPicks } from '@/components/Cart/deal-lines'
 import { isPrivateImageUrl } from '@/lib/image-url'
 import type { CartEntry } from '@/components/Cart/types'
+import { AFTER_ADD_DEAL_PATH } from '@/lib/post-order-nav'
 
 /** One picked unit. Each tap adds its own entry so units can carry different options. */
 interface PickUnit { uid: string; item_id: string; selection: ModifierSelection; notes: string }
@@ -401,8 +402,9 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
     } catch {
       // sessionStorage itself throws when site data is blocked: the lines can't be queued
     }
-    // replace, so browser Back from /order doesn't reopen this page
-    router.replace('/order')
+    // Back to the deals list (its cart shell picks up the queued line); replace, so
+    // browser Back from /deals doesn't reopen this page
+    router.replace(AFTER_ADD_DEAL_PATH)
   }
 
   const handleReset = () => {

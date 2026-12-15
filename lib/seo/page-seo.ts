@@ -18,6 +18,7 @@ import { buildMetadata, withPageCopy } from './metadata'
 import { buildRestaurantSchema, type RestaurantInput } from './jsonld'
 import { splitList, type MarketingSettings } from '../marketing-settings'
 import type { StoreBasics } from '../marketing-settings-server'
+import { brandLogo, customBrandLogo } from '@/lib/brand-logo'
 
 export const SITE_NAME = 'Chicken Time Reigate'
 
@@ -84,8 +85,8 @@ export function restaurantInput(
     servesCuisine: settings.serves_cuisine,
     menuPath: settings.menu_path,
     hours: store.business_hours,
-    imageUrl: settings.default_og_image_url ?? store.logo_url,
-    logoUrl: store.logo_url,
+    imageUrl: settings.default_og_image_url ?? customBrandLogo(store.logo_url),
+    logoUrl: brandLogo(store.logo_url),
     sameAs: settings.same_as,
     areaServed: splitList(settings.service_areas),
     latitude: settings.latitude,

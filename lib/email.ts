@@ -1,6 +1,7 @@
 import { Resend } from 'resend'
 import { getStoreBasics } from '@/lib/marketing-settings-server'
 import { penceToGbp, vatBreakdownGbp, vatDisplay, type VatDisplay } from '@/lib/vat'
+import { brandLogo, DEFAULT_EMAIL_LOGO } from '@/lib/brand-logo'
 
 export interface EmailOrderData {
   id: string
@@ -12,7 +13,6 @@ export interface EmailOrderData {
 
 // Absolute so Gmail and other clients can load the logo and follow the link.
 const SITE = 'https://newchickentime.com'
-const LOGO_URL = `${SITE}/email-logo.png`
 const FROM = 'Chicken Time <orders@newchickentime.com>'
 const SUBJECT = 'Order Confirmed – Chicken Time Reigate'
 
@@ -32,7 +32,13 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | null, vat: VatDisplay | null = null): string {
+/** The store's saved logo (already absolute: Supabase storage), else the bundled email logo. */
+export function emailLogoUrl(logoUrl: string | null | undefined): string {
+  const src = brandLogo(logoUrl, DEFAULT_EMAIL_LOGO)
+  return src.startsWith('/') ? `${SITE}${src}` : src
+}
+
+export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | null, vat: VatDisplay | null = null, logoUrl: string | null = null): string {
   const vatInfo = vatBreakdownGbp(vat, order.total_amount)
   const vatRow = vatInfo
     ? `<tr>
@@ -88,7 +94,7 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
 
       <tr><td style="background:#111;padding:24px 32px;text-align:center;">
-        <img src="${LOGO_URL}" width="120" alt="Chicken Time Reigate" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
+        <img src="${escapeHtml(emailLogoUrl(logoUrl))}" width="120" alt="Chicken Time Reigate" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
       </td></tr>
 
       <tr><td style="background:#dc2626;padding:22px 32px;text-align:center;">
@@ -157,7 +163,7 @@ export async function sendOrderConfirmedEmail(
     replyTo: 'contact@newchickentime.com',
     to:      [recipientEmail],
     subject: SUBJECT,
-    html:    buildOrderConfirmedHtml(order, basics.contact_phone, vatDisplay(basics)),
+    html:    buildOrderConfirmedHtml(order, basics.contact_phone, vatDisplay(basics), basics.logo_url),
   })
 }
 

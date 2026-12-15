@@ -11,11 +11,14 @@ import toast from 'react-hot-toast'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { buildSignUpMetadata, validateSignUpDetails } from '@/lib/account/sign-up'
 import { normalizePostcode } from '@/lib/account/address-book'
+import { brandLogo, DEFAULT_BRAND_WORDMARK } from '@/lib/brand-logo'
+import { useBrandLogo } from '@/lib/use-brand-logo'
 
 const SOCIAL_SIGN_IN = process.env.NEXT_PUBLIC_SOCIAL_SIGN_IN === 'true'
 
 export default function SignUpPage() {
   const router = useRouter()
+  const logoUrl = useBrandLogo()
   const [showPassword, setShowPassword]           = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [name, setName]                           = useState('')
@@ -171,7 +174,7 @@ export default function SignUpPage() {
           </Link>
         </div>
         <div className="relative z-10 flex flex-col gap-8">
-          <Image src="/LOGOS.png" alt="Chicken Time" width={960} height={200} className="w-full h-auto drop-shadow-2xl" />
+          <Image src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)} alt="Chicken Time" width={960} height={200} className="w-full h-auto drop-shadow-2xl" unoptimized={!!logoUrl} />
           <div>
             <h2 className="font-heading font-black text-white text-5xl leading-tight">
               Join the<br />

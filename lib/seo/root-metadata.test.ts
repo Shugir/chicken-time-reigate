@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_MARKETING_SETTINGS, type MarketingSettings } from '@/lib/marketing-settings'
-import { buildRootMetadata, ROOT_TITLE, ROOT_DESCRIPTION } from './root-metadata'
+import { buildBrandedRootMetadata, buildRootMetadata, ROOT_TITLE, ROOT_DESCRIPTION } from './root-metadata'
+import { brandLogoVersion } from '@/lib/brand-logo'
 
 const settings = (over: Partial<MarketingSettings> = {}): MarketingSettings => ({ ...DEFAULT_MARKETING_SETTINGS, ...over })
 const SITE = 'https://newchickentime.com'
@@ -50,5 +51,28 @@ describe('buildRootMetadata', () => {
     for (const bad of ['"><script>alert(1)</script>', '<meta name="google-site-verification" content="abcdefghijk">', 'short', 'a b c d e f g h']) {
       expect(buildRootMetadata(settings({ gsc_verification: bad }), SITE)).not.toHaveProperty('verification')
     }
+  })
+})
+
+describe('buildBrandedRootMetadata', () => {
+  const LOGO = 'https://abc.supabase.co/storage/v1/object/public/brand/logos/logo?t=7'
+
+  it('wires icon, shortcut and apple to the cache-busted brand icon', () => {
+    const href = `/api/brand-icon?v=${brandLogoVersion(LOGO)}`
+    expect(buildBrandedRootMetadata(settings(), SITE, LOGO).icons).toEqual({ icon: href, shortcut: href, apple: href })
+    expect(buildBrandedRootMetadata(settings(), SITE, null).icons)
+      .toEqual({ icon: '/api/brand-icon?v=default', shortcut: '/api/brand-icon?v=default', apple: '/api/brand-icon?v=default' })
+  })
+
+  it('uses the saved logo as the share image only when no default is set', () => {
+    expect(buildBrandedRootMetadata(settings(), SITE, LOGO).openGraph).toMatchObject({ images: [{ url: LOGO }] })
+    expect(buildBrandedRootMetadata(settings({ default_og_image_url: '/og.jpg' }), SITE, LOGO).openGraph)
+      .toMatchObject({ images: [{ url: 'https://newchickentime.com/og.jpg' }] })
+  })
+
+  it('with no logo adds only the icons to the plain metadata', () => {
+    const { icons, ...rest } = buildBrandedRootMetadata(settings(), SITE, '  ')
+    expect(icons).toBeDefined()
+    expect(rest).toEqual(buildRootMetadata(settings(), SITE))
   })
 })

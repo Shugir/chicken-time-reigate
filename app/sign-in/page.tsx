@@ -9,6 +9,8 @@ import Image from 'next/image'
 import toast from 'react-hot-toast'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { safeNextPath, withNext } from '@/lib/safe-next'
+import { brandLogo, DEFAULT_BRAND_WORDMARK } from '@/lib/brand-logo'
+import { useBrandLogo } from '@/lib/use-brand-logo'
 
 // Read in event handlers only (never during render), so no useSearchParams/Suspense boundary is needed
 const nextPath = () => safeNextPath(new URLSearchParams(window.location.search).get('next'))
@@ -23,14 +25,7 @@ export default function SignInPage() {
   const [loading, setLoading]           = useState(false)
   const [oauthLoading, setOauthLoading] = useState<string | null>(null)
   const [error, setError]               = useState<string | null>(null)
-  const [logoUrl, setLogoUrl]           = useState<string | null>(null)
-
-  useEffect(() => {
-    fetch('/api/admin/store-settings')
-      .then((r) => r.ok ? r.json() : null)
-      .then((d) => { if (d?.logo_url) setLogoUrl(d.logo_url) })
-      .catch(() => {})
-  }, [])
+  const logoUrl                         = useBrandLogo()
 
   // /auth/callback sends failed Google/Facebook sign-ins back here with ?error=oauth
   useEffect(() => {
@@ -97,7 +92,7 @@ export default function SignInPage() {
         </div>
         <div className="relative z-10 flex flex-col gap-8">
           <Image
-            src={logoUrl ?? '/LOGOS.png'}
+            src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)}
             alt="Chicken Time"
             width={960}
             height={200}
