@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { chatJson, DEEPINFRA_TIMEOUT_MS, DEEPINFRA_URL, deepInfraModel, extractJson, isDeepInfraConfigured } from './deepinfra'
+import {
+  chatJson, DEEPINFRA_IMAGE_TIMEOUT_MS, DEEPINFRA_IMAGE_URL, DEEPINFRA_TIMEOUT_MS, DEEPINFRA_URL, deepInfraModel, extractJson,
+  generateImage, imageModels, isDeepInfraConfigured, resolveImageModel, resolveTextModel, textModels,
+} from './deepinfra'
 
 const reply = (content: unknown, status = 200) =>
   new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status })
@@ -51,14 +54,17 @@ describe('chatJson', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('posts to DeepInfra with the key server-side and caps max_tokens at 800', async () => {
-    fetchMock.mockResolvedValue(reply('{"caption":"hi"}'))
-    expect(await chatJson('sys', 'usr', 5000)).toEqual({ ok: true, data: { caption: 'hi' } })
-    const [url, init] = fetchMock.mock.calls[0]
+  it('posts to DeepInfra with the key server-side; 800 tokens by default, never above 2000', async () => {
+    fetchMock.mockImplementation(async () => reply('{"caption":"hi"}'))
+    expect(await chatJson('sys', 'usr')).toEqual({ ok: true, data: { caption: 'hi' } })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).max_tokens).toBe(800)
+    expect(await chatJson('sys', 'usr', 5000, 'Qwen/Qwen2.5-72B-Instruct')).toEqual({ ok: true, data: { caption: 'hi' } })
+    const [url, init] = fetchMock.mock.calls[1]
     expect(url).toBe(DEEPINFRA_URL)
     expect(init.headers.Authorization).toBe('Bearer test-key')
     const body = JSON.parse(init.body)
-    expect(body.max_tokens).toBe(800)
+    expect(body.max_tokens).toBe(2000)
+    expect(body.model).toBe('Qwen/Qwen2.5-72B-Instruct')
     expect(body.messages).toEqual([{ role: 'system', content: 'sys' }, { role: 'user', content: 'usr' }])
   })
 
@@ -84,5 +90,76 @@ describe('chatJson', () => {
     const pending = chatJson('s', 'u')
     await vi.advanceTimersByTimeAsync(DEEPINFRA_TIMEOUT_MS)
     expect(await pending).toEqual({ ok: false, status: 504, error: 'The AI took too long to reply. Try again.' })
+  })
+})
+
+describe('model allow-lists', () => {
+  it('offers the env default first plus the fixed text models', () => {
+    expect(textModels()).toEqual(['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct'])
+    vi.stubEnv('DEEPINFRA_MODEL', 'custom/model')
+    expect(textModels()[0]).toBe('custom/model')
+    expect(resolveTextModel(undefined)).toBe('custom/model')
+  })
+
+  it('accepts only allow-listed text models', () => {
+    expect(resolveTextModel('deepseek-ai/DeepSeek-V3')).toBe('deepseek-ai/DeepSeek-V3')
+    expect(resolveTextModel('')).toBe('meta-llama/Llama-3.3-70B-Instruct-Turbo')
+    for (const bad of ['openai/gpt-4o', 'deepseek-ai/deepseek-v3', ' Qwen/Qwen2.5-72B-Instruct', 42, {}]) expect(resolveTextModel(bad)).toBeNull()
+  })
+
+  it('accepts only allow-listed FLUX models, with the env override first', () => {
+    vi.stubEnv('DEEPINFRA_IMAGE_MODEL', '')
+    expect(imageModels()).toEqual(['black-forest-labs/FLUX-1-schnell', 'black-forest-labs/FLUX-1.1-pro', 'black-forest-labs/FLUX-2-pro'])
+    expect(resolveImageModel(undefined)).toBe('black-forest-labs/FLUX-1-schnell')
+    expect(resolveImageModel('black-forest-labs/FLUX-2-pro')).toBe('black-forest-labs/FLUX-2-pro')
+    expect(resolveImageModel('stabilityai/sdxl')).toBeNull()
+    vi.stubEnv('DEEPINFRA_IMAGE_MODEL', 'black-forest-labs/FLUX-2-pro')
+    expect(resolveImageModel(undefined)).toBe('black-forest-labs/FLUX-2-pro')
+  })
+})
+
+describe('generateImage', () => {
+  const b64 = Buffer.from('png!').toString('base64')
+
+  it('refuses without a key and never calls fetch', async () => {
+    vi.stubEnv('DEEPINFRA_API_KEY', '')
+    expect(await generateImage('p', 'm', 'og')).toMatchObject({ ok: false, status: 503 })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sends the mapped size and decodes b64_json', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: [{ b64_json: b64 }] })))
+    const res = await generateImage('wings', 'black-forest-labs/FLUX-1-schnell', 'og')
+    expect(res.ok && Buffer.from(res.bytes).toString()).toBe('png!')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(DEEPINFRA_IMAGE_URL)
+    expect(JSON.parse(init.body)).toMatchObject({ size: '1216x640', response_format: 'b64_json', n: 1 })
+    await generateImage('wings', 'm', 'square')
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).size).toBe('1024x1024')
+  })
+
+  it('falls back to downloading data[0].url', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ url: 'https://cdn.test/i.webp' }] })))
+      .mockResolvedValueOnce(new Response('img', { headers: { 'content-type': 'image/webp' } }))
+    const res = await generateImage('p', 'm', 'story')
+    expect(res).toMatchObject({ ok: true, contentType: 'image/webp' })
+  })
+
+  it('502 on an upstream error or an empty reply', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 422 }))
+    expect(await generateImage('p', 'm', 'og')).toMatchObject({ ok: false, status: 502 })
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [] })))
+    expect(await generateImage('p', 'm', 'og')).toMatchObject({ ok: false, status: 502 })
+  })
+
+  it('aborts after 35 seconds with a 504', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementation((_url: string, init: RequestInit) => new Promise((_, reject) => {
+      init.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    }))
+    const pending = generateImage('p', 'm', 'og')
+    await vi.advanceTimersByTimeAsync(DEEPINFRA_IMAGE_TIMEOUT_MS)
+    expect(await pending).toMatchObject({ ok: false, status: 504 })
   })
 })

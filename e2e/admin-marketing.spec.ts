@@ -85,7 +85,7 @@ test.describe('Admin Marketing panel', () => {
 
   test('Social & Tracking shows every card and the cookie note', async ({ page }) => {
     await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
-    for (const name of [/social media profiles/i, /whatsapp click-to-chat/i, /ad pixels & analytics/i, /social share preview/i, /promo link & qr/i, /ai social post writer/i]) {
+    for (const name of [/social media profiles/i, /whatsapp click-to-chat/i, /ad pixels & analytics/i, /ai campaign studio/i, /site-wide default share card/i]) {
       await expect(page.getByRole('heading', { name })).toBeVisible()
     }
     await expect(page.getByText(/scripts only load after a visitor accepts cookies/i)).toBeVisible()
@@ -93,7 +93,8 @@ test.describe('Admin Marketing panel', () => {
 
   test('editing a field shows the save bar and Discard resets it', async ({ page }) => {
     await page.goto('/admin/marketing', { waitUntil: 'domcontentloaded' })
-    const title = page.getByLabel('Share title')
+    await page.locator('#share').getByRole('button', { name: /^edit$/i }).click()
+    const title = page.locator('#og_title')
     const before = await title.inputValue()
     await title.fill(`${before} e2e`)
     await expect(page.getByText(/unsaved changes: 1 setting/i)).toBeVisible()

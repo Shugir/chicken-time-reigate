@@ -3,8 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { DEFAULT_MARKETING_SETTINGS } from '@/lib/marketing-settings'
 import { Counter, SocialTrackingForm } from './SocialTrackingForm'
 
-const render = (overrides = {}, deals = [{ id: 'abc-123', name: 'Wing Wednesday' }, { id: 'bad id', name: 'Broken' }]) =>
-  renderToStaticMarkup(<SocialTrackingForm initial={{ ...DEFAULT_MARKETING_SETTINGS, ...overrides }} deals={deals} />)
+const DEAL = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+const studio = (aiEnabled = false) => ({
+  deals: [{ id: DEAL, name: 'Wing Wednesday', price: 5.99, imageUrl: 'https://sb.test/wings.jpg' }],
+  menuItems: [{ id: '99999999-bbbb-4ccc-8ddd-eeeeeeeeeeee', name: 'Zinger Burger', price: 4.5, imageUrl: null }],
+  aiEnabled,
+  textModels: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'deepseek-ai/DeepSeek-V3'],
+  imageModels: ['black-forest-labs/FLUX-1-schnell'],
+})
+const render = (overrides = {}, aiEnabled = false) =>
+  renderToStaticMarkup(<SocialTrackingForm initial={{ ...DEFAULT_MARKETING_SETTINGS, ...overrides }} studio={studio(aiEnabled)} />)
 
 describe('SocialTrackingForm', () => {
   it('renders every card with its required copy', () => {
@@ -12,9 +20,14 @@ describe('SocialTrackingForm', () => {
     for (const text of [
       'Social media profiles', 'Blank profiles are hidden on the website', 'WhatsApp click-to-chat',
       'Ad pixels &amp; analytics', 'Covers Facebook and Instagram ads', 'Scripts only load after a visitor accepts cookies',
-      'Google Tag Manager ID', 'Google Search Console verification', 'Social share preview', 'newchickentime.com',
-      'Promo link &amp; QR', 'Test WhatsApp link',
+      'Google Tag Manager ID', 'Google Search Console verification', 'AI Campaign Studio', 'Site-wide default share card',
+      'newchickentime.com/c/', 'Test WhatsApp link',
     ]) expect(html).toContain(text)
+  })
+
+  it('replaces the old share preview, promo link and AI post writer cards', () => {
+    const html = render()
+    for (const gone of ['Social share preview', 'Promo link &amp; QR', 'AI social post writer']) expect(html).not.toContain(gone)
   })
 
   it('labels every social input', () => {
@@ -25,33 +38,33 @@ describe('SocialTrackingForm', () => {
     }
   })
 
-  it('shows the AI setup note and disables Generate until DEEPINFRA_API_KEY is set', () => {
+  it('keeps the default share card collapsed until opened', () => {
+    const html = render({ og_title: 'Saved title' })
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain('Saved title')
+    expect(html).not.toContain('id="og_title"')
+  })
+
+  it('shows the AI setup note and disables Build until DEEPINFRA_API_KEY is set', () => {
     const off = render()
-    expect(off).toContain('AI social post writer')
     expect(off).toContain('add <code class="text-zinc-100">DEEPINFRA_API_KEY</code> in Vercel')
-    expect(off).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<button).)*Generate post/)
-    const on = renderToStaticMarkup(<SocialTrackingForm initial={DEFAULT_MARKETING_SETTINGS} deals={[]} aiEnabled />)
+    expect(off).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<button).)*Build Campaign with AI/)
+    const on = render({}, true)
     expect(on).not.toContain('DEEPINFRA_API_KEY')
-    expect(on).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<button).)*Generate post/)
+    expect(on).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<button).)*Build Campaign with AI/)
   })
 
-  it('offers only safe active deals as promo destinations', () => {
+  it('offers pages, live deals and menu items with live prices, and the model pickers', () => {
     const html = render()
-    expect(html).toContain('value="/deals/abc-123"')
-    expect(html).toContain('Wing Wednesday')
-    expect(html).not.toContain('Broken')
-  })
-
-  it('builds a tagged default promo link and hides the save bar when clean', () => {
-    const html = render()
-    expect(html).toContain('https://newchickentime.com/?utm_source=instagram&amp;utm_medium=social&amp;utm_campaign=promo')
+    expect(html).toContain(`value="deal:${DEAL}"`)
+    expect(html).toContain('Wing Wednesday – £5.99')
+    expect(html).toContain('Zinger Burger – £4.50')
+    expect(html).toContain('DeepSeek-V3')
+    expect(html).toContain('FLUX-1-schnell')
+    expect(html).toContain('Generate with FLUX')
+    expect(html).toContain('Upload photo')
+    for (const tab of ['WhatsApp', 'Facebook', 'X']) expect(html).toContain(`>${tab}</button>`)
     expect(html).not.toContain('Unsaved changes')
-  })
-
-  it('starts the default caption with a natural phrase, not the page label', () => {
-    const html = render()
-    expect(html).toContain('Check out our website at Chicken Time Reigate')
-    expect(html).not.toContain('Check out Home')
   })
 
   it('opens clean on legacy saved values', () => {

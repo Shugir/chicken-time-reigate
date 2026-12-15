@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AlertTriangle, BarChart3, ExternalLink, MessageCircle, Share2, Users } from 'lucide-react'
+import { AlertTriangle, BarChart3, ChevronDown, ExternalLink, MessageCircle, Share2, Users } from 'lucide-react'
 import {
   GA4_ID_PATTERN, GTM_ID_PATTERN, PIXEL_ID_PATTERN, SOCIAL_PLATFORMS, TIKTOK_PIXEL_ID_PATTERN,
   validateSocialUrl, type MarketingSettings, type SocialPlatform,
@@ -12,19 +12,18 @@ import {
   type DraftErrors, type SocialTrackingDraft, type TextKey,
 } from '@/lib/marketing/admin-form'
 import { buildWhatsAppLink } from '@/lib/marketing/campaign'
-import type { DealOption } from '@/lib/marketing-settings-server'
 import { ControlRow, Field, SaveBar, Section, StatusBadge, Switch, inputClass } from '@/components/admin/settings/settings-ui'
 import { patchMarketing } from './shared'
-import { PromoLinkCard, secondaryButton } from './PromoLinkCard'
-import { AiSocialPostCard } from './AiSocialPostCard'
-import type { MenuItemOption } from '@/lib/ai/marketing-context-server'
+import { secondaryButton } from './studio-ui'
+import { CampaignStudio, type CampaignStudioProps } from './CampaignStudio'
+import { Counter } from './Counter'
 
 const SECTIONS = [
   { id: 'social',   label: 'Social profiles' },
   { id: 'whatsapp', label: 'WhatsApp' },
   { id: 'pixels',   label: 'Pixels & analytics' },
-  { id: 'share',    label: 'Share preview' },
-  { id: 'promo',    label: 'Promo link & QR' },
+  { id: 'studio',   label: 'Campaign Studio' },
+  { id: 'share',    label: 'Default share card' },
 ] as const
 
 const SOCIAL_BADGES: Record<SocialPlatform, { short: string; on: string; placeholder: string }> = {
@@ -39,28 +38,10 @@ const SOCIALS = Object.entries(SOCIAL_PLATFORMS) as [SocialPlatform, (typeof SOC
 
 const SHARE_DOMAIN = 'newchickentime.com'
 
-/** Within this many characters of the limit, screen readers hear the count. */
-const COUNTER_ANNOUNCE_FROM = 20
+export { Counter }
 
-/**
- * Live character count, turning red past the API limit. Only the last stretch
- * before the limit is announced, so screen readers are not told every keystroke.
- */
-export function Counter({ value, max }: { value: string; max: number }) {
-  const remaining = max - value.length
-  const over = remaining < 0
-  const announcement = remaining > COUNTER_ANNOUNCE_FROM ? ''
-    : over ? `${-remaining} characters over the limit` : `${remaining} characters left`
-  return (
-    <span className={`text-xs tabular-nums ${over ? 'text-red-400 font-semibold' : 'text-zinc-500'}`}>
-      <span aria-hidden="true">{value.length}/{max}</span>
-      <span className="sr-only" aria-live="polite">{announcement}</span>
-    </span>
-  )
-}
-
-export function SocialTrackingForm({ initial, deals, menuItems = [], aiEnabled = false }: {
-  initial: MarketingSettings; deals: DealOption[]; menuItems?: MenuItemOption[]; aiEnabled?: boolean
+export function SocialTrackingForm({ initial, studio }: {
+  initial: MarketingSettings; studio: Omit<CampaignStudioProps, 'siteImage'>
 }) {
   const [settings, setSettings] = useState(initial)
   const [draft, setDraft] = useState<SocialTrackingDraft>(() => draftFromSettings(initial))
@@ -70,6 +51,7 @@ export function SocialTrackingForm({ initial, deals, menuItems = [], aiEnabled =
   const [justSaved, setJustSaved] = useState(false)
   // Social links left (blurred) since their last edit: only these show live errors.
   const [blurred, setBlurred] = useState<ReadonlySet<TextKey>>(() => new Set())
+  const [shareOpen, setShareOpen] = useState(false)
 
   const patch = useMemo(() => buildMarketingPatch(settings, draft), [settings, draft])
   const changed = Object.keys(patch).length
@@ -101,6 +83,7 @@ export function SocialTrackingForm({ initial, deals, menuItems = [], aiEnabled =
     const found = validateDraft(draft)
     setErrors(found)
     if (Object.values(found).some(Boolean)) {
+      if (found.og_title || found.og_description || found.default_og_image_url) setShareOpen(true)
       toast.error('Fix the highlighted fields before saving')
       return
     }
@@ -272,45 +255,57 @@ export function SocialTrackingForm({ initial, deals, menuItems = [], aiEnabled =
           </Field>
         </Section>
 
-        {/* ── Share preview ── */}
-        <Section id="share" icon={Share2} title="Social share preview"
-          description="How a link to the home page, or any page without its own title and description, looks when shared on Facebook, WhatsApp or X. Blank fields use the site defaults.">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-5 min-w-0">
-              <Field id="og_title" label="Share title" error={errors.og_title} hint="Defaults to Chicken Time Reigate."
-                counter={<Counter value={draft.og_title} max={90} />}>
-                <input {...bind('og_title', true)} className={inputClass} placeholder="Chicken Time Reigate"
-                  onChange={(e) => edit('og_title', e.target.value)} />
-              </Field>
-              <Field id="og_description" label="Share description" error={errors.og_description}
-                hint="One or two sentences." counter={<Counter value={draft.og_description} max={200} />}>
-                <textarea {...bind('og_description', true)} rows={3} className={`${inputClass} resize-y`}
-                  placeholder="Fresh, crispy chicken delivered fast in Reigate."
-                  onChange={(e) => edit('og_description', e.target.value)} />
-              </Field>
-              {textField('default_og_image_url', 'Share image URL', 'https:// link or a site path such as /og.png. 1200×630 works best.', 'https://…/share.jpg')}
+        <CampaignStudio {...studio} siteImage={sharePreview(draftFromSettings(settings)).image} />
+
+        {/* ── Site-wide default share card (homepage and pages without their own) ── */}
+        <Section id="share" icon={Share2} title="Site-wide default share card"
+          description="The fallback card for the home page and any page without its own title, description or picture."
+          action={
+            <button type="button" className={secondaryButton} aria-expanded={shareOpen} aria-controls="share-fields"
+              onClick={() => setShareOpen((o) => !o)}>
+              <ChevronDown className={`w-4 h-4 transition-transform ${shareOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              {shareOpen ? 'Hide' : 'Edit'}
+            </button>
+          }>
+          {!shareOpen ? (
+            <p className="text-sm text-zinc-400 min-w-0 break-words">
+              <span className="font-semibold text-zinc-200">{preview.title}</span> · {preview.image ? 'picture set' : 'no picture set'}
+            </p>
+          ) : (
+            <div id="share-fields" className="grid gap-6 lg:grid-cols-2">
+              <div className="space-y-5 min-w-0">
+                <Field id="og_title" label="Share title" error={errors.og_title} hint="Defaults to Chicken Time Reigate."
+                  counter={<Counter value={draft.og_title} max={90} />}>
+                  <input {...bind('og_title', true)} className={inputClass} placeholder="Chicken Time Reigate"
+                    onChange={(e) => edit('og_title', e.target.value)} />
+                </Field>
+                <Field id="og_description" label="Share description" error={errors.og_description}
+                  hint="One or two sentences." counter={<Counter value={draft.og_description} max={200} />}>
+                  <textarea {...bind('og_description', true)} rows={3} className={`${inputClass} resize-y`}
+                    placeholder="Fresh, crispy chicken delivered fast in Reigate."
+                    onChange={(e) => edit('og_description', e.target.value)} />
+                </Field>
+                {textField('default_og_image_url', 'Share image URL', 'https:// link or a site path such as /og.png. 1200×630 works best.', 'https://…/share.jpg')}
+              </div>
+
+              <figure aria-label="Default share preview" className="min-w-0 self-start overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950">
+                {preview.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-supplied host, next/image would need it allow-listed
+                  <img key={preview.image} src={preview.image} alt="" className="block aspect-[1.91/1] w-full object-cover bg-zinc-800" />
+                ) : (
+                  <div className="aspect-[1.91/1] flex items-center justify-center bg-zinc-800 text-xs text-zinc-500 px-4 text-center">
+                    No share image set
+                  </div>
+                )}
+                <figcaption className="p-3 space-y-0.5 min-w-0 border-t border-zinc-800">
+                  <p className="text-[11px] uppercase tracking-wide text-zinc-500">{SHARE_DOMAIN}</p>
+                  <p className="text-sm font-semibold text-white line-clamp-2 break-words">{preview.title}</p>
+                  <p className="text-xs text-zinc-400 line-clamp-2 break-words">{preview.description}</p>
+                </figcaption>
+              </figure>
             </div>
-
-            <figure aria-label="Share preview" className="min-w-0 self-start overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950">
-              {preview.image ? (
-                // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-supplied host, next/image would need it allow-listed
-                <img src={preview.image} alt="" className="block aspect-[1.91/1] w-full object-cover bg-zinc-800" />
-              ) : (
-                <div className="aspect-[1.91/1] flex items-center justify-center bg-zinc-800 text-xs text-zinc-500 px-4 text-center">
-                  No share image set
-                </div>
-              )}
-              <figcaption className="p-3 space-y-0.5 min-w-0 border-t border-zinc-800">
-                <p className="text-[11px] uppercase tracking-wide text-zinc-500">{SHARE_DOMAIN}</p>
-                <p className="text-sm font-semibold text-white line-clamp-2 break-words">{preview.title}</p>
-                <p className="text-xs text-zinc-400 line-clamp-2 break-words">{preview.description}</p>
-              </figcaption>
-            </figure>
-          </div>
+          )}
         </Section>
-
-        <PromoLinkCard deals={deals} />
-        <AiSocialPostCard deals={deals} menuItems={menuItems} aiEnabled={aiEnabled} />
       </div>
 
       {showBar && (

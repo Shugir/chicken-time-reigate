@@ -42,6 +42,8 @@ const ALWAYS_ALLOWED_PREFIXES = [
   '/api/store-settings',
   '/auth/',
   '/_next/',
+  // Campaign share cards: WhatsApp, Facebook and X crawlers must always read the card.
+  '/c/',
 ]
 
 const ALWAYS_ALLOWED_EXACT = new Set([
