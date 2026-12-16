@@ -24,6 +24,14 @@ STATUS: IN PROGRESS
   - Real-card order → accept → assign → delivered alert loop, and refund netting to £0.00.
   - Test each role in its own browser/profile (one push row per browser).
 
+- Supabase (2026-12-16):
+  - `npx supabase db push --remote` reports "Remote database is up to date", so `20261226000000_push_subscriptions.sql` is on prod.
+  - `c0367693` renamed the deprecated `[auth.email]`/`[auth.sms]` `enable_signup` keys to `enabled` (values kept) plus `[inbucket]` → `[local_smtp]`; CLI warnings gone.
+- Supabase CLI decision: **stay on 3.4.0** (user's call).
+  - `npx supabase` uses the npm `supabase` package (not a project dependency), whose `latest` is 3.4.0; v3.6.0 exists only on GitHub releases (`npx supabase@3.6.0` → `ETARGET`).
+  - The "new version v3.6.0 available" notice is harmless; upgrade once npm `latest` moves.
+  - A separate old binary `C:\Users\Administrator\bin\supabase\supabase.exe` (v2.113.0) is on PATH for bare `supabase`. Always use `npx supabase`.
+
 ## Installable PWAs, Phase 2: Web Push + audio + /ops scope (2026-12-15) — pushed (`5dccfef4`)
 - Migration `supabase/migrations/20261226000000_push_subscriptions.sql` (`npx supabase db push --remote`; user applies). Additive only: `push_subscriptions` (unique endpoint, role check admin/kitchen/driver/customer, user_id/driver_id/order_id FKs on delete cascade), RLS on with no policies, revoked from anon/authenticated.
 - Env (Vercel, user sets): `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, optional `VAPID_SUBJECT` (default `mailto:orders@newchickentime.com`). Generate with `npx web-push generate-vapid-keys`. Without keys everything is a silent no-op and the toggles are hidden.
