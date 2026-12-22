@@ -37,6 +37,10 @@ describe('checkoutTotal', () => {
     expect(checkoutTotal({ ...base, promoDiscount: 5, autoDiscount: 2, rewardDiscount: 3 })).toBe(24.99)
   })
 
+  it('takes a voucher off once', () => {
+    expect(checkoutTotal({ ...base, deliveryFee: 3, voucherDiscount: 5 })).toBe(32.99)
+  })
+
   it('never returns a negative total', () => {
     expect(checkoutTotal({ ...base, promoDiscount: 50 })).toBe(0)
   })

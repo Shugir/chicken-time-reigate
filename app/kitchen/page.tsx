@@ -26,6 +26,7 @@ import {
 import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import { StartShiftToggle } from '@/components/ops/StartShiftToggle'
+import { RejectVoucherModal } from '@/components/kitchen/RejectVoucherModal'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
 import { PushToggleButton } from '@/components/pwa/PushToggleButton'
 
@@ -62,6 +63,7 @@ interface Order {
   order_type?: 'delivery' | 'pickup'
   scheduled_for: string | null
   rejection_reason?: string | null
+  has_voucher?: boolean
   order_items: OrderItem[]
 }
 
@@ -523,6 +525,8 @@ export default function KitchenDashboard() {
 
   // Driver dispatch modal
   const [driverModalOrder, setDriverModalOrder] = useState<Order | null>(null)
+  // Only an order with a voucher stops to ask: rejecting any other stays one tap.
+  const [rejectOrder, setRejectOrder] = useState<Order | null>(null)
   const [availableDrivers, setAvailableDrivers] = useState<Driver[]>([])
   const [driversLoading, setDriversLoading] = useState(false)
 
@@ -661,14 +665,16 @@ export default function KitchenDashboard() {
     }
   }
 
-  async function decideReject(id: string) {
+  async function decideReject(id: string, reinstateVoucher?: boolean) {
+    setRejectOrder(null)
     setUpdating(id)
     setActionError(null)
     try {
       const res = await fetch(`/api/kitchen/orders/${id}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        // Undefined is dropped from the JSON: an order without a voucher sends what it always did.
+        body: JSON.stringify({ reinstate_voucher: reinstateVoucher }),
       })
       const data = await res.json().catch(() => null)
       if (!res.ok) {
@@ -1198,7 +1204,7 @@ export default function KitchenDashboard() {
                     onReprintKitchen={() => triggerReprint(order, 'kitchen')}
                     onReprintCustomer={() => triggerReprint(order, 'customer')}
                     onAccept={() => decideAccept(order.id)}
-                    onReject={() => decideReject(order.id)}
+                    onReject={() => (order.has_voucher ? setRejectOrder(order) : decideReject(order.id))}
                   />
                 ))}
               </BoardColumn>
@@ -1282,6 +1288,14 @@ export default function KitchenDashboard() {
       {/* Receipts — only visible during print */}
       {printOrder && printMode === 'kitchen' && <KitchenTicket order={printOrder} />}
       {printOrder && printMode === 'customer' && <CustomerReceipt order={printOrder} />}
+
+      {rejectOrder && (
+        <RejectVoucherModal
+          orderRef={rejectOrder.id.slice(-6).toUpperCase()}
+          onKeep={() => setRejectOrder(null)}
+          onReject={(reinstate) => decideReject(rejectOrder.id, reinstate)}
+        />
+      )}
 
       {/* Driver Select Modal */}
       {driverModalOrder && (

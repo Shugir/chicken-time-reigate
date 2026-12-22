@@ -7,15 +7,16 @@ import { parseVoucherCode } from './code'
 import { evaluateVoucher, type VoucherBasket, type VoucherRules } from './evaluate'
 import { refusalForSqlState, type VoucherRefusal } from './refusals'
 import { releaseVoucher } from './lifecycle'
+import type { VoucherSource } from './session'
+import { benefitLabel } from './wallet'
 
 /** Stripe refuses under 30 minutes by its own clock, so one minute covers clock drift. */
 export const VOUCHER_SESSION_MINUTES = 31
 /** Outlives the Stripe session, so a code is never freed while it can still be paid for. */
 export const VOUCHER_HOLD_MINUTES = 35
 
-const RETRY_AFTER_SECONDS = 600
+export const RATE_LIMITED: VoucherRefusal = { reason: 'rate_limited', retryAfterSeconds: 600 }
 
-export type VoucherSource = 'manual' | 'qr_scan' | 'dashboard_click'
 export const voucherSourceOf = (value: unknown): VoucherSource =>
   value === 'qr_scan' || value === 'dashboard_click' ? value : 'manual'
 
@@ -26,8 +27,9 @@ interface CampaignRow extends VoucherRules {
   stackable: boolean
 }
 
-interface VoucherRow {
+export interface VoucherRow {
   id: string
+  code: string
   status: 'active' | 'paused' | 'revoked'
   valid_from: string
   expires_at: string
@@ -38,6 +40,9 @@ interface VoucherRow {
   skip_first_order_check: boolean
   voucher_campaigns: CampaignRow
 }
+
+export const VOUCHER_COLUMNS =
+  'id, code, status, valid_from, expires_at, max_uses, uses_count, reserved_count, assigned_user_id, skip_first_order_check, voucher_campaigns(*)'
 
 export interface VoucherQuote {
   code: string
@@ -81,11 +86,11 @@ export async function quoteVoucher(input: VoucherQuoteInput): Promise<VoucherQuo
 
   const attempt = await supabaseAdmin.rpc('begin_voucher_attempt', { p_keys: voucherAttemptKeys(input.userId, input.headers) })
   if (attempt.error) throw attempt.error
-  if (!attempt.data) return refuse({ reason: 'rate_limited', retryAfterSeconds: RETRY_AFTER_SECONDS })
+  if (!attempt.data) return refuse(RATE_LIMITED)
 
   const { data, error } = await supabaseAdmin
     .from('vouchers')
-    .select('id, status, valid_from, expires_at, max_uses, uses_count, reserved_count, assigned_user_id, skip_first_order_check, voucher_campaigns(*)')
+    .select(VOUCHER_COLUMNS)
     .eq('code', code)
     .maybeSingle()
   if (error) throw error
@@ -96,7 +101,11 @@ export async function quoteVoucher(input: VoucherQuoteInput): Promise<VoucherQuo
     return refuse({ reason: input.userId ? 'wrong_account' : 'sign_in_required' })
   }
   await supabaseAdmin.rpc('clear_voucher_attempt', { p_attempt_id: attempt.data })
+  return assessVoucher(voucher, input)
+}
 
+/** Judges a voucher this customer is entitled to look at. Throws only on a database fault. */
+export async function assessVoucher(voucher: VoucherRow, input: VoucherQuoteInput): Promise<VoucherQuoteResult> {
   const campaign = voucher.voucher_campaigns
   const now = Date.now()
   if (voucher.status !== 'active') return refuse({ reason: 'inactive' })
@@ -133,6 +142,8 @@ export async function quoteVoucher(input: VoucherQuoteInput): Promise<VoucherQuo
   )
   if (!result.ok) {
     switch (result.reason) {
+      case 'min_spend':
+        return refuse({ reason: 'min_spend', shortfallPence: result.shortfallPence, benefit: benefitLabel(campaign) })
       case 'missing_deal':
         return refuse({ reason: 'missing_deal', deals: await namesOf('deals', result.dealIds) })
       case 'missing_item': {
@@ -158,7 +169,7 @@ export async function quoteVoucher(input: VoucherQuoteInput): Promise<VoucherQuo
   return {
     ok: true,
     quote: {
-      code, title: campaign.customer_title, subtitle: campaign.customer_subtitle,
+      code: voucher.code, title: campaign.customer_title, subtitle: campaign.customer_subtitle,
       expiresAt: voucher.expires_at, discountPence, appliesTo: result.appliesTo,
     },
   }

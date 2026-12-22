@@ -7,6 +7,7 @@ import { MaintenanceBanner } from '@/components/MaintenanceBanner'
 import { Footer } from '@/components/Footer'
 import { FloatingWhatsApp } from '@/components/marketing/FloatingWhatsApp'
 import { MarketingChrome } from '@/components/marketing/MarketingChrome'
+import { VoucherBootstrap } from '@/components/vouchers/VoucherBootstrap'
 import { InstallAppPrompt } from '@/components/pwa/InstallAppPrompt'
 
 const BACK_OFFICE_PREFIXES = ['/admin', '/kitchen', '/driver', '/ops']
@@ -32,6 +33,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <VoucherBootstrap />
       <MaintenanceBanner />
       <StoreStatusBanner />
       <SiteHeader />

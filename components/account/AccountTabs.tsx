@@ -1,6 +1,7 @@
 'use client'
 
-import { Clock, Shield, ShoppingBag, Star, Tag, User as UserIcon, type LucideIcon } from 'lucide-react'
+import Link from 'next/link'
+import { Clock, Shield, ShoppingBag, Star, Tag, Ticket, User as UserIcon, type LucideIcon } from 'lucide-react'
 import type { TabId } from './types'
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
@@ -77,10 +78,25 @@ export function AccountTabs({
             )
           })}
         </ul>
+        <Link
+          href="/account/vouchers"
+          className="mt-0.5 flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-brand-dark dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+        >
+          <Ticket size={15} aria-hidden="true" />
+          Vouchers
+        </Link>
       </nav>
 
       {/* Mobile strip */}
-      <div className="-mx-4 overflow-x-auto px-4 pb-1 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* First, so it is on screen without scrolling the strip. */}
+        <Link
+          href="/account/vouchers"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 px-3.5 text-xs font-semibold text-zinc-600 dark:border-white/10 dark:text-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-red"
+        >
+          <Ticket size={13} aria-hidden="true" />
+          Vouchers
+        </Link>
         <ul role="tablist" aria-label="Account sections" className="flex w-max gap-1.5">
           {TABS.map(({ id, label, icon: Icon }) => {
             const selected = active === id

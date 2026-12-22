@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildDispatchActionUpdate } from '@/lib/order-status'
 import { NEEDS_DRIVER } from '@/lib/admin/pipeline'
 import { pushForOrderUpdate } from '@/lib/pwa/web-push'
-import { reinstateVoucherOnCancel } from '@/lib/vouchers/lifecycle'
+import { ordersWithVoucher, reinstateVoucherOnCancel } from '@/lib/vouchers/lifecycle'
 
 export const dynamic = 'force-dynamic'
 
@@ -76,6 +76,10 @@ export async function GET() {
       .order('created_at', { ascending: true }),
   ])
 
+  // Only a returned order can be cancelled from the board, so only those need the flag.
+  const withVoucher = await ordersWithVoucher((returned ?? []).map((o) => o.id))
+  const returnedOrders = (returned ?? []).map((o) => ({ ...o, has_voucher: withVoucher.has(o.id) }))
+
   const driverMap = (drivers ?? []).map((d) => ({
     ...d,
     orders: (assigned ?? [])
@@ -83,7 +87,7 @@ export async function GET() {
       .sort((a, b) => (a.stop_sequence ?? 1) - (b.stop_sequence ?? 1)),
   }))
 
-  return NextResponse.json({ unassigned: unassigned ?? [], drivers: driverMap, returned: returned ?? [], pickup_ready: pickup_ready ?? [] })
+  return NextResponse.json({ unassigned: unassigned ?? [], drivers: driverMap, returned: returnedOrders, pickup_ready: pickup_ready ?? [] })
 }
 
 // Recompute a driver's status from their live workload: any order still

@@ -48,12 +48,20 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - `POST /api/vouchers/validate`: discount preview, or a refusal reason with the detail needed to act on it. Checkout shares its limiter. Only unknown codes and codes belonging to another account count as failed attempts.
 - `POST /api/checkout`: optional `voucher_code` and `voucher_source`; `items[]` is unchanged. A voucher order needs a valid UK phone number. A customer who backs out of Stripe and retries has the old session closed, then the voucher is held again.
 - Stripe webhook: `checkout.session.completed` commits, `checkout.session.expired` releases, and a database failure returns 500 so Stripe retries.
-- Kitchen reject and dispatch cancel accept `reinstate_voucher` (default true). The staff checkbox is still to build.
+- Kitchen reject and dispatch cancel accept `reinstate_voucher` (default true).
 - `lib/checkout/price-basket.ts`: basket pricing, moved out of the checkout route unchanged and shared with validate.
+
+## Built in Phase 3
+- **Welcome voucher:** the storefront calls `POST /api/vouchers/welcome` once a new customer is signed in, so sign-up itself cannot fail because of vouchers and password, confirmed-email and OAuth sign-ups all take the same path. Opening the wallet also issues it if that call was missed. One per customer, valid 30 days (campaigns have no validity column), only for accounts under 7 days old and newer than the campaign. A failed email stays queued in `voucher_email_logs` and is retried on the next call.
+- **Customer APIs:** `GET /api/vouchers/my`, `POST /api/vouchers/claim` (same Luhn check and limiter as checkout), and `POST /api/vouchers/eligible`, which prices the signed-in customer's vouchers against the basket for the checkout picker.
+- **Wallet:** `/account/vouchers`, linked from the account navigation.
+- **Capture:** `?voucher=CODE` on any storefront page is kept in sessionStorage with its source, removed from the address bar, and confirmed with a toast.
+- **Checkout:** code entry, "My Vouchers" picker, refusal reasons with a next step, and a voucher line in the summary.
+- **Staff:** "Give the voucher back" is ticked by default in dispatch cancel and in a new kitchen reject dialog. The kitchen had no reject dialog, so it appears only for voucher orders; other rejects stay one tap.
+- No migration in this phase.
 
 ## Remaining phases
 
-3. **Customer**: signup issue and email, wallet, claim, `?voucher=` capture, checkout picker.
 4. **Admin**: campaigns, issuing, batches, inspector, bulk email.
 5. **Booklets**, print layouts and analytics.
 

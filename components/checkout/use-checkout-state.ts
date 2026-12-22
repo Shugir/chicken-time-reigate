@@ -9,6 +9,7 @@ import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
 import { checkoutTotal } from '@/components/checkout/checkout-total'
+import { useVoucher } from '@/components/checkout/use-voucher'
 import { autofillFields, selectAddressContact } from '@/components/checkout/autofill'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
 import type { MenuItem } from '@/lib/menu-items'
@@ -87,6 +88,8 @@ export interface CheckoutSubmission {
   customer_notes: string | null
   order_type: 'delivery' | 'pickup'
   scheduled_for: string | null
+  voucher_code?: string
+  voucher_source?: string
 }
 
 const UK_PHONE_RE = /^(\+44|0044|0)(7\d{9}|[1-9]\d{8,9})$/
@@ -327,12 +330,30 @@ export function useCheckoutState() {
   const autoDiscount = autoPromo ? autoPromo.discount_amount : 0
   const promoDiscount = promoApplied ? promoApplied.discount_amount : 0
 
+  // The voucher is priced by the server on exactly these fields. A half-typed phone number
+  // is left out: the check only needs a whole one, to recognise a first order.
+  const voucherBasket = hydrated && cartItems.length > 0 ? JSON.stringify({
+    items: cartItems,
+    deals: deals.map((d) => ({ deal_id: d.deal_id, name: d.name, price: d.price, qty: d.qty })),
+    order_type: fulfillmentMode,
+    postcode: isPickup || !zone ? undefined : postcode.trim().toUpperCase(),
+    customer_phone: isValidUKPhone(customerPhone) ? customerPhone.trim() : undefined,
+    promo_code: promoApplied?.code,
+    reward_promotion_id: activeReward?.id,
+    scheduled_for: scheduleMode === 'scheduled' && scheduledFor ? scheduledFor : undefined,
+  }) : null
+  const voucher = useVoucher(voucherBasket)
+  const voucherDiscount = voucher.quote
+    ? Math.min(voucher.quote.discountPence / 100, voucher.quote.appliesTo === 'delivery' ? deliveryFee : summary.displaySubtotal)
+    : 0
+
   const total = checkoutTotal({
     displaySubtotal: summary.displaySubtotal,
     dealsSaving: dealsDiscount,
     promoDiscount,
     autoDiscount,
     rewardDiscount,
+    voucherDiscount,
     deliveryFee,
   })
 
@@ -444,13 +465,15 @@ export function useCheckoutState() {
     setScheduledFor(mode === 'scheduled' ? defaultSlotForScheduled() : '')
   }
 
+  function removePromo() {
+    setPromoCode('')
+    setPromoApplied(null)
+    setPromoError(null)
+  }
+
   function handleSelectReward(reward: CheckoutReward | null) {
     setSelectedReward(reward)
-    if (reward) {
-      setPromoCode('')
-      setPromoApplied(null)
-      setPromoError(null)
-    }
+    if (reward) removePromo()
   }
 
   async function handleFindAddress() {
@@ -516,6 +539,8 @@ export function useCheckoutState() {
       return null
     }
 
+    if (voucher.checking) { setSubmitError('Checking your voucher. Please try again in a moment.'); return null }
+
     const fullAddress = isPickup
       ? null
       : [addressLine1, city, county, postcode.trim().toUpperCase()].filter(Boolean).join(', ')
@@ -538,6 +563,7 @@ export function useCheckoutState() {
       customer_notes: customerNotes.trim() || null,
       order_type: fulfillmentMode,
       scheduled_for: scheduleMode === 'scheduled' ? scheduledFor : null,
+      ...(voucher.quote && voucher.chosen ? { voucher_code: voucher.chosen.code, voucher_source: voucher.chosen.source } : {}),
       // Additive: only ever sent false, and only when a signed-in customer unticked it.
       ...(signedIn && !saveAddress ? { saveAddress: false } : {}),
     }
@@ -573,7 +599,9 @@ export function useCheckoutState() {
     city, setCity, county, setCounty, customerNotes, setCustomerNotes,
     // promo + reward
     promoCode, setPromoCode, promoError, setPromoError, promoLoading,
-    handleApplyPromo, handleSelectReward,
+    handleApplyPromo, handleSelectReward, removePromo,
+    // voucher
+    voucher, voucherBasket, voucherDiscount,
     // confirm + submit
     confirmDetails, setConfirmDetails, confirmDetailsError, setConfirmDetailsError,
     submitting, setSubmitting, submitError, setSubmitError,

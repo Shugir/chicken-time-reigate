@@ -8,6 +8,7 @@ import { FulfillmentCard } from '@/components/checkout/FulfillmentCard'
 import { PostcodeCard } from '@/components/checkout/PostcodeCard'
 import { DetailsForm } from '@/components/checkout/DetailsForm'
 import { PromoCard } from '@/components/checkout/PromoCard'
+import { VoucherCard } from '@/components/checkout/VoucherCard'
 import { OrderSummary } from '@/components/checkout/OrderSummary'
 
 /**
@@ -51,6 +52,7 @@ export default function CheckoutPage() {
         body: JSON.stringify(payload),
       })
       const data = await res.json()
+      if (res.status === 422 && data.reason) s.voucher.reject(data)
       if (!res.ok) throw new Error(data.error ?? 'Checkout failed')
       sessionStorage.removeItem('pendingCart')
       sessionStorage.removeItem('pendingDeals')
@@ -138,6 +140,8 @@ export default function CheckoutPage() {
 
           {/* Right: what you are paying for */}
           <div className="min-w-0 space-y-3.5 lg:sticky lg:top-24">
+            <VoucherCard s={s} />
+
             <PromoCard
               promoCode={s.promoCode}
               onPromoCodeChange={s.setPromoCode}
@@ -165,6 +169,7 @@ export default function CheckoutPage() {
               autoDiscount={s.autoDiscount}
               activeReward={s.activeReward}
               rewardDiscount={s.rewardDiscount}
+              voucher={s.voucher.quote && { title: s.voucher.quote.title, discount: s.voucherDiscount }}
               dealSaving={s.displayedDealSaving}
               total={s.total}
               confirmDetails={s.confirmDetails}

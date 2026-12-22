@@ -12,12 +12,14 @@ export interface CheckoutTotalInput {
   promoDiscount: number
   autoDiscount: number
   rewardDiscount: number
+  /** Off the food or the delivery fee, whichever the voucher is for. */
+  voucherDiscount?: number
   deliveryFee: number
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 export function checkoutTotal(input: CheckoutTotalInput): number {
-  const discounts = input.promoDiscount + input.autoDiscount + input.rewardDiscount
+  const discounts = input.promoDiscount + input.autoDiscount + input.rewardDiscount + (input.voucherDiscount ?? 0)
   return round2(Math.max(0, input.displaySubtotal - discounts + input.deliveryFee))
 }

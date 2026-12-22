@@ -1,0 +1,58 @@
+// What the voucher routes read from a request: who is asking, and the basket they have.
+
+import { createServerClient } from '@supabase/ssr'
+import type { User } from '@supabase/supabase-js'
+import { NextResponse, type NextRequest } from 'next/server'
+import { priceBasket, type CartItem, type PendingDeal } from '@/lib/checkout/price-basket'
+import type { VoucherQuoteInput } from './checkout'
+import { voucherPhoneKey } from './identity'
+
+const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value : undefined)
+
+/** The signed-in customer, verified by the auth server, or null. */
+export async function voucherUser(request: NextRequest): Promise<User | null> {
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { cookies: { getAll: () => request.cookies.getAll(), setAll: () => {} } },
+  )
+  const { data: { user } } = await supabase.auth.getUser()
+  return user
+}
+
+/** The same fields as POST /api/checkout, repriced from the database. */
+export async function readVoucherBasket(
+  request: NextRequest,
+): Promise<{ ok: true; input: VoucherQuoteInput } | { ok: false; response: NextResponse }> {
+  const bad = (error: string) => ({ ok: false as const, response: NextResponse.json({ error }, { status: 400 }) })
+  const body = await request.json().catch(() => null)
+  if (!body || typeof body !== 'object') return bad('Invalid request')
+  if (!Array.isArray(body.items) || body.items.length === 0) return bad('Your cart is empty.')
+  const scheduledFor = text(body.scheduled_for)
+  const fulfilmentAt = scheduledFor ? new Date(scheduledFor) : new Date()
+  if (Number.isNaN(fulfilmentAt.getTime())) return bad('Invalid scheduled time format')
+
+  const user = await voucherUser(request)
+  const orderType = body.order_type === 'pickup' ? 'pickup' : 'delivery'
+  const basket = await priceBasket({
+    items: body.items as CartItem[],
+    deals: Array.isArray(body.deals) ? (body.deals as PendingDeal[]) : [],
+    orderType,
+    postcode: text(body.postcode) ?? text(body.delivery_postcode),
+  })
+  if (!basket.ok) return bad(basket.error)
+
+  return {
+    ok: true,
+    input: {
+      code: text(body.voucher_code), userId: user?.id ?? null,
+      phoneKey: voucherPhoneKey(text(body.customer_phone)), headers: request.headers,
+      basket: {
+        subtotalPence: Math.round((basket.subtotal - basket.dealsDiscountValue) * 100),
+        deliveryFeePence: basket.delivery.ok ? Math.round(basket.delivery.fee * 100) : null,
+        orderType, deals: basket.voucherDeals, items: basket.voucherItems,
+      },
+      fulfilmentAt, promoCode: text(body.promo_code), rewardId: text(body.reward_promotion_id),
+    },
+  }
+}

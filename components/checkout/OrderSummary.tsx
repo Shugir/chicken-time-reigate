@@ -66,6 +66,7 @@ export function OrderSummary({
   autoDiscount,
   activeReward,
   rewardDiscount,
+  voucher,
   dealSaving,
   total,
   confirmDetails,
@@ -89,6 +90,7 @@ export function OrderSummary({
   autoDiscount: number
   activeReward: { title: string; points_cost: number; benefit: string } | null
   rewardDiscount: number
+  voucher: { title: string; discount: number } | null
   /** The one canonical saving, the same figure the cart drawer shows. */
   dealSaving: number
   total: number
@@ -172,6 +174,13 @@ export function OrderSummary({
             <span className="shrink-0 tabular-nums">
               {rewardDiscount > 0 ? `−${money(rewardDiscount)}` : activeReward.benefit}
             </span>
+          </div>
+        )}
+
+        {voucher && voucher.discount > 0 && (
+          <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+            <span className="truncate pr-2">Voucher: {voucher.title}</span>
+            <span className="shrink-0 tabular-nums">−{money(voucher.discount)}</span>
           </div>
         )}
 

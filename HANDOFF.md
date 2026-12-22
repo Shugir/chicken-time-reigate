@@ -1,5 +1,34 @@
 STATUS: IN PROGRESS
 
+## Vouchers, Phase 3: welcome offer, wallet, checkout UI, give-back (2026-12-22), committed locally, not pushed
+- What was built and why: "Built in Phase 3" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`. No new migration; the Phase 1 and 2 migrations are still **not on prod** and must be applied before this code is deployed.
+- `/api/checkout` `items[]` and `/api/track` are unchanged. Kitchen and dispatch order lists gained `has_voucher`.
+- Checks: tsc 0, eslint 0 on touched files, vitest 2542/2542, next build 0. `e2e/vouchers.spec.ts` 14/14 at 1440, 768 and 375 (the two staff tests need `E2E_ADMIN_*`).
+- Real local smoke, email in dry run: sign-up issued the voucher and its email, paper claim, picker reasons and checkout preview all worked. Not tested: a real email, or paying a voucher order through the new UI.
+- Four older specs fail when `E2E_CUSTOMER_*` is a fresh account. `account.spec.ts` hero and history search need the seeded customer (1,450 points, past orders). `addresses.spec.ts` address book and `signup-and-history.spec.ts` declined order have assertions that do not match markup this phase did not touch.
+- Found, not changed: `auto_promo_code` is sent by checkout but never read by the server, while the total shown subtracts it.
+- Next: Phase 4, `/admin/vouchers`.
+
+## Vouchers, Phase 2: checkout, Stripe, webhooks, reinstate (2026-12-22), committed locally, not pushed
+- Migration `supabase/migrations/20261228000000_voucher_checkout.sql`: attempt limiter, and `reinstate_voucher` now also closes a hold whose payment report has not arrived. Local only; **not on prod**, user applies it together with `20261227000000`.
+- `POST /api/vouchers/validate`: takes the checkout body fields plus `voucher_code`. 200 `{valid, discountPence, appliesTo, ...}`, 422 `{valid:false, reason, error, ...}` (reasons in `lib/vouchers/refusals.ts`), 429 with `Retry-After`. Checkout uses the same limiter, or it could be used to guess codes.
+- `POST /api/checkout`: optional `voucher_code`, `voucher_source`; `items[]` is unchanged. Pricing moved unchanged to `lib/checkout/price-basket.ts`, shared with validate.
+- Stripe: voucher sessions expire after 31 minutes, inside the 35-minute hold (Stripe refuses anything under 30 minutes by its own clock). `completed` commits, `expired` releases; a database failure returns 500 so Stripe retries.
+- A customer who backs out and retries has their old Stripe session closed first, then their hold is freed and reused.
+- `reinstate_voucher` (default true) on kitchen reject and dispatch `cancel`; the response has `voucher_reinstated`. The checkbox itself is UI, still to build.
+- Before go-live: the Stripe webhook endpoint must be subscribed to `checkout.session.expired`.
+- Checks: tsc 0, eslint 0 on touched folders, vitest 2517/2517, next build 0, both `supabase/tests/voucher*.sql` pass. Playwright checkout/confirm/kitchen specs: 36 passed, 42 skipped (the kitchen specs need E2E sign-in details). 10 parallel reserves on a one-use code gave 1 hold; 20 parallel guesses gave 5 attempts.
+- Smoke test on the built server with Stripe test mode: validate, limiter, checkout and retry takeover work. Not tested: real Stripe webhook delivery (handler covered by unit tests).
+- Pre-go-live checklist and two older hardening items (order stuck at `pending` on tab close; browser-supplied deal price): end of `docs/superpowers/specs/2026-12-22-vouchers-design.md`. Each needs its own branch before go-live.
+- Next: Phase 3 [ui].
+
+## Vouchers, Phase 1: database and pricing foundation (2026-12-22), committed locally, not pushed
+- Spec, deviations and remaining phases: `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
+- Migration `supabase/migrations/20261227000000_vouchers.sql` (additive: 7 tables, RLS, 6 service-role-only functions). Applied to local only; **not on prod**, user applies. The same local run also applied `20261226000000_push_subscriptions.sql`.
+- `lib/vouchers/`: `code.ts` (Luhn-12), `evaluate.ts` (discount or refusal reason), `identity.ts` (phone/household keys). Nothing imports these yet, so the live site is unchanged.
+- Checks: `supabase/tests/vouchers.sql` passes; 12 parallel reserves on a 3-use code gave exactly 3 holds; tsc 0, eslint 0 on `lib/vouchers`, vitest 2476/2476, next build 0. Playwright not run (no UI or route change).
+- Next: Phase 2 [code], checkout wiring. Stacking and time-window decisions are approved, at the end of the spec.
+
 ## Installable PWAs, live verification (2026-12-15) — `f20f30f6` pushed to master
 - Polish commit `f20f30f6` (on top of Phase 2 `5dccfef4`):
   - Audio is created/resumed only during *transient* activation (`navigator.userActivation.isActive`, or inside our own click/key handler). Sticky activation no longer counts.

@@ -40,7 +40,7 @@ vi.mock('@/lib/supabase-admin', () => ({
         promotions: { id: 'r1', discount_type: 'flat', discount_value: 5, min_order_amount: 0, points_cost: 1, reward_config: {} },
         profiles: { loyalty_points: 1000, current_tier_id: null },
         vouchers: {
-          id: 'v1', status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z', max_uses: 1, uses_count: 0,
+          id: 'v1', code: CODE, status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z', max_uses: 1, uses_count: 0,
           reserved_count: 0, assigned_user_id: null, skip_first_order_check: false, voucher_campaigns: campaign,
         },
       } as Record<string, Row>)[table] ?? null
@@ -166,7 +166,7 @@ describe('POST /api/vouchers/validate', () => {
     campaign.min_order_pence = 2350
     const res = await validate(request({}))
     expect(res.status).toBe(422)
-    expect(await res.json()).toMatchObject({ valid: false, reason: 'min_spend', shortfallPence: 350, error: 'Add £3.50 more to use this voucher.' })
+    expect(await res.json()).toMatchObject({ valid: false, reason: 'min_spend', shortfallPence: 350, error: 'Add £3.50 more to unlock £5 off.' })
   })
 
   it('judges the scheduled time, not the time of asking', async () => {

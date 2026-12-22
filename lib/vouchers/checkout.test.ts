@@ -49,7 +49,7 @@ const refusal = async (over: Partial<VoucherQuoteInput> = {}) => {
 
 beforeEach(() => {
   voucher = {
-    id: 'v1', status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z',
+    id: 'v1', code: CODE, status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z',
     max_uses: 1, uses_count: 0, reserved_count: 0, assigned_user_id: null, skip_first_order_check: false,
   }
   campaign = {
@@ -92,7 +92,7 @@ describe('fulfilment time', () => {
 describe('actionable refusals', () => {
   it('gives the exact shortfall, the channel and the deal by name', async () => {
     campaign.min_order_pence = 2350
-    expect(await refusal()).toEqual({ ok: false, reason: 'min_spend', shortfallPence: 350 })
+    expect(await refusal()).toEqual({ reason: 'min_spend', shortfallPence: 350, benefit: '£5 off' })
     Object.assign(campaign, { min_order_pence: 0, order_channel: 'pickup' })
     expect(await refusal()).toMatchObject({ reason: 'wrong_channel', requires: 'pickup' })
     Object.assign(campaign, { order_channel: 'all', offer_type: 'deal_fixed', applicable_deal_ids: ['d1'] })

@@ -2,6 +2,7 @@ import { Resend } from 'resend'
 import { getStoreBasics } from '@/lib/marketing-settings-server'
 import { penceToGbp, vatBreakdownGbp, vatDisplay, type VatDisplay } from '@/lib/vat'
 import { brandLogo, DEFAULT_EMAIL_LOGO } from '@/lib/brand-logo'
+import { formatVoucherCode } from '@/lib/vouchers/code'
 
 export interface EmailOrderData {
   id: string
@@ -135,19 +136,21 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
 </html>`
 }
 
-/** Sends through Resend, or logs a dry run when no key is configured. Never throws. */
-async function send(label: string, message: Parameters<Resend['emails']['send']>[0]): Promise<void> {
+/** Sends through Resend, or logs a dry run when no key is configured. Never throws; `ok` says whether it went out. */
+async function send(label: string, message: Parameters<Resend['emails']['send']>[0]): Promise<{ ok: boolean; id: string | null }> {
   try {
     const apiKey = process.env.RESEND_API_KEY
     if (!apiKey) {
       console.log(`📧  [EMAIL DRY-RUN — set RESEND_API_KEY to send] ${label} → ${String(message.to)}: ${message.subject}`)
-      return
+      return { ok: false, id: null }
     }
     // Resend reports most failures in the result rather than by throwing.
-    const { error } = await new Resend(apiKey).emails.send(message)
+    const { data, error } = await new Resend(apiKey).emails.send(message)
     if (error) console.error(`[email] Resend rejected ${label}:`, error)
+    return { ok: !error, id: data?.id ?? null }
   } catch (err) {
     console.error(`[email] Failed to send ${label}:`, err)
+    return { ok: false, id: null }
   }
 }
 
@@ -218,5 +221,71 @@ export async function sendContactEmail(m: ContactMessage): Promise<void> {
     to:      [CONTACT_INBOX],
     subject: `Contact form: ${m.subject} – ${m.name}`,
     html:    buildContactHtml(m),
+  })
+}
+
+export interface WelcomeVoucher {
+  name: string | null
+  code: string
+  title: string
+  subtitle: string | null
+  minOrderPence: number
+  expiresAt: string
+}
+
+export function buildWelcomeVoucherHtml(v: WelcomeVoucher, logoUrl: string | null = null): string {
+  // Opens the shop with the voucher already loaded.
+  const useIt = `${SITE}/?voucher=${v.code}`
+  const expires = new Date(v.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' })
+  const terms = [
+    v.minOrderPence > 0 ? `Minimum spend £${(v.minOrderPence / 100).toFixed(2)}.` : '',
+    `Valid until ${expires}.`,
+    'Sign in to the account this email was sent to when you order.',
+  ].filter(Boolean).join(' ')
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Your welcome voucher</title></head>
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px;">
+  <tr><td align="center">
+    <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;">
+      <tr><td style="background:#111;padding:24px 32px;text-align:center;">
+        <img src="${escapeHtml(emailLogoUrl(logoUrl))}" width="120" alt="Chicken Time Reigate" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
+      </td></tr>
+      <tr><td style="background:#dc2626;padding:26px 32px;text-align:center;">
+        <p style="margin:0;font-size:26px;font-weight:800;color:#fff;">${escapeHtml(v.title)}</p>
+        ${v.subtitle ? `<p style="margin:6px 0 0;font-size:14px;color:#fff;">${escapeHtml(v.subtitle)}</p>` : ''}
+      </td></tr>
+      <tr><td style="padding:28px 32px;">
+        <p style="margin:0 0 6px;font-size:16px;color:#111827;">Hi ${escapeHtml(v.name?.trim() || 'there')},</p>
+        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">Thanks for joining Chicken Time. Here is a voucher for your first order. It is saved in your account too.</p>
+        <div style="border:2px dashed #dc2626;border-radius:8px;padding:16px;text-align:center;margin-bottom:22px;">
+          <p style="margin:0;font-size:24px;font-weight:800;color:#111827;font-family:monospace;letter-spacing:1px;">${formatVoucherCode(v.code)}</p>
+        </div>
+        <table cellpadding="0" cellspacing="0" style="margin:0 auto 22px;"><tr><td align="center" style="border-radius:8px;background:#dc2626;">
+          <a href="${useIt}" target="_blank" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:700;color:#fff;text-decoration:none;border-radius:8px;">Order with this voucher</a>
+        </td></tr></table>
+        <p style="margin:0;font-size:13px;color:#6b7280;line-height:1.6;">${terms}</p>
+      </td></tr>
+      <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 32px;text-align:center;">
+        <p style="margin:0;font-size:12px;color:#6b7280;">Chicken Time &middot; Reigate &middot; Surrey</p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>`
+}
+
+/** The signup voucher. Reports whether it went out, so the caller can try again later. */
+export async function sendWelcomeVoucherEmail(to: string, voucher: WelcomeVoucher): Promise<{ ok: boolean; id: string | null }> {
+  const basics = await getStoreBasics()
+  return send('welcome voucher', {
+    from:    FROM,
+    replyTo: 'contact@newchickentime.com',
+    to:      [to],
+    subject: `${voucher.title} – your Chicken Time welcome voucher`,
+    html:    buildWelcomeVoucherHtml(voucher, basics.logo_url),
   })
 }

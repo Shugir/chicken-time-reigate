@@ -6,13 +6,15 @@ export type VoucherRefusal =
   | { reason: 'not_started'; validFrom: string | null }
   | { reason: 'rate_limited'; retryAfterSeconds: number }
   | { reason: 'not_stackable'; conflictsWith: 'promo_code' | 'reward' }
-  | { reason: 'min_spend'; shortfallPence: number }
+  | { reason: 'min_spend'; shortfallPence: number; benefit: string }
   | { reason: 'wrong_channel'; requires: 'delivery' | 'pickup' }
   | { reason: 'missing_deal'; deals: { id: string; name: string }[] }
   | { reason: 'missing_item'; item: { id: string; name: string } }
   | { reason: 'outside_window'; days: number[]; startTime: string | null; endTime: string | null }
 
 const pounds = (pence: number) => `£${(pence / 100).toFixed(2)}`
+const ukDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 function windowText(r: { days: number[]; startTime: string | null; endTime: string | null }): string {
@@ -27,7 +29,7 @@ export function refusalMessage(r: VoucherRefusal): string {
     case 'sign_in_required':  return 'Sign in to use this voucher. It is saved to an account.'
     case 'wrong_account':     return 'This voucher belongs to another account.'
     case 'inactive':          return 'This voucher is not active.'
-    case 'not_started':       return 'This voucher is not valid yet.'
+    case 'not_started':       return r.validFrom ? `This voucher unlocks on ${ukDate(r.validFrom)}.` : 'This voucher is not valid yet.'
     case 'expired':           return 'This voucher has expired.'
     case 'used_up':           return 'This voucher has already been used.'
     case 'in_use':            return 'This voucher is being used in another checkout. Please try again shortly.'
@@ -39,11 +41,11 @@ export function refusalMessage(r: VoucherRefusal): string {
     case 'not_stackable':     return r.conflictsWith === 'reward'
       ? 'This voucher cannot be combined with a loyalty reward.'
       : 'This voucher cannot be combined with a promo code.'
-    case 'min_spend':         return `Add ${pounds(r.shortfallPence)} more to use this voucher.`
-    case 'wrong_channel':     return `This voucher is for ${r.requires === 'pickup' ? 'collection' : 'delivery'} orders only.`
+    case 'min_spend':         return `Add ${pounds(r.shortfallPence)} more to unlock ${r.benefit}.`
+    case 'wrong_channel':     return `This voucher is for ${r.requires === 'pickup' ? 'collection (pickup)' : 'delivery'} orders only.`
     case 'missing_deal':      return `Add ${r.deals.map((d) => d.name).join(' or ') || 'the matching deal'} to use this voucher.`
     case 'missing_item':      return `Add ${r.item.name} to your basket to get it free.`
-    case 'outside_window':    return `This voucher is valid ${windowText(r)}.`
+    case 'outside_window':    return `This voucher is valid ${windowText(r)} (UK time).`
   }
 }
 
@@ -60,6 +62,10 @@ const RESERVE_REFUSALS: Record<string, VoucherRefusal> = {
 }
 export const refusalForSqlState = (code: string | undefined): VoucherRefusal | null =>
   RESERVE_REFUSALS[code ?? ''] ?? null
+
+/** SQLSTATEs raised by claim_voucher. */
+export const refusalForClaim = (code: string | undefined): VoucherRefusal | null =>
+  code === 'VC009' ? { reason: 'wrong_account' } : refusalForSqlState(code)
 
 /** The response body and status every voucher refusal is reported with. */
 export function refusalResponse(refusal: VoucherRefusal) {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireKitchen } from '@/lib/kitchen/require-kitchen'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { ordersWithVoucher } from '@/lib/vouchers/lifecycle'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,5 +21,6 @@ export async function GET() {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-  return NextResponse.json(data)
+  const withVoucher = await ordersWithVoucher(data.map((o) => o.id))
+  return NextResponse.json(data.map((o) => ({ ...o, has_voucher: withVoucher.has(o.id) })))
 }

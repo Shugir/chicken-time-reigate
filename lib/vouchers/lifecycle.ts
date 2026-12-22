@@ -40,6 +40,18 @@ export async function releaseVoucher(orderId: string): Promise<boolean> {
 }
 
 /**
+ * Which of these orders carry a voucher staff could give back. Never throws: a voucher
+ * fault must not take the kitchen or dispatch board down with it.
+ */
+export async function ordersWithVoucher(orderIds: string[]): Promise<Set<string>> {
+  if (orderIds.length === 0) return new Set()
+  const { data, error } = await supabaseAdmin
+    .from('voucher_redemptions').select('order_id').in('order_id', orderIds).in('state', ['reserved', 'redeemed'])
+  if (error) console.error('Voucher lookup failed', error)
+  return new Set((data ?? []).map((r) => r.order_id as string))
+}
+
+/**
  * The shop cancelled the order: give the voucher back unless staff opted out. Returns
  * whether one was given back. Never throws, because the cancellation has already happened.
  */

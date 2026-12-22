@@ -1,5 +1,6 @@
 'use client'
 
+import { ReinstateVoucherCheckbox } from '@/components/vouchers/ReinstateVoucherCheckbox'
 import { PriceBoosterStrip } from '@/components/admin/price-booster-alert'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
@@ -61,6 +62,7 @@ interface DispatchOrder {
   refused_by_driver_id?: string | null
   refused_reason?: string | null
   refused_at?: string | null
+  has_voucher?: boolean
   order_items?: OrderItem[]
 }
 
@@ -520,6 +522,7 @@ export default function DispatchPage() {
   const [failModal, setFailModal] = useState<DispatchOrder | null>(null)
   const [failReason, setFailReason] = useState('')
   const [cancelModal, setCancelModal] = useState<DispatchOrder | null>(null)
+  const [reinstateVoucher, setReinstateVoucher] = useState(true)
 
   const [query, setQuery] = useState('')
   const [driverFilter, setDriverFilter] = useState<'all' | 'on_delivery' | 'available'>('all')
@@ -676,9 +679,11 @@ export default function DispatchPage() {
   async function handleCancelConfirm() {
     if (!cancelModal) return
     const orderId = cancelModal.id
+    // Undefined is dropped from the JSON, so an order without a voucher sends what it always did.
+    const reinstate = cancelModal.has_voucher ? reinstateVoucher : undefined
     setCancelModal(null)
     setUpdating(orderId)
-    await patch({ order_id: orderId, action: 'cancel' })
+    await patch({ order_id: orderId, action: 'cancel', reinstate_voucher: reinstate })
     toast.error('Order cancelled')
     await fetchBoard()
     setUpdating(null)
@@ -1070,7 +1075,7 @@ export default function DispatchPage() {
                           onRemake={handleRemake}
                           onAssign={handleAssign}
                           onHold={handleHold}
-                          onCancel={(o) => setCancelModal(o)}
+                          onCancel={(o) => { setReinstateVoucher(true); setCancelModal(o) }}
                           updating={updating === order.id}
                         />
                       ))}
@@ -1164,6 +1169,9 @@ export default function DispatchPage() {
                 <button onClick={() => setCancelModal(null)} className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors">✕</button>
               </div>
               <p className="text-sm text-zinc-400 mb-5">This will permanently cancel the order. This action cannot be undone.</p>
+              {cancelModal.has_voucher && (
+                <ReinstateVoucherCheckbox checked={reinstateVoucher} onChange={setReinstateVoucher} />
+              )}
               <div className="flex gap-3">
                 <button onClick={() => setCancelModal(null)} className="flex-1 py-3 rounded-xl border border-zinc-700 text-zinc-400 hover:text-white text-sm font-bold transition-colors">Keep</button>
                 <button onClick={handleCancelConfirm} className="flex-1 py-3 rounded-xl bg-red-500 hover:bg-red-400 text-white text-sm font-black transition-colors flex items-center justify-center gap-2">

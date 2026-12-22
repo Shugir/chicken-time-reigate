@@ -1,5 +1,6 @@
 'use client'
 
+import { forgetStoredVoucher } from '@/lib/vouchers/session'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -43,8 +44,10 @@ export default function TrackOrderPage() {
   const orderId = typeof params.id === 'string' ? params.id : ''
   const { order, notFound, loading, refreshing, updatedAt, refresh } = useTrackOrder(orderId)
 
-  // Reaching the tracking page means the order was placed, so the saved /order cart is spent.
+  // Reaching the tracking page means the order was placed, so the saved /order cart is spent,
+  // and so is any voucher chosen for it.
   useEffect(() => {
+    forgetStoredVoucher()
     try {
       window.sessionStorage.removeItem(CART_KEY)
     } catch {
