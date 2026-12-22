@@ -301,6 +301,9 @@ export default function AccountPage() {
     }
 
     sessionStorage.setItem('pendingCart', JSON.stringify(lines))
+    // A reorder is loose items: an earlier basket's deals must not follow it to checkout.
+    sessionStorage.removeItem('pendingDeals')
+    sessionStorage.removeItem('pendingPins')
     router.push('/checkout')
   }
 

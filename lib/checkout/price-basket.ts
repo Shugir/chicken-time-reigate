@@ -3,7 +3,8 @@
 // voucher against it, so the two can never work from different totals.
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { matchDeals, pinnedCartDiscount, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
+import { matchDeals, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
+import { dealProblem, priceDealLine, samePrice, unavailableDeals, type DealProblem } from '@/lib/checkout/deal-box'
 import { priceCartLines, deliveryFeeFor, type PricingMenuRow } from '@/lib/checkout-pricing'
 import { boostDeal, boostMenuRow, type PriceBooster } from '@/lib/pricing/price-booster'
 import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
@@ -25,11 +26,11 @@ export interface CartItem {
   deal_line?:    string
   /** Which box of this deal this row belongs to (1, 2, …), numbered per cart line. */
   deal_instance?: number
-  /** What one box of this deal cost. Additive: lets the receipt print the saving. */
+  /** What one box of this deal cost. From the browser it is only checked; priceBasket sets it. */
   deal_price?:   number
 }
 
-/** The cart's deal lines, for display and the box price. */
+/** The cart's deal lines as the page shows them. Checked against the database, never charged. */
 export interface PendingDeal { deal_id: string; name: string; price: number; qty: number }
 
 export interface PricedBasket {
@@ -54,13 +55,17 @@ export async function loadLiveDeals(booster: PriceBooster | null, now: Date): Pr
   return (data ?? []).filter((d) => isDealLive(d, now)).map((d) => boostDeal(d, booster, now) as Deal)
 }
 
+/** The cart line a row was built by: a deal's rows are priced together. */
+const dealLineOf = (item: CartItem) => `${item.deal_id ?? ''}|${item.deal_line ?? ''}`
+
 export async function priceBasket(input: {
   items: CartItem[]
   deals: PendingDeal[]
   orderType: string | undefined
   postcode: string | undefined
-}): Promise<PricedBasket | { ok: false; error: string }> {
-  const { items: rawItems, deals: pendingDeals } = input
+}): Promise<PricedBasket | ({ ok: false; error: string } & Partial<DealProblem>)> {
+  const { items: rawItems } = input
+  const pendingDeals = input.deals.filter(Boolean)
   // Availability guard: check items are still in stock.
   const itemIdsToCheck = rawItems.map(i => i.menu_item_id).filter((id): id is string => Boolean(id))
   type DbItem = PricingMenuRow & { is_available: boolean; sold_out_extras: string[] | null; category: string }
@@ -69,6 +74,20 @@ export async function priceBasket(input: {
   // here, once, so what Stripe charges is what the storefront displayed.
   const booster = await loadActiveBooster()
   const pricedAt = new Date()
+
+  // A deal that is made up, switched off or outside its dates stops the order: its box price must
+  // not be charged, and full menu price is not what the customer agreed to.
+  const liveDeals = await loadLiveDeals(booster, pricedAt)
+  const liveDealById = new Map(liveDeals.map((d) => [d.id, d]))
+  const gone = unavailableDeals(
+    [
+      ...rawItems.filter((i) => i.deal_id != null || i.deal_line != null || i.deal_price != null).map(({ deal_id }) => ({ deal_id })),
+      ...pendingDeals,
+    ],
+    (id) => liveDealById.has(id),
+  )
+  if (gone) return { ok: false, ...gone }
+
   if (itemIdsToCheck.length > 0) {
     const { data } = await supabaseAdmin
       .from('menu_items')
@@ -98,7 +117,6 @@ export async function priceBasket(input: {
   if (!priced.ok) {
     return { ok: false, error: priced.error }
   }
-  const items = priced.lines
   const subtotal = priced.subtotal
 
   const { data: deliveryZones } = await supabaseAdmin
@@ -112,90 +130,59 @@ export async function priceBasket(input: {
     subtotal,
   })
 
-  const liveDeals = await loadLiveDeals(booster, pricedAt)
-  const liveDealById = new Map(liveDeals.map((d) => [d.id, d]))
-
   const menuItemsById = new Map<string, MenuItemLite>(
     dbItems.map((m) => [m.id, { id: m.id, price: Number(m.price), category: m.category, is_available: m.is_available }]),
   )
 
-  // What each deal line costs is fixed by the cart that built it: a box was priced when
-  // the customer filled it, and the greedy matcher must not find a second (bigger) deal
-  // inside the same units afterwards. That double discount is what turned an £85 family
-  // cart into a £114.57 bill. Relevant deals are named here, so a cart that settles on
-  // a deal the menu offers on its own also refuses a reward.
-  const boxPrice = new Map<string, number>()
-  for (const deal of pendingDeals) {
-    if (typeof deal?.deal_id === 'string' && Number.isFinite(Number(deal?.price))) {
-      boxPrice.set(deal.deal_id, Number(deal.price))
-    }
-  }
-  // One box's price per cart line, as two boxes of a deal can differ by their paid extras. That
-  // price includes the extras, but the saving is on the dishes alone, so they come back off it:
-  // left in, they were charged once in the subtotal and again as a smaller saving.
-  const linePrice = new Map<string, number>()
-  const lineExtras = new Map<string, number>()
-  const lineUnits = new Map<string, string[]>()
+  // A cart with deal boxes is priced from those boxes alone: the greedy matcher must not find a
+  // second (bigger) deal inside the same units, which once turned an £85 family cart into a
+  // £114.57 bill. Each box is priced here from the deal and the menu. The browser's own price only
+  // says what the customer was shown, so any other price is refused, never charged or corrected.
+  const lineRows = new Map<string, CartItem[]>()
   for (const item of priced.lines) {
-    if (!item.deal_id) continue
-    const key = `${item.deal_id}|${item.deal_line ?? ''}`
-    const list = lineUnits.get(key) ?? []
-    for (let n = 0; n < item.quantity; n++) if (item.menu_item_id) list.push(item.menu_item_id)
-    lineUnits.set(key, list)
-    if (Number.isFinite(item.deal_price)) linePrice.set(key, Number(item.deal_price))
-    const menuPrice = menuItemsById.get(item.menu_item_id ?? '')?.price ?? item.price
-    lineExtras.set(key, (lineExtras.get(key) ?? 0) + item.totalPrice - menuPrice * item.quantity)
+    if (item.deal_id) lineRows.set(dealLineOf(item), [...(lineRows.get(dealLineOf(item)) ?? []), item])
   }
-  const pins = [...lineUnits.entries()].flatMap(([key, item_ids]) => {
-    const dealId = key.split('|')[0]
-    if (!boxPrice.has(dealId)) return []
-    const price = Math.max(0, (linePrice.get(key) ?? boxPrice.get(dealId)!) - (lineExtras.get(key) ?? 0))
-    return [{ item_ids, price, deal: liveDealById.get(dealId) }]
-  })
-  if (pins.length === 0) {
-    for (const item of priced.lines) {
-      if (!item.deal_id || !item.menu_item_id) continue
-      const price = boxPrice.get(item.deal_id)
-      if (price === undefined) continue
-      const units = Array.from({ length: item.quantity }, () => item.menu_item_id as string)
-      pins.push({ item_ids: units, price, deal: liveDealById.get(item.deal_id) })
+  const boxes = new Map<string, { deal: Deal; price: number; saving: number }>()
+  const changed = new Map<string, string>()
+  for (const [key, rows] of lineRows) {
+    const deal = liveDealById.get(rows[0].deal_id!)!
+    // A cart saved before rows carried their box's price has it on the deal only, where two
+    // boxes of a deal can differ by their paid extras.
+    const onRows = rows.map((r) => r.deal_price).filter((price) => price != null)
+    const onDeal = pendingDeals.filter((d) => d.deal_id === deal.id && d.price != null).map((d) => [d.price])
+    const shown = onRows.length > 0 || onDeal.length === 0 ? [onRows] : onDeal
+    const box = shown.map((prices) => priceDealLine(deal, rows, menuItemsById, prices)).find(Boolean)
+    if (box) boxes.set(key, { deal, ...box })
+    else changed.set(deal.id, deal.name)
+  }
+  // The deal list is what the page shows as cards, so its prices must be those boxes' too.
+  for (const { deal_id, price } of pendingDeals) {
+    const sold = [...boxes.values()].filter(({ deal }) => deal.id === deal_id)
+    if (price != null && sold.length > 0 && !sold.some((box) => samePrice(price, box.price))) {
+      changed.set(deal_id, sold[0].deal.name)
     }
   }
-  const rawDealsDiscountValue = pinnedCartDiscount(
+  if (changed.size > 0) {
+    return { ok: false, ...dealProblem('deal_changed', [...changed].map(([deal_id, name]) => ({ deal_id, name }))) }
+  }
+  const items = priced.lines.map((item) => ({ ...item, deal_price: boxes.get(dealLineOf(item))?.price }))
+
+  const loose = boxes.size > 0 ? null : matchDeals(
     items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
-    pins,
-    menuItemsById,
     liveDeals,
+    menuItemsById,
   )
-  const appliedDeals: { deal_id: string; name: string; type: string; savings: number }[] =
-    pins.length > 0
-      ? pendingDeals
-          .filter((d) => boxPrice.has(d.deal_id))
-          .map((d) => ({ deal_id: d.deal_id, name: d.name, type: 'bundle', savings: 0 }))
-      : matchDeals(
-          items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
-          liveDeals,
-          menuItemsById,
-        ).applied
+  const rawDealsDiscountValue = loose?.totalDiscount ?? [...boxes.values()].reduce((sum, box) => sum + box.saving, 0)
+  const appliedDeals: PricedBasket['appliedDeals'] = loose?.applied
+    ?? [...boxes.values()].map(({ deal }) => ({ deal_id: deal.id, name: deal.name, type: 'bundle', savings: 0 }))
 
   // Cap deals savings at subtotal, same as the promo discount below — deals
   // and other discounts stack, so each individual source must be bounded
   // to avoid an unbounded combined discount driving the order total negative.
   const dealsDiscountValue = Math.min(rawDealsDiscountValue, subtotal)
 
-  // What a deal voucher is taken off: the box's sale price, but never more than its contents
-  // cost here, because the box price comes from the browser. Only live deals count.
-  const boxes = new Map<string, { dealId: string; worth: number }>()
-  for (const item of items) {
-    if (!item.deal_id || !liveDealById.has(item.deal_id)) continue
-    const key = `${item.deal_id}|${item.deal_line ?? ''}|${item.deal_instance ?? ''}`
-    const box = boxes.get(key) ?? { dealId: item.deal_id, worth: 0 }
-    box.worth += item.totalPrice
-    boxes.set(key, box)
-  }
-  const voucherDeals = [...boxes.values()].map(({ dealId, worth }) => ({
-    dealId, pence: Math.max(0, Math.round(Math.min(boxPrice.get(dealId) ?? worth, worth) * 100)),
-  }))
+  // What a deal voucher is taken off: the price of one box of each deal line.
+  const voucherDeals = [...boxes.values()].map(({ deal, price }) => ({ dealId: deal.id, pence: Math.round(price * 100) }))
   const voucherItems = items.flatMap((i) =>
     i.deal_id || !i.menu_item_id ? [] : [{ menuItemId: i.menu_item_id, unitPence: Math.round(i.price * 100) }])
 

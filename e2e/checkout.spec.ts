@@ -117,7 +117,8 @@ test.describe('Checkout', () => {
     const summary = page.getByRole('region', { name: /order summary/i }).or(page.locator('div').filter({ has: page.getByRole('heading', { name: 'Order summary' }) }).first())
 
     // Exactly one deal card, named, at the deal price.
-    await expect(page.getByText('Variety Bucket 8pcs')).toHaveCount(1)
+    // The seeded deal is not a real one, so the page also warns about it by name: count the card.
+    await expect(page.getByText(/^1× Variety Bucket 8pcs$/)).toHaveCount(1)
     await expect(page.getByText('£34.99')).toHaveCount(1)
 
     // 12 wings rows are folded into the card, so they are not listed as priced lines.
@@ -232,6 +233,57 @@ test.describe('Checkout', () => {
     expect(new Set(asked)).toEqual(new Set(['10.00']))
     await expectNoOverflow(page, 'loose-item deal')
     await page.screenshot({ path: `e2e/__screenshots__/checkout-loose-deal-${page.viewportSize()!.width}.png`, fullPage: true })
+  })
+
+  test('names a deal that cannot be sold and takes it out of the basket', async ({ page }) => {
+    const answer = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    const deal = (id: string, name: string) => ({
+      rows: [{ menu_item_id: 'item-1', name: 'Chicken Meal', price: 10, quantity: 2, totalPrice: 20, extras: [], removals: [], deal_id: id, deal_line: `deal:${id}:x`, deal_price: 12 }],
+      card: { deal_id: id, name, price: 12, qty: 1, units: [1, 2].map(() => ({ item_id: 'item-1', item_name: 'Chicken Meal', slot: 'Main' })) },
+      entry: { qty: 1, removals: [], additions: [], extras: [], deal: { id, name, price: 12, units: [] } },
+    })
+    const [old, box] = [deal('old', 'Old Box'), deal('box', 'New Box')]
+    const problem = (code: string, id: string, name: string, error: string) => ({ code, error, deals: [{ deal_id: id, name }] })
+    await page.route('**/api/store-settings', (route) => route.fulfill(answer({ is_open: true, isCurrentlyOpen: true })))
+    await page.route('**/api/auto-apply**', (route) => route.fulfill(answer({ promo: null })))
+    await page.route('**/api/deals/quote', (route) => {
+      const { deals, pins } = route.request().postDataJSON() as { deals: { deal_id: string }[]; pins: unknown[] }
+      expect(pins).toHaveLength(deals.length)
+      return route.fulfill(answer({
+        applied: [], totalDiscount: 8 * deals.length,
+        problem: deals.some((d) => d.deal_id === 'old') ? problem('deal_unavailable', 'old', 'Old Box', 'Old Box is no longer available. Remove it from your basket to continue.') : null,
+      }))
+    })
+    await page.route('**/api/checkout', (route) =>
+      route.fulfill(answer(problem('deal_changed', 'box', 'New Box', 'New Box has changed since you added it.'), 409)))
+    await page.addInitScript(([rows, cards, cart]) => {
+      if (sessionStorage.getItem('pendingCart')) return
+      sessionStorage.setItem('pendingCart', JSON.stringify(rows))
+      sessionStorage.setItem('pendingDeals', JSON.stringify(cards))
+      sessionStorage.setItem('pendingPins', JSON.stringify([1, 2].map(() => ({ item_ids: ['item-1', 'item-1'], price: 12 }))))
+      sessionStorage.setItem('cart', JSON.stringify(cart))
+    }, [[...old.rows, ...box.rows], [old.card, box.card], { 'deal:old:x': old.entry, 'deal:box:x': box.entry }] as const)
+    await page.goto('/checkout')
+    await page.getByRole('radio', { name: 'Collection' }).click()
+
+    // Said before paying, by name.
+    const alert = page.getByRole('alert').filter({ hasText: 'Old Box is no longer available' })
+    await expect(alert).toBeVisible()
+    await expectNoOverflow(page, 'deal gone')
+    await alert.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `e2e/__screenshots__/checkout-deal-gone-${page.viewportSize()!.width}.png`, fullPage: true })
+    await alert.getByRole('button', { name: 'Remove Old Box' }).click()
+    await expect(alert).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Pay £12.00' })).toBeVisible()
+
+    // Refused at payment: the same message, and removing the last deal empties the basket.
+    await page.locator('#customer-name').fill('Jane Smith')
+    await page.locator('#customer-phone').fill('07700900123')
+    await page.getByRole('checkbox').last().check()
+    await page.getByRole('button', { name: 'Pay £12.00' }).click()
+    await page.getByRole('button', { name: 'Remove New Box' }).click()
+    await expect(page.getByText('Your cart is empty')).toBeVisible()
+    expect(await page.evaluate(() => sessionStorage.getItem('cart'))).toBe('{}')
   })
 
   test('the cart button and drawer take off the same deal before checkout', async ({ page }) => {

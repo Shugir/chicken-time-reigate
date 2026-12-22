@@ -45,6 +45,7 @@ export default function CheckoutPage() {
 
     s.setSubmitting(true)
     s.setSubmitError(null)
+    s.setRefusedDeals(null)
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
@@ -53,6 +54,12 @@ export default function CheckoutPage() {
       })
       const data = await res.json()
       if (res.status === 422 && data.reason) s.voucher.reject(data)
+      if (res.status === 409 && Array.isArray(data.deals)) {
+        // Shown with a button to remove each deal, so not as a plain error too.
+        s.setRefusedDeals(data)
+        s.setSubmitting(false)
+        return
+      }
       if (!res.ok) throw new Error(data.error ?? 'Checkout failed')
       sessionStorage.removeItem('pendingCart')
       sessionStorage.removeItem('pendingDeals')
@@ -182,6 +189,8 @@ export default function CheckoutPage() {
               submitting={s.submitting}
               onPay={handlePay}
               submitError={s.submitError}
+              dealProblem={s.dealProblem}
+              onRemoveDeal={s.removeDeal}
               storeClosed={Boolean(s.storeClosedBanner)}
             />
           </div>

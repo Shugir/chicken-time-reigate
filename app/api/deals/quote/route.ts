@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { matchDeals, pinnedCartDiscount, type MenuItemLite } from '@/lib/deal-engine'
 import { loadLiveDeals } from '@/lib/checkout/price-basket'
+import { unavailableDeals } from '@/lib/checkout/deal-box'
 import { dbToMenuItem, type DbMenuItem } from '@/lib/menu-items'
 import { boostMenuRow } from '@/lib/pricing/price-booster'
 import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
@@ -16,11 +17,13 @@ interface PinnedLine {
 }
 
 export async function POST(request: NextRequest) {
-  const { items, pins, match_loose } = (await request.json()) as {
+  const { items, pins, match_loose, deals } = (await request.json()) as {
     items: { menu_item_id?: string; quantity: number }[]
     pins?: PinnedLine[]
     /** Set for a cart with no deal lines: also find the deals its loose items complete. */
     match_loose?: boolean
+    /** The deals in the basket, to hear before paying that one has gone. */
+    deals?: { deal_id: string; name: string }[]
   }
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ applied: [], totalDiscount: 0 })
@@ -47,6 +50,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ...matchDeals(items, await loadLiveDeals(booster, now), menuItemsById), menu })
   }
 
+  // The same check that refuses the order at /api/checkout.
+  let problem = null
+  if (Array.isArray(deals) && deals.length > 0) {
+    const live = new Set((await loadLiveDeals(booster, now)).map((d) => d.id))
+    problem = unavailableDeals(deals.filter(Boolean), (id) => live.has(id))
+  }
+
   // A cart that names what each deal line costs is priced from those lines alone.
-  return NextResponse.json({ applied: [], totalDiscount: pinnedCartDiscount(items, boxes, menuItemsById), menu })
+  return NextResponse.json({ applied: [], totalDiscount: pinnedCartDiscount(items, boxes, menuItemsById), menu, problem })
 }

@@ -6,12 +6,14 @@ import toast from 'react-hot-toast'
 import { generateScheduleSlots, type ScheduleSlot } from '@/lib/utils/schedule-utils'
 import type { BusinessHours, Holiday } from '@/lib/store-status'
 import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/lib/reward-checkout'
-import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
+import { CART_CHANGED_EVENT, PENDING_DEALS_KEY, PROMO_PREFILL_KEY, loadCart, saveCart } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
 import { capFoodDiscounts, checkoutTotal } from '@/components/checkout/checkout-total'
 import { useVoucher } from '@/components/checkout/use-voucher'
 import { autofillFields, selectAddressContact } from '@/components/checkout/autofill'
 import type { FlashDeal } from '@/lib/checkout/flash-deal'
+import type { DealProblem } from '@/lib/checkout/deal-box'
+import type { CartEntry } from '@/components/Cart/types'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
 import type { MenuItem } from '@/lib/menu-items'
 import type { SelectedExtra } from '@/lib/order-modifiers'
@@ -27,6 +29,8 @@ export interface CartItem {
   removals: string[]
   additions?: string[]
   notes?: string
+  /** Set on a deal's rows: the deal they belong to. */
+  deal_id?: string
 }
 
 /** One saved address, as /api/account/addresses returns it. */
@@ -70,6 +74,8 @@ export interface DealsQuote {
   totalDiscount: number
   /** The menu rows behind those totals, so the saving can be reached without a second call. */
   menu?: MenuItem[]
+  /** Deals in the basket that have gone, so the order would be refused. */
+  problem?: DealProblem | null
 }
 
 const NO_DEALS: DealsQuote = { applied: [], totalDiscount: 0 }
@@ -131,6 +137,8 @@ export function useCheckoutState() {
 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  // The deals /api/checkout refused the order for.
+  const [refusedDeals, setRefusedDeals] = useState<DealProblem | null>(null)
 
   const [promoCode, setPromoCode] = useState('')
   const [promoApplied, setPromoApplied] = useState<AppliedPromo | null>(null)
@@ -403,6 +411,7 @@ export function useCheckoutState() {
         items: cartItems.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
         pins,
         match_loose: deals.length === 0,
+        deals: deals.map((d) => ({ deal_id: d.deal_id, name: d.name })),
       }),
     })
       .then((r) => (r.ok ? r.json() : NO_DEALS))
@@ -484,6 +493,34 @@ export function useCheckoutState() {
     setPromoCode('')
     setPromoApplied(null)
     setPromoError(null)
+  }
+
+  /** Takes a deal the server will not sell out of the basket, here and on the menu pages. */
+  function removeDeal(dealId: string) {
+    const items = cartItems.filter((i) => i.deal_id !== dealId)
+    const kept = deals.filter((d) => d.deal_id !== dealId)
+    try {
+      const cart = loadCart<CartEntry>(sessionStorage)
+      saveCart(sessionStorage, Object.fromEntries(Object.entries(cart).filter(([, entry]) => entry.deal?.id !== dealId)))
+      sessionStorage.setItem('pendingCart', JSON.stringify(items))
+      sessionStorage.setItem(PENDING_DEALS_KEY, JSON.stringify(kept))
+      // One pin per box, as the drawer writes them.
+      sessionStorage.setItem('pendingPins', JSON.stringify(kept.flatMap((d) =>
+        Array.from({ length: d.qty }, () => ({ item_ids: d.units.map((u) => u.item_id), price: d.price })))))
+      window.dispatchEvent(new Event(CART_CHANGED_EVENT))
+    } catch {
+      // blocked storage: the basket on this page is still right
+    }
+    setRefusedDeals(null)
+    setSubmitError(null)
+    // Everything priced on the old basket waits for the new one.
+    setQuotedDeals(null)
+    if (promoApplied) {
+      setPromoApplied(null)
+      setPromoError('Your basket has changed. Please apply your code again.')
+    }
+    setCartItems(items)
+    setDeals(kept)
   }
 
   function handleSelectReward(reward: CheckoutReward | null) {
@@ -593,6 +630,7 @@ export function useCheckoutState() {
   return {
     // cart + display
     cartItems, deals, summary, hydrated,
+    dealProblem: refusedDeals ?? dealsQuote.problem ?? null, setRefusedDeals, removeDeal,
     // money
     subtotal, displaySubtotal: summary.displaySubtotal, total,
     promoApplied, promoDiscount, autoPromo, autoDiscount,

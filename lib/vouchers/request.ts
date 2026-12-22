@@ -41,7 +41,10 @@ export async function readVoucherBasket(
     orderType,
     postcode: text(body.postcode) ?? text(body.delivery_postcode),
   })
-  if (!basket.ok) return bad(basket.error)
+  if (!basket.ok) {
+    const { error, code, deals } = basket
+    return { ok: false, response: NextResponse.json({ error, code, deals }, { status: code ? 409 : 400 }) }
+  }
 
   const promoCode = text(body.promo_code)
   const rewardId = text(body.reward_promotion_id)

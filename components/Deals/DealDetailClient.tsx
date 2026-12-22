@@ -388,7 +388,8 @@ function DealBuilder({ deal, live, items, locked, editKey }: { deal: DealView; l
       queueDealLine(sessionStorage, {
         id: deal.id,
         name: deal.name,
-        price: total,
+        // Upgrades are queued as lines of their own below, so they are not in the box's price.
+        price: total - upgradesSum,
         imageUrl: deal.imageUrl,
         units: unitsFromPicks(groups, Object.fromEntries(
           order.map((gi) => [gi, (picks[gi] ?? []).map((u) => ({

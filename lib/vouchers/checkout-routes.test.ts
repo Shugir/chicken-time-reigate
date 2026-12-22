@@ -184,12 +184,17 @@ describe('POST /api/vouchers/validate', () => {
     expect(await (await validate(request({ scheduled_for: '2027-01-13T18:00:00Z' }))).json()).toMatchObject({ reason: 'outside_window' })
   })
 
-  it('caps a deal voucher at what the box is worth here, whatever price the browser claims', async () => {
-    deals = [{ id: 'd1', type: 'bundle', name: 'Deal 01', config: {}, is_active: true, available_from: null, available_until: null }]
+  it('takes a deal voucher off the price the database gives the box, and refuses any other price', async () => {
+    // Two £10 Wings sold as one £15 box.
+    const config = { groups: [{ label: 'Wings', min_qty: 2, max_qty: 2, item_ids: ['item-1'] }], price: 15, price_type: 'fixed' }
+    deals = [{ id: 'd1', type: 'bundle', name: 'Deal 01', config, is_active: true, available_from: null, available_until: null }]
     Object.assign(campaign, { offer_type: 'deal_percent', applicable_deal_ids: ['d1'], discount_pence: null, discount_percent: 50 })
     const items = [line({ deal_id: 'd1', deal_line: 'l1', deal_instance: 1 })]
-    const res = await validate(request({ items, deals: [{ deal_id: 'd1', name: 'Deal 01', price: 999, qty: 1 }] }))
-    expect(await res.json()).toMatchObject({ valid: true, discountPence: 1000 })
+    const ask = (price: number) => validate(request({ items, deals: [{ deal_id: 'd1', name: 'Deal 01', price, qty: 1 }] }))
+    expect(await (await ask(15)).json()).toMatchObject({ valid: true, discountPence: 750 })
+    const refused = await ask(999)
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toMatchObject({ code: 'deal_changed' })
   })
 
   it('answers 429 with Retry-After once blocked', async () => {
@@ -299,7 +304,8 @@ describe('POST /api/checkout with a flash deal', () => {
 })
 
 describe('POST /api/checkout on a meal-deal basket', () => {
-  // Two £10 Wings: £20 on the menu. The cart sells them as one £12 box.
+  // Two £10 Wings: £20 on the menu, or one £12 box while the second is 80% off.
+  const sellFor12 = () => { (deals[0].config as { get: Row }).get.discount = { percent: 80 } }
   const boxed = { items: [line({ deal_id: 'd1', deal_line: 'l1', deal_instance: 1 })], deals: [{ deal_id: 'd1', name: 'Deal 01', price: 12, qty: 1 }] }
   const tenPercent = { discount_type: 'percentage', discount_value: 10, min_order_amount: 0, start_date: null, end_date: null }
 
@@ -340,6 +346,7 @@ describe('POST /api/checkout on a meal-deal basket', () => {
   })
 
   it('takes a promo code and a flash deal off the deal price, as shown', async () => {
+    sellFor12()
     for (const [promo, flash, total] of [
       [tenPercent, null, 13.8],
       [null, tenPercent, 13.8],
@@ -355,11 +362,92 @@ describe('POST /api/checkout on a meal-deal basket', () => {
   })
 
   it('leaves a voucher the same food in preview and checkout', async () => {
+    sellFor12()
     campaign.discount_pence = 5000
     flashDeals = [{ code: 'FLASH10', ...tenPercent }]
     expect(await (await validate(request(boxed))).json()).toMatchObject({ valid: true, discountPence: 1080 })
     expect((await checkout(request(boxed))).status).toBe(200)
     expect(order).toMatchObject({ total_amount: 3, discount_applied: 12 })
+  })
+
+  describe('with a deal the browser changed', () => {
+    const LIVE = 'd1'
+    const box = (over: Row = {}) => line({ deal_id: LIVE, deal_line: 'l1', deal_instance: 1, deal_price: 10, ...over })
+    const named = (over: Row = {}) => ({ deal_id: LIVE, name: 'Deal 01', price: 10, qty: 1, ...over })
+    const send = (items: Row[], sent: Row[]) => checkout(request({ voucher_code: undefined, items, deals: sent }))
+    const refuses = async (items: Row[], sent: Row[], code: string, deal: Row) => {
+      const res = await send(items, sent)
+      expect(res.status).toBe(409)
+      expect(await res.json()).toMatchObject({ code, deals: [deal] })
+      expect(order).toBeNull()
+      expect(session).toBeNull()
+    }
+
+    it('charges an untouched box, and two of it, at the database price', async () => {
+      expect((await send([box()], [named()])).status).toBe(200)
+      expect(order).toMatchObject({ total_amount: 13, applied_deals: [{ deal_id: LIVE, name: 'Deal 01' }] })
+      expect((await send([box({ quantity: 4, totalPrice: 40 })], [named({ qty: 2 })])).status).toBe(200)
+      expect(order).toMatchObject({ total_amount: 23 })
+    })
+
+    it('refuses a made-up deal, however it is sent', async () => {
+      const fake = '00000000-0000-0000-0000-000000000000'
+      const row = box({ deal_id: fake, deal_price: 1 })
+      const deal = { deal_id: fake, name: 'Mega Box' }
+      await refuses([row], [{ ...deal, price: 1, qty: 1 }], 'deal_unavailable', deal)
+      // Named on the rows only, or in the deal list only.
+      await refuses([row], [], 'deal_unavailable', { deal_id: fake })
+      await refuses([line()], [{ ...deal, price: 1, qty: 1 }], 'deal_unavailable', deal)
+      // Hidden beside a real box, or with no id at all.
+      await refuses([box(), row], [named()], 'deal_unavailable', { deal_id: fake })
+      await refuses([box({ deal_id: undefined, deal_price: 1 })], [], 'deal_unavailable', { deal_id: '' })
+    })
+
+    it('refuses a deal that is switched off, over or not started, naming it', async () => {
+      const deal = { deal_id: LIVE, name: 'Deal 01' }
+      for (const over of [
+        { is_active: false }, { available_until: '2020-01-01T00:00:00Z' }, { available_from: '2999-01-01T00:00:00Z' },
+      ]) {
+        deals = [{ ...deals[0], is_active: true, available_from: null, available_until: null, ...over }]
+        const res = await send([box()], [named()])
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({
+          code: 'deal_unavailable', deals: [deal], error: 'Deal 01 is no longer available. Remove it from your basket to continue.',
+        })
+        expect(order).toBeNull()
+      }
+    })
+
+    it('refuses any other price for a live deal', async () => {
+      const deal = { deal_id: LIVE, name: 'Deal 01' }
+      for (const price of [1, 9.98, 20, -5]) {
+        await refuses([box({ deal_price: price })], [named({ price })], 'deal_changed', deal)
+        await refuses([box({ deal_price: undefined })], [named({ price })], 'deal_changed', deal)
+        await refuses([box()], [named({ price })], 'deal_changed', deal)
+        await refuses([box({ deal_price: price })], [], 'deal_changed', deal)
+      }
+    })
+
+    it('refuses items, or a number of items, the live deal does not hold', async () => {
+      const deal = { deal_id: LIVE, name: 'Deal 01' }
+      for (const quantity of [1, 3]) {
+        await refuses([box({ quantity, totalPrice: quantity * 10 })], [named()], 'deal_changed', deal)
+      }
+      ;(deals[0].config as { get: Row }).get.item_ids = ['item-2']
+      await refuses([box()], [named()], 'deal_changed', deal)
+    })
+
+    it('refuses a box that keeps a paid extra but not its charge', async () => {
+      const deal = { deal_id: LIVE, name: 'Deal 01' }
+      const cheese = [{ category: 'add_ons', name: 'Cheese', price: 0, qty: 1 }]
+      const plain = box({ quantity: 1, totalPrice: 10 })
+      // The row still says £10: the menu price check answers.
+      const res = await send([plain, box({ quantity: 1, totalPrice: 10, extras: cheese })], [named()])
+      expect(res.status).toBe(400)
+      expect(order).toBeNull()
+      // The row is right but the box price leaves the extra out.
+      await refuses([plain, box({ quantity: 1, price: 11, totalPrice: 11, extras: cheese })], [named()], 'deal_changed', deal)
+    })
   })
 
   describe('found from loose items', () => {
@@ -393,6 +481,14 @@ describe('POST /api/checkout on a meal-deal basket', () => {
     it('leaves a cart with deal boxes to the prices of its boxes', async () => {
       expect(await quote({ match_loose: false })).toMatchObject({ applied: [], totalDiscount: 0 })
       expect(await quote({ pins: [{ item_ids: ['item-1', 'item-1'], price: 12 }] })).toMatchObject({ applied: [], totalDiscount: 8 })
+    })
+
+    it('says before payment which deals in the basket have gone', async () => {
+      const inBasket = { match_loose: false, deals: [{ deal_id: 'd1', name: 'Deal 01' }, { deal_id: 'gone', name: 'Old Box' }] }
+      expect(await quote(inBasket)).toMatchObject({
+        problem: { code: 'deal_unavailable', deals: [{ deal_id: 'gone', name: 'Old Box' }] },
+      })
+      expect(await quote({ ...inBasket, deals: [inBasket.deals[0]] })).toMatchObject({ problem: null })
     })
   })
 })
