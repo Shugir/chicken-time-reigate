@@ -233,4 +233,32 @@ test.describe('Checkout', () => {
     await expectNoOverflow(page, 'loose-item deal')
     await page.screenshot({ path: `e2e/__screenshots__/checkout-loose-deal-${page.viewportSize()!.width}.png`, fullPage: true })
   })
+
+  test('the cart button and drawer take off the same deal before checkout', async ({ page }) => {
+    const answer = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    await page.route('**/api/store-settings', (route) => route.fulfill(answer({ is_open: true, isCurrentlyOpen: true })))
+    await page.route('**/api/menu-items', (route) => route.fulfill(answer([
+      { id: 'item-1', name: 'Chicken Meal', price: 10, category: 'chicken', is_available: true },
+    ])))
+    await page.route('**/api/deals/active', (route) => route.fulfill(answer([{
+      id: 'd1', type: 'bogo', name: 'BOGO Meals', is_active: true,
+      config: { buy: { item_ids: ['item-1'], qty: 1 }, get: { item_ids: ['item-1'], qty: 1, discount: 'free' } },
+    }])))
+    await page.addInitScript(() => sessionStorage.setItem('cart', JSON.stringify({
+      'item-1': { qty: 2, removals: [], additions: [], extras: [] },
+    })))
+
+    // The menu, the deals page and a deal's own page each load their deals separately.
+    for (const path of ['/order', '/deals', '/deals/d1', '/order/deal/d1']) {
+      await page.goto(path)
+      const pill = page.locator('.cart-pill-animate')
+      await expect(pill, path).toContainText('£10.00')
+      await pill.click()
+      // The deal pages print their own saving and total too, so look only at the drawer's.
+      const row = page.getByText('Deal: BOGO Meals').locator('..')
+      await expect(row, path).toContainText('−£10.00')
+      await expect(row.locator('..').getByText('Total', { exact: true }).locator('..'), path).toHaveText('Total£10.00')
+    }
+    await page.screenshot({ path: `e2e/__screenshots__/cart-loose-deal-${page.viewportSize()!.width}.png` })
+  })
 })

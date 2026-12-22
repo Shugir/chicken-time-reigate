@@ -8,7 +8,7 @@ import type { Deal } from '@/lib/deal-engine'
 import { lineUnitPrice, type MenuItem } from '@/lib/menu-items'
 import { formatExtra } from '@/lib/order-modifiers'
 import { dealSaving } from '@/lib/pricing/cart-totals'
-import { cartLinePrice, cartPricing } from './totals'
+import { cartLinePrice, cartPricing, cartTotal, looseDeals } from './totals'
 import { VatReceiptLines } from '@/components/VatReceiptLines'
 import { useVatDisplay } from '@/lib/use-vat-display'
 import { cartPins } from './cart-pins'
@@ -24,7 +24,7 @@ type LineItem = { key: string; entry: CartEntry; item?: MenuItem; deal?: CartEnt
 export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, onRemove, fulfillmentMode }: {
   cart: Cart
   menuItems: MenuItem[]
-  /** Live deals, so a deal line's Edit goes back to its builder. */
+  /** Every live deal: what loose items may complete, and where a deal line's Edit goes back to. */
   deals: Deal[]
   storeOpen: boolean
   onClose: () => void
@@ -47,6 +47,10 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
   // canonical calculation, so this drawer, checkout's pill and its summary row all
   // print the same figure. Delivery is priced at checkout.
   const pricing = cartPricing(cart, menuItems, dealSaving(cart, menuItems))
+  // Loose items that complete a deal earn it at checkout. The subtotal is before that saving,
+  // so it is a deduction with its own line, as on /checkout.
+  const completed = looseDeals(cart, menuItems, deals).applied
+  const total = cartTotal(cart, menuItems, deals)
   const vat = useVatDisplay()
 
   function handleCheckout() {
@@ -240,6 +244,12 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
             <div className="flex justify-between text-sm text-zinc-500">
               <span>Subtotal</span><span className="font-semibold text-zinc-900 tabular-nums">£{pricing.total.toFixed(2)}</span>
             </div>
+            {completed.map((d, i) => (
+              <div key={`${d.deal_id}-${i}`} className="flex justify-between text-sm font-semibold text-emerald-700">
+                <span className="truncate pr-2">Deal: {d.name}</span>
+                <span className="shrink-0 tabular-nums">−£{d.savings.toFixed(2)}</span>
+              </div>
+            ))}
             {pricing.saving > 0 && (
               // Subtotal above is already net of the deal prices, so this is the one number
               // that says so. Printing the pre-discount total beside it read as if the
@@ -249,9 +259,9 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
               </div>
             )}
             <div className="flex justify-between border-t border-zinc-200/80 pt-3 text-sm font-bold text-zinc-900">
-              <span>Total</span><span className="tabular-nums">£{pricing.total.toFixed(2)}</span>
+              <span>Total</span><span className="tabular-nums">£{total.toFixed(2)}</span>
             </div>
-            <VatReceiptLines vat={vat} grossPence={Math.round(pricing.total * 100)} tone="muted" showNet={false} />
+            <VatReceiptLines vat={vat} grossPence={Math.round(total * 100)} tone="muted" showNet={false} />
             <div className="flex justify-between text-xs text-zinc-500">
               <span>{fulfillmentMode === 'pickup' ? 'Collection' : 'Delivery'}</span>
               <span className="tabular-nums">{fulfillmentMode === 'pickup' ? 'Free' : 'calculated at checkout'}</span>

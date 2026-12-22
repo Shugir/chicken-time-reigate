@@ -526,7 +526,8 @@ export default function OrderPageClient() {
   }, [menuItems, searchQuery, selectedFlags, excludedAllergens, sortBy, showOffersOnly])
 
   const count = cartCount(cart)
-  const total = cartTotal(cart, menuItems)
+  const liveDeals = useMemo(() => activeDeals.map((d) => ({ ...d, is_active: true })) as unknown as Deal[], [activeDeals])
+  const total = cartTotal(cart, menuItems, liveDeals)
 
   // The deal page, with this item locked in its slot of the first deal that has it; other deals are tabs
   function openDealPage(item: MenuItem) {
@@ -873,7 +874,7 @@ export default function OrderPageClient() {
       {cartOpen && (
         <CartDrawer
           cart={cart} menuItems={menuItems}
-          deals={activeDeals.map((d) => ({ ...d, is_active: true })) as unknown as Deal[]}
+          deals={liveDeals}
           storeOpen={storeOpen}
           onClose={() => setCartOpen(false)}
           onAdd={addLine} onRemove={removeLine}

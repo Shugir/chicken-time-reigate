@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { cartPricing, cartLinePrice, cartTotal } from './totals'
+import { cartPricing, cartLinePrice, cartTotal, looseDeals } from './totals'
+import type { Deal } from '@/lib/deal-engine'
 import type { Cart, CartEntry } from './types'
 import type { MenuItem } from '@/lib/menu-items'
 
@@ -103,5 +104,30 @@ describe('cartPricing', () => {
   it('derives the items value by adding the saving back to the total', () => {
     const p = cartPricing({ 'deal:d1:x': dealEntry(1) }, menu, 1)
     expect(p.total + p.saving).toBe(p.itemsValue)
+  })
+})
+
+describe('deals completed by loose items', () => {
+  const bogo: Deal = {
+    id: 'b1', type: 'bogo', name: 'BOGO Fries', is_active: true,
+    config: { buy: { item_ids: ['fries'], qty: 1 }, get: { item_ids: ['fries'], qty: 1, discount: 'free' } },
+  }
+
+  it('come off the total, named, as checkout charges them', () => {
+    const cart: Cart = { fries: plainEntry(2), coleslaw: plainEntry(1) }
+    expect(looseDeals(cart, menu, [bogo])).toMatchObject({ applied: [{ name: 'BOGO Fries', savings: 6 }], totalDiscount: 6 })
+    expect(cartTotal(cart, menu, [bogo])).toBe(14)
+  })
+
+  it('count the same item across lines with different options, but not its paid extras', () => {
+    const cheesy: CartEntry = { ...plainEntry(1), extras: [{ category: 'add_ons', name: 'Cheese Slice', price: 0.5, qty: 1 }] }
+    const deal = { ...bogo, config: { buy: { item_ids: ['burrito'], qty: 1 }, get: { item_ids: ['burrito'], qty: 1, discount: 'free' } } }
+    expect(cartTotal({ burrito: plainEntry(1), 'burrito#cheese': cheesy }, menu, [deal])).toBe(7.99)
+  })
+
+  it('are not looked for once the cart holds a deal box, or when nothing completes one', () => {
+    expect(cartTotal({ fries: plainEntry(2), 'deal:d1:x': dealEntry(1) }, menu, [bogo])).toBe(32.49)
+    expect(cartTotal({ fries: plainEntry(1) }, menu, [bogo])).toBe(6)
+    expect(cartTotal({ fries: plainEntry(2) }, menu, [])).toBe(12)
   })
 })
