@@ -136,21 +136,35 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
 </html>`
 }
 
+export interface SendOutcome {
+  ok: boolean
+  id: string | null
+  /** No mail key is configured, so nothing was sent. */
+  dryRun?: boolean
+  /** No clear answer from Resend: it may have gone out. */
+  uncertain?: boolean
+}
+
+/** A lost connection or server error, or a repeat of a key Resend has already accepted. */
+const isUncertain = (error: { name: string; statusCode: number | null }) =>
+  error.statusCode === null || error.statusCode >= 500 || /idempoten/.test(error.name)
+
 /** Sends through Resend, or logs a dry run when no key is configured. Never throws; `ok` says whether it went out. */
-async function send(label: string, message: Parameters<Resend['emails']['send']>[0]): Promise<{ ok: boolean; id: string | null }> {
+async function send(label: string, message: Parameters<Resend['emails']['send']>[0], idempotencyKey?: string): Promise<SendOutcome> {
   try {
     const apiKey = process.env.RESEND_API_KEY
     if (!apiKey) {
       console.log(`📧  [EMAIL DRY-RUN — set RESEND_API_KEY to send] ${label} → ${String(message.to)}: ${message.subject}`)
-      return { ok: false, id: null }
+      return { ok: false, id: null, dryRun: true }
     }
     // Resend reports most failures in the result rather than by throwing.
-    const { data, error } = await new Resend(apiKey).emails.send(message)
+    const { data, error } = await new Resend(apiKey).emails.send(message, idempotencyKey ? { idempotencyKey } : undefined)
     if (error) console.error(`[email] Resend rejected ${label}:`, error)
-    return { ok: !error, id: data?.id ?? null }
+    if (error) return { ok: false, id: null, uncertain: isUncertain(error) }
+    return { ok: true, id: data?.id ?? null }
   } catch (err) {
     console.error(`[email] Failed to send ${label}:`, err)
-    return { ok: false, id: null }
+    return { ok: false, id: null, uncertain: true }
   }
 }
 
@@ -224,7 +238,7 @@ export async function sendContactEmail(m: ContactMessage): Promise<void> {
   })
 }
 
-export interface WelcomeVoucher {
+export interface EmailVoucher {
   name: string | null
   code: string
   title: string
@@ -233,7 +247,16 @@ export interface WelcomeVoucher {
   expiresAt: string
 }
 
-export function buildWelcomeVoucherHtml(v: WelcomeVoucher, logoUrl: string | null = null): string {
+const WELCOME = {
+  heading: 'Your welcome voucher',
+  intro: 'Thanks for joining Chicken Time. Here is a voucher for your first order. It is saved in your account too.',
+}
+const GIFT = {
+  heading: 'A voucher for you',
+  intro: 'Here is a voucher from Chicken Time. It is saved in your account too.',
+}
+
+export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null = null, copy = WELCOME): string {
   // Opens the shop with the voucher already loaded.
   const useIt = `${SITE}/?voucher=${v.code}`
   const expires = new Date(v.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' })
@@ -245,7 +268,7 @@ export function buildWelcomeVoucherHtml(v: WelcomeVoucher, logoUrl: string | nul
 
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Your welcome voucher</title></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${copy.heading}</title></head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px;">
   <tr><td align="center">
@@ -259,7 +282,7 @@ export function buildWelcomeVoucherHtml(v: WelcomeVoucher, logoUrl: string | nul
       </td></tr>
       <tr><td style="padding:28px 32px;">
         <p style="margin:0 0 6px;font-size:16px;color:#111827;">Hi ${escapeHtml(v.name?.trim() || 'there')},</p>
-        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">Thanks for joining Chicken Time. Here is a voucher for your first order. It is saved in your account too.</p>
+        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">${copy.intro}</p>
         <div style="border:2px dashed #dc2626;border-radius:8px;padding:16px;text-align:center;margin-bottom:22px;">
           <p style="margin:0;font-size:24px;font-weight:800;color:#111827;font-family:monospace;letter-spacing:1px;">${formatVoucherCode(v.code)}</p>
         </div>
@@ -279,13 +302,25 @@ export function buildWelcomeVoucherHtml(v: WelcomeVoucher, logoUrl: string | nul
 }
 
 /** The signup voucher. Reports whether it went out, so the caller can try again later. */
-export async function sendWelcomeVoucherEmail(to: string, voucher: WelcomeVoucher): Promise<{ ok: boolean; id: string | null }> {
+export async function sendWelcomeVoucherEmail(to: string, voucher: EmailVoucher): Promise<SendOutcome> {
   const basics = await getStoreBasics()
   return send('welcome voucher', {
     from:    FROM,
     replyTo: 'contact@newchickentime.com',
     to:      [to],
     subject: `${voucher.title} – your Chicken Time welcome voucher`,
-    html:    buildWelcomeVoucherHtml(voucher, basics.logo_url),
+    html:    buildVoucherHtml(voucher, basics.logo_url),
   })
+}
+
+/** A voucher issued by staff. The key stops Resend delivering a repeated request twice (for 24 hours). */
+export async function sendVoucherEmail(to: string, voucher: EmailVoucher, idempotencyKey: string): Promise<SendOutcome> {
+  const basics = await getStoreBasics()
+  return send('voucher', {
+    from:    FROM,
+    replyTo: 'contact@newchickentime.com',
+    to:      [to],
+    subject: `${voucher.title} – a voucher from Chicken Time`,
+    html:    buildVoucherHtml(voucher, basics.logo_url, GIFT),
+  }, idempotencyKey)
 }

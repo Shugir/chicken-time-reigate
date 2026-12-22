@@ -1,5 +1,16 @@
 STATUS: IN PROGRESS
 
+## Vouchers, Phase 4: admin, issuing, bulk email, inspector (2026-12-22), committed locally, not pushed
+- What was built and why: "Built in Phase 4" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
+- New migration `supabase/migrations/20261229000000_voucher_admin.sql`, local only. Prod needs all three voucher migrations, in order, before this code is deployed.
+- New staff permission `Vouchers`. Owners have it; tick it for anyone else who needs the page.
+- Checkout route and UI, and the flash-deal files, are untouched. `lib/email.ts` `send()` now also reports a dry run and an uncertain result.
+- Checks: tsc 0, eslint 0 on touched files, vitest 2638/2638, next build 0, all three `supabase/tests/voucher*.sql` pass. `e2e/admin-vouchers.spec.ts` 10/10 at 1440, 768 and 375; `e2e/vouchers.spec.ts` 14/14 at 1440. Those specs stub the voucher routes.
+- Real local run, email in dry run: 1,200-code print batch, full CSV, group issue, overrides and batch revoke all worked; its data was removed. Not tested: a real email.
+- **Before emailing a customer group for real:** the project stores no marketing consent or unsubscribe.
+- Next build trap: an empty stray file with `[` in its name in the project root (left by a mis-parsed shell command) breaks Tailwind's scan and the build. Delete it.
+- Next: Phase 5, booklets, print layouts and analytics.
+
 ## Vouchers, Phase 3: welcome offer, wallet, checkout UI, give-back (2026-12-22), committed locally, not pushed
 - What was built and why: "Built in Phase 3" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`. No new migration; the Phase 1 and 2 migrations are still **not on prod** and must be applied before this code is deployed.
 - `/api/checkout` `items[]` and `/api/track` are unchanged. Kitchen and dispatch order lists gained `has_voucher`.

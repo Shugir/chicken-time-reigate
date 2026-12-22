@@ -25,6 +25,7 @@ const ALL_PERMISSIONS = [
   { key: 'StoreSettings',      label: 'Store Settings',      desc: 'Toggle store open/closed and prep time' },
   { key: 'DeliveryZones',      label: 'Delivery Zones',      desc: 'Manage delivery areas and fees' },
   { key: 'Promotions',         label: 'Promotions',          desc: 'Create and manage discount codes' },
+  { key: 'Vouchers',           label: 'Vouchers',            desc: 'Issue vouchers, email customers and look up codes' },
   { key: 'Deals',              label: 'Deals',                desc: 'Manage deal sections, categories, deals and checkout rules' },
   { key: 'Fleet',              label: 'Fleet & Drivers',     desc: 'Manage drivers and wages' },
   { key: 'Kitchen',            label: 'Kitchen Display',     desc: 'Access the kitchen order dashboard' },

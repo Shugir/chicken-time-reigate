@@ -1,0 +1,99 @@
+'use client'
+
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
+
+/** Small pieces shared by the three voucher tabs. */
+
+export class ApiError extends Error {
+  constructor(message: string, readonly field?: string) { super(message) }
+}
+
+/** Calls /api/admin/vouchers/{path}. Throws an ApiError with a sentence fit to show. */
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const res = await fetch(`/api/admin/vouchers/${path}`, {
+    method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  }).catch(() => { throw new ApiError('No connection. Check the internet and try again.') })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError(data.error ?? 'Something went wrong. Please try again.', data.field)
+  return data as T
+}
+export const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Please try again.')
+
+const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950'
+const button = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${focus}`
+export const primaryButton = `${button} bg-brand-red text-white hover:bg-red-700`
+export const quietButton = `${button} border border-white/10 text-zinc-200 hover:bg-white/5`
+export const dangerButton = `${button} border border-red-500/40 text-red-300 hover:bg-red-500/10`
+
+export const ukDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric' })
+export const ukTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+
+export const Alert = ({ children }: { children: ReactNode }) => (
+  <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{children}</p>
+)
+export const Notice = ({ children }: { children: ReactNode }) => (
+  <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{children}</p>
+)
+export const Empty = ({ children }: { children: ReactNode }) => (
+  <p className="rounded-xl border border-white/8 px-4 py-10 text-center text-sm text-zinc-400">{children}</p>
+)
+export const Skeleton = () => (
+  <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-white/5" />)}</div>
+)
+
+/** A labelled choice of one, or of several, with a full-size touch target. */
+export function Choice({ type, name, checked, onChange, disabled, title, hint }: {
+  type: 'radio' | 'checkbox'; name: string; checked: boolean; onChange: () => void; disabled?: boolean; title: ReactNode; hint?: ReactNode
+}) {
+  return (
+    <label className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-2.5 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-red ${
+      checked ? 'border-brand-red bg-brand-red/10' : 'border-white/10 hover:bg-white/5'} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
+      <input type={type} name={name} checked={checked} onChange={onChange} disabled={disabled} className="mt-0.5 h-4 w-4 shrink-0 accent-brand-red focus:outline-none" />
+      <span className="min-w-0">
+        <span className="block font-semibold text-zinc-100">{title}</span>
+        {hint && <span className="mt-0.5 block text-xs text-zinc-400">{hint}</span>}
+      </span>
+    </label>
+  )
+}
+
+/** Asks before something that cannot be undone. The browser traps focus and closes it on Escape. */
+export function ConfirmDialog({ title, children, confirmLabel, danger = true, onConfirm, onClose }: {
+  title: string; children: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => Promise<void>; onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { ref.current?.showModal() }, [])
+
+  // Closing it, not just removing it, is what gives the focus back to the button that opened it.
+  const close = () => ref.current?.close()
+
+  async function confirm() {
+    setBusy(true)
+    setError('')
+    try {
+      await onConfirm()
+      close()
+    } catch (err) {
+      setError(messageOf(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <dialog ref={ref} aria-labelledby="confirm-title" onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault() }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-white/10 bg-[#171515] p-5 text-white backdrop:bg-black/70">
+      <h2 id="confirm-title" className="text-lg font-bold">{title}</h2>
+      <div className="mt-2 space-y-3 text-sm text-zinc-300">{children}{error && <Alert>{error}</Alert>}</div>
+      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button type="button" className={quietButton} onClick={close} disabled={busy}>Cancel</button>
+        <button type="button" className={danger ? `${dangerButton} bg-red-500/10` : primaryButton} onClick={confirm} disabled={busy}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{confirmLabel}
+        </button>
+      </div>
+    </dialog>
+  )
+}

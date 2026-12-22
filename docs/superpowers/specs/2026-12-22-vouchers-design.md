@@ -60,9 +60,18 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - **Staff:** "Give the voucher back" is ticked by default in dispatch cancel and in a new kitchen reject dialog. The kitchen had no reject dialog, so it appears only for voucher orders; other rejects stay one tap.
 - No migration in this phase.
 
+## Built in Phase 4
+- `supabase/migrations/20261229000000_voucher_admin.sql`: customer segments and search, atomic batch issuing, email claiming, the welcome-offer swap, support overrides, batch counts and export. Service-role only. Adds a `sending` status and two attempt times to `voucher_email_logs`.
+- **Access:** `/admin/vouchers` and `/api/admin/vouchers/**` need a new `Vouchers` staff permission. Owners have it automatically; others are given it under staff permissions. It is separate from `Promotions` because it opens customer search and bulk email.
+- **Campaigns:** create, edit, switch off, and delete while no code has been issued. Editing a campaign changes codes already issued, and the editor says so. One welcome offer at a time, swapped in one transaction.
+- **Issuing:** one customer, a segment or a print batch of up to 5,000. The browser picks the batch id, so a repeated request makes one batch. Segments count orders by the same rule as "first order only", and leave out staff and unconfirmed accounts.
+- **Email:** 20 per request with a 600ms gap; the page calls again until none are left. Each recipient is locked before sending, and Resend gets the log row's id as its idempotency key. An email with no clear answer is retried only within 23 hours, while Resend still recognises the key; after that it stays unconfirmed, because a missed email is better than a second one. Without a mail key nothing is marked as sent.
+- **Inspector:** lookup by code, name, email or UK phone. +7 days on an expired code counts from today. Revoking is final.
+- **For Phase 5:** `issue_voucher_batch` already takes several offers per person and a booklet id; `checkIssueRequest` and the first wizard step are where a booklet becomes a second source.
+- **Not covered: marketing consent.** No opt-in or unsubscribe is stored anywhere in the project. Bulk voucher emails are marketing under UK rules (PECR), so this is needed before emailing a customer group for real. The Issue screen warns about it.
+
 ## Remaining phases
 
-4. **Admin**: campaigns, issuing, batches, inspector, bulk email.
 5. **Booklets**, print layouts and analytics.
 
 ## Decisions (approved 2026-12-22)
@@ -76,7 +85,7 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 
 ### Checklist, in this order
 
-1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`.
+1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`.
 2. Subscribe the production Stripe webhook endpoint to `checkout.session.expired`, alongside `checkout.session.completed`. Without it, an abandoned voucher stays held until its 35 minutes lapse.
 3. Deploy the code.
 4. Pay for one voucher order and abandon another in Stripe test mode, with webhooks delivered to the app. Real webhook delivery has not been tested yet.

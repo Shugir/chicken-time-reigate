@@ -1,8 +1,11 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/marketing-settings-server', () => ({ getStoreBasics: async () => ({ contact_phone: null }) }))
 
-import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, trackingUrl } from './email'
+const resend = vi.fn()
+vi.mock('resend', () => ({ Resend: class { emails = { send: resend } } }))
+
+import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, sendVoucherEmail, trackingUrl } from './email'
 
 describe('buildStaffAddedHtml', () => {
   it('names the portal, says to use the existing password, and escapes the name', () => {
@@ -76,5 +79,37 @@ describe('buildOrderConfirmedHtml VAT', () => {
   it('nothing about VAT when off', () => {
     expect(buildOrderConfirmedHtml(withItems, null, null)).not.toMatch(/VAT/)
     expect(buildOrderConfirmedHtml(order, null)).not.toMatch(/VAT/)
+  })
+})
+
+describe('sendVoucherEmail', () => {
+  const voucher = { name: 'Jo <i>', code: '000000000018', title: '£5 OFF', subtitle: null, minOrderPence: 0, expiresAt: '2027-01-31T23:59:59Z' }
+  const outcome = async (answer: unknown) => { resend.mockResolvedValueOnce(answer); return sendVoucherEmail('a@b.test', voucher, 'key-1') }
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is a dry run without a mail key', async () => {
+    vi.stubEnv('RESEND_API_KEY', '')
+    expect(await sendVoucherEmail('a@b.test', voucher, 'key-1')).toEqual({ ok: false, id: null, dryRun: true })
+    expect(resend).not.toHaveBeenCalled()
+  })
+
+  it('sends with its idempotency key, and not the welcome wording', async () => {
+    vi.stubEnv('RESEND_API_KEY', 'test')
+    expect(await outcome({ data: { id: 'm1' }, error: null })).toEqual({ ok: true, id: 'm1' })
+    const [message, options] = resend.mock.calls[0]
+    expect(options).toEqual({ idempotencyKey: 'key-1' })
+    expect(message.html).toContain('Hi Jo &lt;i&gt;,')
+    expect(message.html).toContain('0000-0000-0018')
+    expect(message.html).not.toContain('Thanks for joining')
+  })
+
+  it('tells a refusal from an answer that never came', async () => {
+    vi.stubEnv('RESEND_API_KEY', 'test')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await outcome({ data: null, error: { name: 'validation_error', statusCode: 422 } })).toMatchObject({ ok: false, uncertain: false })
+    expect(await outcome({ data: null, error: { name: 'rate_limit_exceeded', statusCode: 429 } })).toMatchObject({ uncertain: false })
+    expect(await outcome({ data: null, error: { name: 'application_error', statusCode: null } })).toMatchObject({ uncertain: true })
+    expect(await outcome({ data: null, error: { name: 'internal_server_error', statusCode: 500 } })).toMatchObject({ uncertain: true })
+    expect(await outcome({ data: null, error: { name: 'invalid_idempotent_request', statusCode: 409 } })).toMatchObject({ uncertain: true })
   })
 })
