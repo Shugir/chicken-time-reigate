@@ -7,6 +7,7 @@ import { validateScheduledFor } from '@/lib/utils/schedule-utils'
 import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
 import { formatExtra } from '@/lib/order-modifiers'
 import { priceBasket, type CartItem } from '@/lib/checkout/price-basket'
+import { loadFlashDeal } from '@/lib/checkout/flash-deal'
 import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
 import { getStaffUser } from '@/lib/maintenance/staff'
 import { voucherAddressKey, voucherPhoneKey } from '@/lib/vouchers/identity'
@@ -287,20 +288,25 @@ export async function POST(request: NextRequest) {
     }
     const voucherDiscount = voucher?.appliesTo === 'food' ? voucher.discountPence / 100 : 0
 
-    const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue + voucherDiscount
+    // A flash deal applies itself, so it is looked up here and never read from the request.
+    // A reward is the only discount an order may carry, so it replaces the flash deal.
+    const flash = reward_promotion_id || promo_code || voucher ? null : await loadFlashDeal(subtotal)
+    const flashDiscount = Math.min(flash?.discount_amount ?? 0, foodPence / 100)
+
+    const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue + voucherDiscount + flashDiscount
     let stripeCouponId: string | undefined
     if (totalDiscountForStripe > 0) {
       const coupon = await stripe.coupons.create({
         amount_off: Math.round(totalDiscountForStripe * 100),
         currency:   'gbp',
         duration:   'once',
-        name:       promo_code?.trim().toUpperCase() || voucher?.title.slice(0, 40) || 'Discount',
+        name:       promo_code?.trim().toUpperCase() || voucher?.title.slice(0, 40) || (flashDiscount > 0 ? 'Flash deal' : 'Discount'),
       })
       stripeCouponId = coupon.id
     }
 
     const total = Math.round(
-      (subtotal - discountAmount - dealsDiscountValue - rewardDiscountValue - voucherDiscount + effectiveDeliveryFee) * 100,
+      (subtotal - discountAmount - dealsDiscountValue - rewardDiscountValue - voucherDiscount - flashDiscount + effectiveDeliveryFee) * 100,
     ) / 100
 
     if (total < 0) {
@@ -324,8 +330,9 @@ export async function POST(request: NextRequest) {
         customer_email:      customer_email      ?? authUser?.email ?? null,
         promo_code_used:     discountAmount > 0
           ? (promo_code?.trim().toUpperCase() ?? null)
-          : voucher ? formatVoucherCode(voucher.code) : null,
-        discount_applied:    Math.round((discountAmount + voucherDiscount) * 100) / 100,
+          : voucher ? formatVoucherCode(voucher.code)
+          : flashDiscount > 0 ? (flash?.code || 'Flash deal') : null,
+        discount_applied:    Math.round((discountAmount + voucherDiscount + flashDiscount) * 100) / 100,
         scheduled_for:       scheduled_for ?? null,
         applied_deals:       appliedDeals.length > 0 ? appliedDeals : null,
       })

@@ -11,6 +11,7 @@ import { buildSummary } from '@/lib/checkout/summary'
 import { checkoutTotal } from '@/components/checkout/checkout-total'
 import { useVoucher } from '@/components/checkout/use-voucher'
 import { autofillFields, selectAddressContact } from '@/components/checkout/autofill'
+import type { FlashDeal } from '@/lib/checkout/flash-deal'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
 import type { MenuItem } from '@/lib/menu-items'
 import type { SelectedExtra } from '@/lib/order-modifiers'
@@ -131,12 +132,7 @@ export function useCheckoutState() {
   const [promoApplied, setPromoApplied] = useState<AppliedPromo | null>(null)
   const [promoError, setPromoError] = useState<string | null>(null)
   const [promoLoading, setPromoLoading] = useState(false)
-  const [autoPromo, setAutoPromo] = useState<{
-    code: string | null
-    discount_type: string
-    discount_value: number
-    discount_amount: number
-  } | null>(null)
+  const [autoPromo, setAutoPromo] = useState<FlashDeal | null>(null)
   const [dealsQuote, setDealsQuote] = useState<DealsQuote>({ applied: [], totalDiscount: 0 })
   const [selectedReward, setSelectedReward] = useState<CheckoutReward | null>(null)
 
@@ -327,7 +323,8 @@ export function useCheckoutState() {
     )
   )
   const deliveryFee = isPickup ? 0 : (freeDeliveryApplied ? 0 : baseDeliveryFee)
-  const autoDiscount = autoPromo ? autoPromo.discount_amount : 0
+  // A reward replaces the flash deal, as it does in /api/checkout.
+  const autoDiscount = autoPromo && !activeReward ? Math.min(autoPromo.discount_amount, summary.displaySubtotal) : 0
   const promoDiscount = promoApplied ? promoApplied.discount_amount : 0
 
   // The voucher is priced by the server on exactly these fields. A half-typed phone number
@@ -360,17 +357,13 @@ export function useCheckoutState() {
   // ── Voucher / flash deal / deals quote ──────────────────────────────────────
   useEffect(() => {
     if (subtotal <= 0) return
-    fetch('/api/auto-apply')
+    let stale = false
+    // Priced by the server, with the same lookup /api/checkout charges from.
+    fetch(`/api/auto-apply?subtotal=${subtotal.toFixed(2)}`)
       .then((r) => r.json())
-      .then((data) => {
-        if (!data.promo) return
-        const p = data.promo
-        const discount_amount = p.discount_type === 'percentage'
-          ? Math.round(subtotal * (p.discount_value / 100) * 100) / 100
-          : Math.min(p.discount_value, subtotal)
-        if (subtotal >= (p.min_order_amount ?? 0)) setAutoPromo({ ...p, discount_amount })
-      })
+      .then((data) => { if (!stale) setAutoPromo(data.promo ?? null) })
       .catch(() => {})
+    return () => { stale = true }
   }, [subtotal])
 
   useEffect(() => {

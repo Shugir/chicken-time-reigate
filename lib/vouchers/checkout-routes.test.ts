@@ -6,6 +6,7 @@ type Row = Record<string, unknown>
 const CODE = '000000000018'
 let campaign: Row
 let deals: Row[]
+let flashDeals: Row[]
 let order: Row | null
 let ops: string[]
 let reserveError: string | null
@@ -48,6 +49,7 @@ vi.mock('@/lib/supabase-admin', () => ({
         menu_items: [{ id: 'item-1', name: 'Wings', is_available: true, sold_out_extras: null, price: 10, category: 'chicken' }],
         delivery_zones: [{ postcode_prefix: 'SW', delivery_fee: 3, free_delivery_threshold: null }],
         deals,
+        promotions: flashDeals,
       } as Record<string, Row[]>)[table] ?? []
       const q: Record<string, unknown> = {}
       for (const m of ['select', 'eq', 'in', 'not', 'gte', 'is', 'order', 'limit']) q[m] = () => q
@@ -74,6 +76,8 @@ vi.mock('@/lib/supabase-admin', () => ({
 
 import { POST as checkout } from '@/app/api/checkout/route'
 import { POST as validate } from '@/app/api/vouchers/validate/route'
+import { GET as autoApply } from '@/app/api/auto-apply/route'
+import { checkoutTotal } from '@/components/checkout/checkout-total'
 
 const line = (over: Row = {}) => ({ menu_item_id: 'item-1', name: 'Wings', price: 10, quantity: 2, totalPrice: 20, extras: [], removals: [], ...over })
 const body = (over: Row = {}) => ({
@@ -88,7 +92,7 @@ beforeEach(() => {
     max_discount_pence: null, min_order_pence: 0, applicable_deal_ids: [], free_item_id: null, order_channel: 'all',
     valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: false,
   }
-  deals = []; order = null; ops = []; reserveError = rewardError = null; sessionFails = blocked = false; session = coupon = null
+  deals = []; flashDeals = []; order = null; ops = []; reserveError = rewardError = null; sessionFails = blocked = false; session = coupon = null
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -196,5 +200,60 @@ describe('POST /api/vouchers/validate', () => {
     expect((await validate(new NextRequest('http://x/', { method: 'POST', body: 'nope' }))).status).toBe(400)
     expect((await validate(request({ items: [] }))).status).toBe(400)
     expect((await validate(request({ scheduled_for: 'soon' }))).status).toBe(400)
+  })
+})
+
+describe('POST /api/checkout with a flash deal', () => {
+  const flash = (over: Row = {}) => ({
+    code: 'FLASH10', discount_type: 'percentage', discount_value: 10, min_order_amount: 0, start_date: null, end_date: null, ...over,
+  })
+  /** What the card is asked for: the lines on the payment page less the coupon. */
+  const charged = () => {
+    const lines = session!.line_items as { quantity: number; price_data: { unit_amount: number } }[]
+    return (lines.reduce((sum, l) => sum + l.quantity * l.price_data.unit_amount, 0) - Number(coupon?.amount_off ?? 0)) / 100
+  }
+
+  it('charges and stores the discounted total', async () => {
+    flashDeals = [flash()]
+    expect((await checkout(request({ voucher_code: undefined }))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 21, discount_applied: 2, promo_code_used: 'FLASH10' })
+    expect(charged()).toBe(21)
+  })
+
+  it('shows the total it charges, across kinds, windows and minimum orders', async () => {
+    const past = '2020-01-01T00:00:00Z', future = '2999-01-01T00:00:00Z'
+    for (const [rows, off] of [
+      [[], 0],
+      [[flash()], 2],
+      [[flash({ discount_value: 33.33 })], 6.67],
+      [[flash({ discount_type: 'flat', discount_value: 50 })], 20],
+      [[flash({ min_order_amount: 20 })], 2],
+      [[flash({ min_order_amount: 20.01 })], 0],
+      [[flash({ end_date: past })], 0],
+      [[flash({ start_date: future })], 0],
+      // The most money off wins, not the biggest number, and one out of reach hides nothing.
+      [[flash(), flash({ discount_type: 'flat', discount_value: 8 })], 8],
+      [[flash({ discount_value: 50, min_order_amount: 100 }), flash()], 2],
+    ] as [Row[], number][]) {
+      flashDeals = rows; coupon = null
+      const { promo } = await (await autoApply(new NextRequest('http://x/api/auto-apply?subtotal=20.00'))).json()
+      const shown = checkoutTotal({
+        displaySubtotal: 20, dealsSaving: 0, promoDiscount: 0, autoDiscount: promo?.discount_amount ?? 0, rewardDiscount: 0, deliveryFee: 3,
+      })
+      expect(promo?.discount_amount ?? 0).toBe(off)
+      expect((await checkout(request({ voucher_code: undefined }))).status).toBe(200)
+      expect([order!.total_amount, charged()]).toEqual([shown, shown])
+    }
+  })
+
+  it('ignores a flash deal the browser claims', async () => {
+    expect((await checkout(request({ voucher_code: undefined, auto_promo_code: 'FLASH10', auto_discount: 15 }))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 23, discount_applied: 0 })
+  })
+
+  it('drops the flash deal when a reward is used', async () => {
+    flashDeals = [flash()]
+    await checkout(request({ voucher_code: undefined, reward_promotion_id: 'r1' }))
+    expect(order).toMatchObject({ total_amount: 18, discount_applied: 0 })
   })
 })
