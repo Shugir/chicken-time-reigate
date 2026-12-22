@@ -89,6 +89,14 @@ describe('buildSignUpMetadata', () => {
     expect(buildSignUpMetadata(result.value)).toEqual({ full_name: 'Jane Smith', phone: '07700 900000' })
   })
 
+  it('records marketing consent only when the box was ticked', () => {
+    const result = validateSignUpDetails(valid)
+    if (!result.ok) throw new Error('fixture invalid')
+    expect(buildSignUpMetadata(result.value)).not.toHaveProperty('marketing_opt_in')
+    expect(buildSignUpMetadata(result.value, false)).not.toHaveProperty('marketing_opt_in')
+    expect(buildSignUpMetadata(result.value, true).marketing_opt_in).toBe('true')
+  })
+
   it('keeps the label the customer chose', () => {
     const result = validateSignUpDetails({ ...valid, label: 'Work' })
     if (!result.ok) throw new Error('fixture invalid')

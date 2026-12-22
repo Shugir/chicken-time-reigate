@@ -14,7 +14,8 @@ const BACK_OFFICE_PREFIXES = ['/admin', '/kitchen', '/driver', '/ops']
 
 // The maintenance page is a closed shop's whole storefront: the header and footer both
 // read settings and offer routes that are not reachable while it is showing.
-const STANDALONE_PREFIXES = ['/maintenance']
+// /unsubscribe has a signed link in its address, which analytics must not pick up.
+const STANDALONE_PREFIXES = ['/maintenance', '/unsubscribe']
 
 function matches(pathname: string | null, prefixes: string[]) {
   return prefixes.some((p) => pathname === p || pathname?.startsWith(`${p}/`))

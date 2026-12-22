@@ -35,6 +35,8 @@ export default function SignUpPage() {
   const [email, setEmail]                         = useState('')
   const [password, setPassword]                   = useState('')
   const [confirmPassword, setConfirmPassword]     = useState('')
+  // Must start unticked: under UK GDPR a pre-ticked box is not consent.
+  const [marketingOptIn, setMarketingOptIn]       = useState(false)
   const [loading, setLoading]                     = useState(false)
   const [oauthLoading, setOauthLoading]           = useState<string | null>(null)
   const [error, setError]                         = useState<string | null>(null)
@@ -75,7 +77,7 @@ export default function SignUpPage() {
         // Read by the handle_new_user trigger, which creates the profile and the first
         // saved address. Both flows (instant login and email confirmation) land the same
         // rows because the write happens on the user row, not in this page.
-        data: buildSignUpMetadata(details.value),
+        data: buildSignUpMetadata(details.value, marketingOptIn),
         ...(signInAfter !== '/sign-in' && { emailRedirectTo: `${window.location.origin}${signInAfter}` }),
       },
     })
@@ -503,6 +505,16 @@ export default function SignUpPage() {
                 </div>
               )}
             </div>
+
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm leading-relaxed text-gray-600 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                checked={marketingOptIn}
+                onChange={(e) => setMarketingOptIn(e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-brand-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950"
+              />
+              Send me exclusive Chicken Time voucher codes and savings booklets by email (unsubscribe anytime).
+            </label>
 
             {error && (
               <div className="flex items-center gap-2.5 bg-red-50 border border-red-200 dark:bg-red-950/30 dark:border-red-900/50 rounded-xl px-3.5 py-2.5">

@@ -90,7 +90,7 @@ describe('POST /api/vouchers/welcome', () => {
     expect(tables.vouchers[0]).toMatchObject({ assigned_user_id: 'u1', campaign_id: 'c1', max_uses: 1, code: expect.stringMatching(/^\d{12}$/) })
     expect(tables.voucher_batches).toMatchObject([{ issuance_mode: 'signup_auto', total_codes: 1 }])
     expect(send).toHaveBeenCalledTimes(1)
-    expect(send).toHaveBeenCalledWith('a@b.test', expect.objectContaining({ code: tables.vouchers[0].code, name: 'Jane', title: '£5 OFF' }))
+    expect(send).toHaveBeenCalledWith('a@b.test', expect.objectContaining({ userId: 'u1', code: tables.vouchers[0].code, name: 'Jane', title: '£5 OFF' }))
     expect(tables.voucher_email_logs).toMatchObject([{ status: 'sent', provider_message_id: 'msg_1' }])
   })
 

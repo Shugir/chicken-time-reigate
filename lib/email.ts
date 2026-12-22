@@ -3,6 +3,7 @@ import { getStoreBasics } from '@/lib/marketing-settings-server'
 import { penceToGbp, vatBreakdownGbp, vatDisplay, type VatDisplay } from '@/lib/vat'
 import { brandLogo, DEFAULT_EMAIL_LOGO } from '@/lib/brand-logo'
 import { formatVoucherCode } from '@/lib/vouchers/code'
+import { createUnsubscribeToken } from '@/lib/marketing/unsubscribe-token'
 
 export interface EmailOrderData {
   id: string
@@ -168,6 +169,35 @@ async function send(label: string, message: Parameters<Resend['emails']['send']>
   }
 }
 
+/** How long an unsubscribe link keeps working after the offer it came with has ended. */
+const UNSUBSCRIBE_GRACE_MS = 365 * 86_400_000
+
+/**
+ * Sends a marketing email, with the one-click unsubscribe headers Gmail and Yahoo require
+ * (RFC 8058). `html` is given the link its footer must show. Every promotional email goes
+ * through here; whether the customer agreed to it is the caller's job to check.
+ *
+ * `offerEndsAt` dates the link. It must come from the offer, not the clock: a retry has to
+ * repeat the same message exactly, or Resend rejects its idempotency key.
+ */
+async function sendPromotion(
+  label: string, to: { email: string; userId: string }, offerEndsAt: string, subject: string,
+  html: (unsubscribeUrl: string) => string, idempotencyKey?: string,
+): Promise<SendOutcome> {
+  const token = createUnsubscribeToken(to.userId, new Date(Date.parse(offerEndsAt) + UNSUBSCRIBE_GRACE_MS))
+  return send(label, {
+    from:    FROM,
+    replyTo: 'contact@newchickentime.com',
+    to:      [to.email],
+    subject,
+    html:    html(`${SITE}/unsubscribe?token=${token}`),
+    headers: {
+      'List-Unsubscribe': `<${SITE}/api/unsubscribe?token=${token}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  }, idempotencyKey)
+}
+
 /** The one customer email per order, sent when the kitchen accepts it. */
 export async function sendOrderConfirmedEmail(
   order: EmailOrderData,
@@ -239,6 +269,7 @@ export async function sendContactEmail(m: ContactMessage): Promise<void> {
 }
 
 export interface EmailVoucher {
+  userId: string
   name: string | null
   code: string
   title: string
@@ -250,13 +281,15 @@ export interface EmailVoucher {
 const WELCOME = {
   heading: 'Your welcome voucher',
   intro: 'Thanks for joining Chicken Time. Here is a voucher for your first order. It is saved in your account too.',
+  why: 'You received this because you created a Chicken Time account.',
 }
 const GIFT = {
   heading: 'A voucher for you',
   intro: 'Here is a voucher from Chicken Time. It is saved in your account too.',
+  why: 'You received this because you agreed to voucher emails from Chicken Time.',
 }
 
-export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null = null, copy = WELCOME): string {
+export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null, copy: typeof WELCOME, unsubscribeUrl: string): string {
   // Opens the shop with the voucher already loaded.
   const useIt = `${SITE}/?voucher=${v.code}`
   const expires = new Date(v.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' })
@@ -293,6 +326,7 @@ export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null = null,
       </td></tr>
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 32px;text-align:center;">
         <p style="margin:0;font-size:12px;color:#6b7280;">Chicken Time &middot; Reigate &middot; Surrey</p>
+        <p style="margin:6px 0 0;font-size:12px;color:#6b7280;line-height:1.6;">${copy.why} <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe from voucher emails</a></p>
       </td></tr>
     </table>
   </td></tr>
@@ -304,23 +338,15 @@ export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null = null,
 /** The signup voucher. Reports whether it went out, so the caller can try again later. */
 export async function sendWelcomeVoucherEmail(to: string, voucher: EmailVoucher): Promise<SendOutcome> {
   const basics = await getStoreBasics()
-  return send('welcome voucher', {
-    from:    FROM,
-    replyTo: 'contact@newchickentime.com',
-    to:      [to],
-    subject: `${voucher.title} – your Chicken Time welcome voucher`,
-    html:    buildVoucherHtml(voucher, basics.logo_url),
-  })
+  return sendPromotion('welcome voucher', { email: to, userId: voucher.userId }, voucher.expiresAt,
+    `${voucher.title} – your Chicken Time welcome voucher`,
+    (unsubscribeUrl) => buildVoucherHtml(voucher, basics.logo_url, WELCOME, unsubscribeUrl))
 }
 
 /** A voucher issued by staff. The key stops Resend delivering a repeated request twice (for 24 hours). */
 export async function sendVoucherEmail(to: string, voucher: EmailVoucher, idempotencyKey: string): Promise<SendOutcome> {
   const basics = await getStoreBasics()
-  return send('voucher', {
-    from:    FROM,
-    replyTo: 'contact@newchickentime.com',
-    to:      [to],
-    subject: `${voucher.title} – a voucher from Chicken Time`,
-    html:    buildVoucherHtml(voucher, basics.logo_url, GIFT),
-  }, idempotencyKey)
+  return sendPromotion('voucher', { email: to, userId: voucher.userId }, voucher.expiresAt,
+    `${voucher.title} – a voucher from Chicken Time`,
+    (unsubscribeUrl) => buildVoucherHtml(voucher, basics.logo_url, GIFT, unsubscribeUrl), idempotencyKey)
 }

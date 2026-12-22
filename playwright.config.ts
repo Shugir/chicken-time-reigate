@@ -3,6 +3,9 @@ import { defineConfig, devices } from '@playwright/test'
 const PORT = Number(process.env.PORT ?? 3000)
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${PORT}`
 
+// Signs the links in marketing-consent.spec.ts. The web server started below inherits it.
+process.env.UNSUBSCRIBE_SECRET ??= 'local-e2e-only'
+
 /**
  * E2E config.
  *

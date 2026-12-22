@@ -83,6 +83,8 @@ begin
   perform issue_voucher_batch(b, 'again', 'anonymous_print', null, c, null, pg_temp.offer(c), pg_temp.codes(5), p_quantity => 3);
   assert (select count(*) from vouchers where batch_id = b) = 3, 'a repeated request issues nothing more';
 
+  -- Everyone here agrees to email; who may be emailed is covered by marketing_consent.sql.
+  perform set_marketing_opt_in(user_id, true, 'admin') from voucher_segment_customers('all');
   b := gen_random_uuid();
   select count(*) into n from voucher_segment_customers('no_orders');
   perform issue_voucher_batch(b, 'seg', 'bulk_segment', null, c, null, pg_temp.offer(c), pg_temp.codes(n::int), p_segment => 'no_orders', p_email => true);

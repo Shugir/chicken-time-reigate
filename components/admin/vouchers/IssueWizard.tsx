@@ -8,7 +8,7 @@ import { londonToday } from '@/lib/reports/periods'
 import { ruleSummary, type Campaign } from '@/lib/vouchers/campaign'
 import type { VoucherCustomer } from '@/lib/vouchers/inspect'
 import { checkIssueRequest, MAX_PRINT_CODES, SEGMENTS, type BatchSummary, type Delivery, type IssueRequest, type Segment } from '@/lib/vouchers/issuing'
-import { Alert, api, Choice, ConfirmDialog, messageOf, Notice, plural, primaryButton, quietButton } from './shared'
+import { Alert, api, Choice, ConfirmDialog, messageOf, plural, primaryButton, quietButton } from './shared'
 
 const STEPS = ['Offer', 'Who it is for', 'Delivery'] as const
 type TargetType = IssueRequest['target']['type']
@@ -17,6 +17,9 @@ const TARGETS: { id: TargetType; label: string; hint: string }[] = [
   { id: 'segment', label: 'A group of customers', hint: 'One code each, chosen by order history' },
   { id: 'print', label: 'Print batch', hint: 'Codes with no owner, for leaflets and cards' },
 ]
+
+/** A customer as the search here returns them. */
+type Recipient = VoucherCustomer & { email_opt_in: boolean }
 
 export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
   campaigns: Campaign[] | null
@@ -27,9 +30,9 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
   const [step, setStep] = useState(startWith ? 1 : 0)
   const [campaignId, setCampaignId] = useState(startWith)
   const [target, setTarget] = useState<TargetType>('customer')
-  const [customer, setCustomer] = useState<VoucherCustomer | null>(null)
+  const [customer, setCustomer] = useState<Recipient | null>(null)
   const [segment, setSegment] = useState<Segment>('all')
-  const [count, setCount] = useState<{ segment: Segment; value: number | null; error?: string } | null>(null)
+  const [count, setCount] = useState<{ segment: Segment; customers: number | null; emailable: number; error?: string } | null>(null)
   const [quantity, setQuantity] = useState('100')
   const [maxUses, setMaxUses] = useState('1')
   const [delivery, setDelivery] = useState<Exclude<Delivery, 'print'>>('wallet')
@@ -45,15 +48,20 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
 
   const active = campaigns?.filter((c) => c.is_active) ?? []
   const campaign = active.find((c) => c.id === campaignId)
-  const people = count?.segment === segment ? count.value : null
+  const group = count?.segment === segment ? count : null
+  const people = group?.customers ?? null
+  // Marketing email needs consent, so it is only on offer when somebody here has given it.
+  // The database applies the same rule to each person, again as each email is sent.
+  const canEmail = target === 'customer' ? !!customer?.email_opt_in : target === 'segment' && people !== null && group!.emailable > 0
+  const how: Delivery = target === 'print' ? 'print' : canEmail ? delivery : 'wallet'
 
-  // The size of the group as it is now, whenever a group is on screen.
+  // The size of the group as it is now, whenever it matters to what is on screen.
   useEffect(() => {
-    if (step !== 1 || target !== 'segment') return
+    if (step === 0 || target !== 'segment') return
     let stale = false
-    api<{ count: number }>(`audience?segment=${segment}`)
-      .then((r) => { if (!stale) setCount({ segment, value: r.count }) })
-      .catch((err) => { if (!stale) setCount({ segment, value: null, error: messageOf(err) }) })
+    api<{ customers: number; emailable: number }>(`audience?segment=${segment}`)
+      .then((r) => { if (!stale) setCount({ segment, customers: r.customers, emailable: r.emailable }) })
+      .catch((err) => { if (!stale) setCount({ segment, customers: null, emailable: 0, error: messageOf(err) }) })
     return () => { stale = true }
   }, [step, target, segment])
 
@@ -87,7 +95,7 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
       target: target === 'customer' ? { type: 'customer', userId: customer?.user_id }
         : target === 'segment' ? { type: 'segment', segment }
         : { type: 'print', quantity: Number(quantity), maxUses: Number(maxUses) },
-      delivery: target === 'print' ? 'print' : delivery, validFrom, validUntil,
+      delivery: how, validFrom, validUntil,
     }
     const key = JSON.stringify(form)
     if (attempt.current.form !== key) attempt.current = { form: key, id: crypto.randomUUID() }
@@ -114,6 +122,12 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
   }
 
   const recipients = target === 'customer' ? who : `${people === null ? 'the customers' : plural(people, 'customer')} in “${who}”`
+  const groupSize = !group ? 'Counting customers…' : group.error ?? (
+    <><strong className="text-lg tabular-nums text-white">{plural(people ?? 0, 'customer')}</strong> in segment — <strong className="text-lg tabular-nums text-white">{group.emailable.toLocaleString('en-GB')}</strong> opted in for email</>
+  )
+  const emailHint = canEmail ? 'A personal email with their code, only to those who opted in.'
+    : target === 'customer' ? 'This customer has not opted in to voucher emails.'
+    : group && !group.error ? 'Nobody in this group has opted in to voucher emails.' : 'Available once we know who has opted in.'
   return (
     <section aria-labelledby="issue-title" className="rounded-2xl border border-white/8 bg-[#171515] p-4 sm:p-5">
       <h2 id="issue-title" className="text-lg font-bold">Issue vouchers</h2>
@@ -155,8 +169,9 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
                   {SEGMENTS.map((s) => <Choice key={s.id} type="radio" name="segment" title={s.label} hint={s.hint} checked={segment === s.id} onChange={() => { setSegment(s.id); setError('') }} />)}
                 </fieldset>
                 <p aria-live="polite" className="text-sm text-zinc-300">
-                  {count?.segment !== segment ? 'Counting customers…' : count.error ?? <><strong className="text-lg tabular-nums text-white">{plural(count.value ?? 0, 'customer')}</strong> right now. Staff and unconfirmed accounts are left out.</>}
+                  {groupSize}
                 </p>
+                <p className="text-xs text-zinc-400">Staff and unconfirmed accounts are left out. Customers who have not opted in can still get the voucher in their wallet.</p>
               </>
             )}
             {target === 'print' && (
@@ -179,13 +194,11 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
             ) : (
               <fieldset className="grid gap-2 sm:grid-cols-2">
                 <legend className="sr-only">Delivery</legend>
-                <Choice type="radio" name="delivery" title="Add to wallet" hint="Shows under Vouchers in their account. No email." checked={delivery === 'wallet'} onChange={() => setDelivery('wallet')} />
-                <Choice type="radio" name="delivery" title="Add to wallet and email" hint="A personal email with their code, sent a few at a time." checked={delivery === 'email'} onChange={() => setDelivery('email')} />
+                <Choice type="radio" name="delivery" title="Add to wallet" hint="Shows under Vouchers in their account. No email." checked={how === 'wallet'} onChange={() => setDelivery('wallet')} />
+                <Choice type="radio" name="delivery" title="Add to wallet and email" hint={emailHint} disabled={!canEmail} checked={how === 'email'} onChange={() => setDelivery('email')} />
               </fieldset>
             )}
-            {target !== 'print' && delivery === 'email' && (
-              <Notice>A voucher email counts as marketing in the UK. Only send it to customers who agreed to hear from you: this system does not record who did.</Notice>
-            )}
+            {target === 'segment' && <p aria-live="polite" className="text-sm text-zinc-300">{groupSize}</p>}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="sm:col-span-2">
                 <Field id="issue-name" label="Batch name" hint="Only staff see this.">
@@ -208,7 +221,7 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
             ? <button key="next" type="button" className={primaryButton} onClick={next} disabled={!campaigns}>Next<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
             : (
               <button key="issue" type="submit" className={primaryButton} disabled={issuing || busy}>
-                {issuing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{busy ? 'Sending emails…' : target === 'print' ? 'Create codes' : delivery === 'email' ? 'Issue and email' : 'Issue vouchers'}
+                {issuing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{busy ? 'Sending emails…' : how === 'print' ? 'Create codes' : how === 'email' ? 'Issue and email' : 'Issue vouchers'}
               </button>
             )}
         </div>
@@ -217,16 +230,19 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
       {confirming && (
         <ConfirmDialog danger={false} title={confirming.delivery === 'email' ? 'Issue and email now?' : 'Issue to this group?'}
           confirmLabel={confirming.delivery === 'email' ? 'Issue and email' : 'Issue vouchers'} onConfirm={() => issue(confirming)} onClose={() => setConfirming(null)}>
-          <p><strong className="text-white">{campaign?.customer_title}</strong> goes to {recipients}.{confirming.delivery === 'email' ? ' An email cannot be taken back.' : ''}</p>
+          <p><strong className="text-white">{campaign?.customer_title}</strong> goes to {recipients}.</p>
+          {confirming.delivery === 'email' && (
+            <p>{target === 'segment' && group && `${group.emailable.toLocaleString('en-GB')} opted in and will be emailed. Everyone else gets it in their wallet only. `}An email cannot be taken back.</p>
+          )}
         </ConfirmDialog>
       )}
     </section>
   )
 }
 
-function CustomerPicker({ chosen, onChoose }: { chosen: VoucherCustomer | null; onChoose: (c: VoucherCustomer | null) => void }) {
+function CustomerPicker({ chosen, onChoose }: { chosen: Recipient | null; onChoose: (c: Recipient | null) => void }) {
   const [q, setQ] = useState('')
-  const [found, setFound] = useState<VoucherCustomer[] | null>(null)
+  const [found, setFound] = useState<Recipient[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
 
@@ -235,7 +251,7 @@ function CustomerPicker({ chosen, onChoose }: { chosen: VoucherCustomer | null; 
     setSearching(true)
     setError('')
     try {
-      setFound((await api<{ customers: VoucherCustomer[] }>('audience', 'POST', { q })).customers)
+      setFound((await api<{ customers: Recipient[] }>('audience', 'POST', { q })).customers)
     } catch (err) {
       setError(messageOf(err))
     } finally {

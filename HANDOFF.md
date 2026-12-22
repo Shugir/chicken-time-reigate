@@ -1,5 +1,16 @@
 STATUS: IN PROGRESS
 
+## Vouchers, Phase 4.5: marketing opt-in and one-click unsubscribe (2026-12-22), committed locally, not pushed
+- What was built and why: "Built in Phase 4.5" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
+- New migration `supabase/migrations/20261230000000_marketing_consent.sql`, local only. Prod needs all four voucher migrations, in order, before this code is deployed.
+- Existing customers start opted out, so group emails reach nobody until people opt in. Wallet-only issuing is unaffected.
+- Optional env `UNSUBSCRIBE_SECRET` signs the links; without it the Supabase service-role key does. Set it before the first real email, so that rotating the service-role key does not break old links.
+- Checkout route and UI, and the flash-deal files, are untouched. The privacy page now describes voucher emails.
+- Checks: tsc 0, eslint 0 on touched files, vitest 2663/2663, next build 0, four SQL test files pass. At 1440, 768 and 375: `e2e/marketing-consent.spec.ts` 3/3 (real local accounts), `e2e/admin-vouchers.spec.ts` 11/11 (stubbed routes). Not tested: a real email, or a real Gmail/Yahoo unsubscribe.
+- Older specs that fail in code this phase did not touch: `signup-and-history` declined order, `addresses` address book, `seo-head` (`/terms` canonical, `/about` title), `maintenance-mode` ("preview page" link; the closed-shop checks before it pass). `seo-routes` robots fails only when the server is not on port 3000.
+- Found, not changed: `authenticated` may update every column of its own `profiles` row, so a customer could apparently set their own `loyalty_points`. Read from the grants and policies, not reproduced.
+- Next: Phase 5, booklets, print layouts and analytics.
+
 ## Vouchers, Phase 4: admin, issuing, bulk email, inspector (2026-12-22), committed locally, not pushed
 - What was built and why: "Built in Phase 4" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
 - New migration `supabase/migrations/20261229000000_voucher_admin.sql`, local only. Prod needs all three voucher migrations, in order, before this code is deployed.
@@ -7,7 +18,7 @@ STATUS: IN PROGRESS
 - Checkout route and UI, and the flash-deal files, are untouched. `lib/email.ts` `send()` now also reports a dry run and an uncertain result.
 - Checks: tsc 0, eslint 0 on touched files, vitest 2638/2638, next build 0, all three `supabase/tests/voucher*.sql` pass. `e2e/admin-vouchers.spec.ts` 10/10 at 1440, 768 and 375; `e2e/vouchers.spec.ts` 14/14 at 1440. Those specs stub the voucher routes.
 - Real local run, email in dry run: 1,200-code print batch, full CSV, group issue, overrides and batch revoke all worked; its data was removed. Not tested: a real email.
-- **Before emailing a customer group for real:** the project stores no marketing consent or unsubscribe.
+- Marketing consent and unsubscribe: added in Phase 4.5.
 - Next build trap: an empty stray file with `[` in its name in the project root (left by a mis-parsed shell command) breaks Tailwind's scan and the build. Delete it.
 - Next: Phase 5, booklets, print layouts and analytics.
 

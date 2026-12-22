@@ -1,11 +1,12 @@
-import { afterEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/marketing-settings-server', () => ({ getStoreBasics: async () => ({ contact_phone: null }) }))
 
 const resend = vi.fn()
 vi.mock('resend', () => ({ Resend: class { emails = { send: resend } } }))
 
-import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, sendVoucherEmail, trackingUrl } from './email'
+import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, sendVoucherEmail, sendWelcomeVoucherEmail, trackingUrl } from './email'
+import { readUnsubscribeToken } from './marketing/unsubscribe-token'
 
 describe('buildStaffAddedHtml', () => {
   it('names the portal, says to use the existing password, and escapes the name', () => {
@@ -83,9 +84,28 @@ describe('buildOrderConfirmedHtml VAT', () => {
 })
 
 describe('sendVoucherEmail', () => {
-  const voucher = { name: 'Jo <i>', code: '000000000018', title: '£5 OFF', subtitle: null, minOrderPence: 0, expiresAt: '2027-01-31T23:59:59Z' }
+  const voucher = { userId: 'user-1', name: 'Jo <i>', code: '000000000018', title: '£5 OFF', subtitle: null, minOrderPence: 0, expiresAt: '2027-01-31T23:59:59Z' }
   const outcome = async (answer: unknown) => { resend.mockResolvedValueOnce(answer); return sendVoucherEmail('a@b.test', voucher, 'key-1') }
+  beforeEach(() => { resend.mockReset(); vi.stubEnv('UNSUBSCRIBE_SECRET', 'secret') })
   afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    ['a staff-issued voucher', () => sendVoucherEmail('a@b.test', voucher, 'key-1')],
+    ['the welcome voucher', () => sendWelcomeVoucherEmail('a@b.test', voucher)],
+  ])('can be unsubscribed from in one click: %s', async (_name, go) => {
+    vi.stubEnv('RESEND_API_KEY', 'test')
+    resend.mockResolvedValue({ data: { id: 'm1' }, error: null })
+    await go()
+    await go()
+    const [first, again] = resend.mock.calls.map(([message]) => message)
+    expect(first.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+    const [, token] = /^<https:\/\/newchickentime\.com\/api\/unsubscribe\?token=([^>]+)>$/.exec(first.headers['List-Unsubscribe'])!
+    // Still good most of a year after the voucher itself has ended.
+    expect(readUnsubscribeToken(token, Date.parse('2027-12-31'))).toEqual({ ok: true, userId: 'user-1' })
+    expect(first.html).toContain(`<a href="https://newchickentime.com/unsubscribe?token=${token}"`)
+    // A retry must be identical, or the mail provider refuses its idempotency key.
+    expect(again).toEqual(first)
+  })
 
   it('is a dry run without a mail key', async () => {
     vi.stubEnv('RESEND_API_KEY', '')

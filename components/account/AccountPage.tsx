@@ -23,6 +23,7 @@ import { RewardsSummary } from '@/components/account/RewardsSummary'
 import { ProfileForm } from '@/components/account/ProfileForm'
 import { AddressBook, type AccountAddress, type AddressDraft } from '@/components/account/AddressBook'
 import { AccountSecurity } from '@/components/account/AccountSecurity'
+import { MarketingPreference } from '@/components/account/MarketingPreference'
 import { EmptyState, SectionHeading } from '@/components/account/ui'
 import { resetRedirectUrl } from '@/lib/auth/password-reset'
 import {
@@ -610,6 +611,7 @@ export default function AccountPage() {
               <div className="mb-3">
                 <SectionHeading>Account and security</SectionHeading>
               </div>
+              {user && <MarketingPreference userId={user.id} />}
               <AccountSecurity
                 email={user?.email}
                 resetSent={resetSent}

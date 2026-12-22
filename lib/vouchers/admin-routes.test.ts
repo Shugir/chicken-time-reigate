@@ -23,15 +23,16 @@ vi.mock('@/lib/supabase-admin', () => ({
       const calls: [string, ...unknown[]][] = []
       queries.push({ table, calls })
       const q: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'neq', 'in', 'order', 'limit', 'insert', 'update', 'delete', 'single', 'maybeSingle']) {
+      for (const m of ['select', 'eq', 'neq', 'in', 'order', 'limit', 'insert', 'update', 'delete', 'single', 'maybeSingle', 'is']) {
         q[m] = (...args: unknown[]) => { calls.push([m, ...args]); return q }
       }
       q.then = (resolve: (a: Answer) => unknown) => resolve({ data: null, error: null, ...tableAnswers[table] })
       return q
     },
-    async rpc(fn: string, args: Record<string, unknown>) {
+    rpc(fn: string, args: Record<string, unknown>) {
       rpcs.push([fn, args])
-      return { data: null, error: null, ...rpcAnswers[fn]?.(args) }
+      const answer = Promise.resolve({ data: null, error: null, ...rpcAnswers[fn]?.(args) })
+      return Object.assign(answer, { single: () => answer })
     },
   },
 }))
@@ -138,15 +139,35 @@ describe('campaigns', () => {
 
 describe('issuing', () => {
   it('counts a segment, and refuses an unknown one', async () => {
-    rpcAnswers.voucher_segment_customers = () => ({ count: 1234 })
+    rpcAnswers.voucher_segment_counts = () => ({ data: { customers: 142, emailable: 89 } })
     const res = await call(audience.GET, { url: 'http://x/?segment=vip_5' })
-    expect(await res.json()).toEqual({ count: 1234 })
-    expect(argsOf('voucher_segment_customers')).toEqual([{ p_segment: 'vip_5' }])
+    expect(await res.json()).toEqual({ customers: 142, emailable: 89 })
+    expect(argsOf('voucher_segment_counts')).toEqual([{ p_segment: 'vip_5' }])
     expect((await call(audience.GET, { url: 'http://x/?segment=everyone' })).status).toBe(400)
   })
 
+  it('says which of the customers found may be emailed', async () => {
+    rpcAnswers.voucher_find_customers = () => ({ data: [{ user_id: 'a' }, { user_id: 'b' }] })
+    tableAnswers.customer_marketing_preferences = { data: [{ user_id: 'b' }] }
+    const { customers } = await (await call(audience.POST, { body: { q: 'jane' } })).json()
+    expect(customers).toEqual([{ user_id: 'a', email_opt_in: false }, { user_id: 'b', email_opt_in: true }])
+    expect(queries[0].calls).toEqual(expect.arrayContaining([['eq', 'marketing_email_opt_in', true], ['is', 'marketing_unsubscribed_at', null]]))
+  })
+
+  it('will not start an email batch nobody opted in to, but issues to wallets as before', async () => {
+    rpcAnswers.voucher_segment_counts = () => ({ data: { customers: 3, emailable: 0 } })
+    rpcAnswers.issue_voucher_batch = (args) => (args.p_email ? { error: { code: 'VA005' } } : { data: args })
+    const refused = await call(batches.POST, { body: issue })
+    expect(refused.status).toBe(422)
+    expect((await refused.json()).error).toMatch(/opted in/)
+    expect((await call(batches.POST, { body: { ...issue, delivery: 'wallet' } })).status).toBe(201)
+    const wallet = argsOf('issue_voucher_batch')[1]
+    expect(wallet).toMatchObject({ p_email: false, p_segment: 'lapsed_30' })
+    expect((wallet.p_codes as string[]).length).toBeGreaterThanOrEqual(3)
+  })
+
   it('issues to a segment with enough distinct codes, crediting the member of staff', async () => {
-    rpcAnswers.voucher_segment_customers = () => ({ count: 3 })
+    rpcAnswers.voucher_segment_counts = () => ({ data: { customers: 3, emailable: 1 } })
     expect((await call(batches.POST, { body: issue })).status).toBe(201)
     const [args] = argsOf('issue_voucher_batch')
     expect(args).toMatchObject({ p_id: ID, p_mode: 'bulk_segment', p_segment: 'lapsed_30', p_email: true, p_admin_id: 'staff-1', p_max_uses: null, p_quantity: null })
@@ -155,13 +176,14 @@ describe('issuing', () => {
 
   it('counts again when the segment grew in between', async () => {
     let people = 3
-    rpcAnswers.voucher_segment_customers = () => ({ count: people })
+    rpcAnswers.voucher_segment_counts = () => ({ data: { customers: people, emailable: 1 } })
     rpcAnswers.issue_voucher_batch = (args) => (people === 3 ? ((people = 40), { error: { code: 'VA001' } }) : { data: args })
     expect((await call(batches.POST, { body: issue })).status).toBe(201)
     expect((argsOf('issue_voucher_batch')[1].p_codes as string[]).length).toBeGreaterThanOrEqual(40)
   })
 
   it('explains an empty segment and a campaign that was switched off', async () => {
+    rpcAnswers.voucher_segment_counts = () => ({ data: { customers: 0, emailable: 0 } })
     rpcAnswers.issue_voucher_batch = () => ({ error: { code: 'VA002' } })
     expect((await call(batches.POST, { body: issue })).status).toBe(422)
     rpcAnswers.issue_voucher_batch = () => ({ error: { code: 'VA004' } })

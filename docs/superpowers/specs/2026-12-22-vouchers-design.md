@@ -68,7 +68,17 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - **Email:** 20 per request with a 600ms gap; the page calls again until none are left. Each recipient is locked before sending, and Resend gets the log row's id as its idempotency key. An email with no clear answer is retried only within 23 hours, while Resend still recognises the key; after that it stays unconfirmed, because a missed email is better than a second one. Without a mail key nothing is marked as sent.
 - **Inspector:** lookup by code, name, email or UK phone. +7 days on an expired code counts from today. Revoking is final.
 - **For Phase 5:** `issue_voucher_batch` already takes several offers per person and a booklet id; `checkIssueRequest` and the first wizard step are where a booklet becomes a second source.
-- **Not covered: marketing consent.** No opt-in or unsubscribe is stored anywhere in the project. Bulk voucher emails are marketing under UK rules (PECR), so this is needed before emailing a customer group for real. The Issue screen warns about it.
+- Marketing consent was not covered here; Phase 4.5 adds it.
+
+## Built in Phase 4.5: marketing consent and unsubscribe
+- `supabase/migrations/20261230000000_marketing_consent.sql`: `customer_marketing_preferences` (off by default, with when and how it last changed), `set_marketing_opt_in`, `marketing_email_allowed`, `voucher_segment_counts`, and a `skipped` email status.
+- **Own table, not `profiles`.** Customers can update every column of their own profile row, so consent evidence kept there could be edited. Here they can read their own row; every change goes through the server.
+- **Opting in:** an unticked box on sign-up, and a switch under Account.
+- **Unsubscribe link:** signed with HMAC-SHA256 and valid for a year after the voucher ends. Opening it changes nothing, because mail scanners open links; the button, or a one-click POST from the mail provider (RFC 8058), does. No sign-in needed.
+- **Signing key:** `UNSUBSCRIBE_SECRET` if set, otherwise the Supabase service-role key. Links signed with either still work after the secret is added. Changing the key in use breaks links already sent.
+- **Email rule:** staff-issued voucher emails go only to people who opted in, for one customer as well as for a group. It is checked when the batch is made and again just before each send. Everyone in the group still gets the voucher in their wallet. A group email with nobody opted in is refused.
+- **Welcome voucher email:** sent on sign-up whether or not the box was ticked, with the unsubscribe link. Get this checked against PECR before go-live.
+- **For Phase 5:** send booklet emails through `sendPromotion` in `lib/email.ts`, which adds the headers and the footer link.
 
 ## Remaining phases
 
@@ -85,7 +95,7 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 
 ### Checklist, in this order
 
-1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`.
+1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`, then `20261230000000_marketing_consent.sql`.
 2. Subscribe the production Stripe webhook endpoint to `checkout.session.expired`, alongside `checkout.session.completed`. Without it, an abandoned voucher stays held until its 35 minutes lapse.
 3. Deploy the code.
 4. Pay for one voucher order and abandon another in Stripe test mode, with webhooks delivered to the app. Real webhook delivery has not been tested yet.

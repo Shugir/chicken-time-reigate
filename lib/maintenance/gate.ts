@@ -55,6 +55,9 @@ const ALWAYS_ALLOWED_EXACT = new Set([
   '/reset-password',
   '/favicon.ico',
   '/api/brand-icon',
+  // Opting out of marketing must work even while the shop is closed.
+  '/unsubscribe',
+  '/api/unsubscribe',
   '/robots.txt',
   '/sitemap.xml',
   // Installable apps: manifests, icons, the service worker and its offline page. A

@@ -90,6 +90,8 @@ describe('maintenance gate — shop closed', () => {
     '/sitemap.xml',
     '/chicken-time-logo_v1.png',
     '/fonts/inter.woff2',
+    '/unsubscribe',
+    '/api/unsubscribe',
   ])('always allows %s while closed', (pathname) => {
     expect(decideMaintenanceAccess(input({ pathname, ...ON })))
       .toEqual({ type: 'allow' })

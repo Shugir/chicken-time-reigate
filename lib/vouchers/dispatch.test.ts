@@ -61,7 +61,7 @@ describe('dispatchBatchEmails', () => {
     expect(await pass()).toMatchObject({ sent: 3, failed: 0 })
     expect(await pass()).toMatchObject({ sent: 0 })
     expect(recipients()).toEqual(['u1@example.com', 'u2@example.com', 'u3@example.com'])
-    expect(send.mock.calls[0]).toEqual(['u1@example.com', expect.objectContaining({ name: 'Name u1', title: '£5 OFF' }), 'voucher-email/log-u1'])
+    expect(send.mock.calls[0]).toEqual(['u1@example.com', expect.objectContaining({ userId: 'u1', name: 'Name u1', title: '£5 OFF' }), 'voucher-email/log-u1'])
     expect(logs[0]).toMatchObject({ status: 'sent', provider_message_id: 'msg' })
   })
 

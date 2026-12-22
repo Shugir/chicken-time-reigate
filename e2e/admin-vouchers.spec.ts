@@ -57,7 +57,7 @@ async function stubApi(page: Page, start: { campaigns?: Body[]; batches?: Body[]
     if (key === 'GET batches') return reply({ batches: state.batches })
     if (key === 'POST batches') {
       const email = body.delivery === 'email'
-      const made = batch({ id: body.id, batch_name: body.name, issuance_mode: 'bulk_segment', issued: 42, redeemed: 0, emails_unsent: email ? 42 : 0 })
+      const made = batch({ id: body.id, batch_name: body.name, issuance_mode: 'bulk_segment', issued: 42, redeemed: 0, emails_unsent: email ? 30 : 0 })
       state.batches.unshift(made)
       return reply({ batch: made }, 201)
     }
@@ -66,8 +66,11 @@ async function stubApi(page: Page, start: { campaigns?: Body[]; batches?: Body[]
       state.batches = state.batches.map((b) => (path.includes(String(b.id)) ? { ...b, revoked: b.issued } : b))
       return reply({ revoked: 250, batch: state.batches.find((b) => path.includes(String(b.id))) })
     }
-    if (key === 'GET audience') return reply({ count: { all: 310, lapsed_30: 42, vip_5: 9, no_orders: 0 }[url.searchParams.get('segment')!] })
-    if (key === 'POST audience') return reply({ customers: [voucher().owner] })
+    if (key === 'GET audience') {
+      const [customers, emailable] = { all: [310, 120], lapsed_30: [42, 30], vip_5: [9, 0], no_orders: [0, 0] }[url.searchParams.get('segment')!]!
+      return reply({ customers, emailable })
+    }
+    if (key === 'POST audience') return reply({ customers: [{ ...(voucher().owner as Body), email_opt_in: false }] })
     if (key === 'POST lookup') return reply({ vouchers: state.vouchers, customers: [] })
     if (key.startsWith('PATCH ')) {
       const was = state.vouchers[0]
@@ -173,10 +176,10 @@ test.describe('Voucher admin', () => {
     const api = await stubApi(page, {
       send: (n) => {
         id ??= api.batches[0].id
-        const sent = [20, 40, 41, 41][n]
-        const now = { ...api.batches[0], emails_sent: sent, emails_unsent: Math.max(0, 42 - sent - (n >= 2 ? 1 : 0)), emails_failed: n >= 2 ? 1 : 0 }
+        const sent = [20, 28, 29, 29][n]
+        const now = { ...api.batches[0], emails_sent: sent, emails_unsent: Math.max(0, 30 - sent - (n >= 2 ? 1 : 0)), emails_failed: n >= 2 ? 1 : 0 }
         api.batches[0] = now
-        return { taken: [20, 20, 2, 0][n], sent: [20, 20, 1, 0][n], failed: n === 2 ? 1 : 0, dryRun: false, batch: now }
+        return { taken: [20, 8, 2, 0][n], sent: [20, 8, 1, 0][n], failed: n === 2 ? 1 : 0, dryRun: false, batch: now }
       },
     })
     await page.goto('/admin/vouchers')
@@ -184,13 +187,13 @@ test.describe('Voucher admin', () => {
     const wizard = page.getByRole('region', { name: 'Issue vouchers' })
 
     await wizard.getByText('A group of customers').click()
-    await expect(wizard.getByText('310 customers')).toBeVisible()
+    await expect(wizard.getByText('310 customers in segment — 120 opted in for email')).toBeVisible()
     await wizard.getByText('Signed up without ordering').click()
-    await expect(wizard.getByText('0 customers')).toBeVisible()
+    await expect(wizard.getByText('0 customers in segment')).toBeVisible()
     await wizard.getByRole('button', { name: 'Next' }).click()
     await expect(wizard.getByRole('alert')).toContainText('Nobody is in that group')
     await wizard.getByText('Lapsed 30+ days').click()
-    await expect(wizard.getByText('42 customers')).toBeVisible()
+    await expect(wizard.getByText('42 customers in segment — 30 opted in for email')).toBeVisible()
     await shot(page, 'issue-who')
     await wizard.getByRole('button', { name: 'Next' }).click()
 
@@ -199,11 +202,12 @@ test.describe('Voucher admin', () => {
     await wizard.getByRole('button', { name: 'Issue and email' }).click()
     const dialog = page.getByRole('dialog', { name: 'Issue and email now?' })
     await expect(dialog).toContainText('42 customers')
+    await expect(dialog).toContainText('30 opted in and will be emailed')
     expect(api.calls.some((c) => c.key === 'POST batches')).toBe(false)
     await dialog.getByRole('button', { name: 'Issue and email' }).click()
 
     await expect(page.getByText('1 could not be sent. Use “Resume emails” to try them again.')).toBeVisible()
-    await expect(page.getByText('Emails: 41 sent, 1 failed')).toBeVisible()
+    await expect(page.getByText('Emails: 29 sent, 1 failed')).toBeVisible()
     await expect(page.getByRole('button', { name: /^Resume emails/ })).toBeEnabled()
     expect(api.calls.find((c) => c.key === 'POST batches')?.body).toMatchObject({ delivery: 'email', source: { type: 'campaign', id: uuid(1) }, target: { type: 'segment', segment: 'lapsed_30' } })
     // One pass: the first call starts it and the rest carry its marker.
@@ -211,6 +215,33 @@ test.describe('Voucher admin', () => {
     expect(sends).toHaveLength(4)
     expect(sends[0]).toEqual({})
     expect(sends.slice(1).every((b) => typeof b.run === 'string')).toBe(true)
+  })
+
+  test('offers email only where somebody opted in, and wallets always', async ({ page }) => {
+    const api = await stubApi(page)
+    await page.goto('/admin/vouchers?tab=issue')
+    const wizard = page.getByRole('region', { name: 'Issue vouchers' })
+    const next = wizard.getByRole('button', { name: 'Next' })
+    const email = wizard.getByRole('radio', { name: /Add to wallet and email/ })
+    await wizard.getByLabel('Campaign').selectOption({ index: 1 })
+    await next.click()
+
+    // Chosen for a group that has some, then changed to one that has none.
+    await wizard.getByText('A group of customers').click()
+    await next.click()
+    await email.check()
+    await wizard.getByRole('button', { name: 'Back' }).click()
+    await wizard.getByText('VIP 5+ orders').click()
+    await expect(wizard.getByText('9 customers in segment — 0 opted in for email')).toBeVisible()
+    await next.click()
+    await expect(email).toBeDisabled()
+    await expect(email).not.toBeChecked()
+    await expect(wizard.getByText('Nobody in this group has opted in to voucher emails.')).toBeVisible()
+    await shot(page, 'issue-no-consent')
+    await wizard.getByRole('button', { name: 'Issue vouchers' }).click()
+    await page.getByRole('dialog', { name: 'Issue to this group?' }).getByRole('button', { name: 'Issue vouchers' }).click()
+    await expect.poll(() => api.calls.find((c) => c.key === 'POST batches')?.body).toMatchObject({ delivery: 'wallet', target: { segment: 'vip_5' } })
+    expect(api.calls.some((c) => c.key.endsWith('/send'))).toBe(false)
   })
 
   test('says so when this server cannot send email', async ({ page }) => {
@@ -248,6 +279,8 @@ test.describe('Voucher admin', () => {
     await wizard.getByRole('button', { name: 'Search' }).click()
     await wizard.getByRole('button', { name: /Jane Smith/ }).click()
     await next.click()
+    await expect(wizard.getByRole('radio', { name: /Add to wallet and email/ })).toBeDisabled()
+    await expect(wizard.getByText('This customer has not opted in to voucher emails.')).toBeVisible()
     await wizard.getByRole('button', { name: 'Issue vouchers' }).click()
     await expect(page.getByRole('row', { name: /Jane Smith/ })).toBeVisible()
 

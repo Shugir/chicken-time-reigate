@@ -2,10 +2,20 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { generateVoucherCode } from './code'
 import { validityWindow, type BatchSummary, type IssueRequest, type Segment } from './issuing'
 
-export async function countSegment(segment: Segment): Promise<number> {
-  const { count, error } = await supabaseAdmin.rpc('voucher_segment_customers', { p_segment: segment }, { count: 'exact', head: true })
+/** Who the segment means right now, and how many of them agreed to marketing email. */
+export async function countSegment(segment: Segment): Promise<{ customers: number; emailable: number }> {
+  const { data, error } = await supabaseAdmin.rpc('voucher_segment_counts', { p_segment: segment }).single()
   if (error) throw error
-  return count ?? 0
+  return data as { customers: number; emailable: number }
+}
+
+/** Which of these customers agreed to marketing email. */
+export async function whoOptedIn(userIds: string[]): Promise<Set<string>> {
+  const { data, error } = await supabaseAdmin
+    .from('customer_marketing_preferences').select('user_id').in('user_id', userIds)
+    .eq('marketing_email_opt_in', true).is('marketing_unsubscribed_at', null)
+  if (error) throw error
+  return new Set((data ?? []).map((row) => row.user_id as string))
 }
 
 export async function loadBatches(id?: string): Promise<BatchSummary[]> {
@@ -23,6 +33,7 @@ function freshCodes(count: number): string[] {
 const MODES = { customer: 'single_customer', segment: 'bulk_segment', print: 'anonymous_print' } as const
 const REFUSALS: Record<string, { status: number; error: string }> = {
   VA002: { status: 422, error: 'There is nobody to issue to.' },
+  VA005: { status: 422, error: 'Nobody here has opted in to voucher emails. Add the vouchers to their wallets without an email instead.' },
   VA004: { status: 409, error: 'That campaign is switched off or no longer exists.' },
 }
 
@@ -34,7 +45,7 @@ export async function issueBatch(
   const window = validityWindow(request.validFrom, request.validUntil)
   let lastError: unknown
   for (let attempt = 0; attempt < 3; attempt++) {
-    const people = target.type === 'segment' ? await countSegment(target.segment) : target.type === 'print' ? target.quantity : 1
+    const people = target.type === 'segment' ? (await countSegment(target.segment)).customers : target.type === 'print' ? target.quantity : 1
     const { error } = await supabaseAdmin.rpc('issue_voucher_batch', {
       p_id: request.id, p_name: request.name, p_mode: MODES[target.type], p_admin_id: adminId,
       p_campaign_id: request.source.id, p_booklet_id: null,

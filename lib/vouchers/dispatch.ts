@@ -72,7 +72,7 @@ export async function dispatchBatchEmails(batchId: string, runStartedAt: string,
     }
     const campaign = voucher.voucher_campaigns
     const outcome = await sendVoucherEmail(log.recipient_email, {
-      name: nameOf.get(log.user_id) ?? null, code: voucher.code, title: campaign.customer_title,
+      userId: log.user_id, name: nameOf.get(log.user_id) ?? null, code: voucher.code, title: campaign.customer_title,
       subtitle: campaign.customer_subtitle, minOrderPence: campaign.min_order_pence, expiresAt: voucher.expires_at,
     }, `voucher-email/${log.id}`)
 

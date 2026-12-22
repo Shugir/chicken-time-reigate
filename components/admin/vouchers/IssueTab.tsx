@@ -61,7 +61,7 @@ export function IssueTab({ campaigns, issueFor, onIssued }: {
         if (answer.taken === 0) {
           if (total.sent) toast.success(`${total.sent.toLocaleString('en-GB')} sent`)
           if (total.failed) setNotice(`${total.failed.toLocaleString('en-GB')} could not be sent. Use “Resume emails” to try them again.`)
-          else if (!total.sent) setNotice('Nothing can be sent right now. Revoked, used or expired vouchers are skipped, and an email with no answer from the mail service is retried after 5 minutes.')
+          else if (!total.sent) setNotice('Nothing can be sent right now. Customers who opted out and vouchers that are revoked, used or expired are skipped, and an email with no answer from the mail service is retried after 5 minutes.')
           return
         }
       }

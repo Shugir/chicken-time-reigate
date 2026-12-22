@@ -86,9 +86,10 @@ export function validateSignUpDetails(input: SignUpInput): SignUpResult {
 /**
  * The flat metadata keys the trigger reads. Address keys are omitted entirely when there
  * is no address, so the trigger's "is there an address?" test stays simple and a sign-up
- * without one never creates an empty row.
+ * without one never creates an empty row. The marketing key is likewise only there when
+ * the customer ticked the box: its absence means no consent.
  */
-export function buildSignUpMetadata(details: SignUpDetails): Record<string, string> {
+export function buildSignUpMetadata(details: SignUpDetails, marketingOptIn = false): Record<string, string> {
   const metadata: Record<string, string> = {
     full_name: details.full_name,
     phone: details.phone,
@@ -101,5 +102,6 @@ export function buildSignUpMetadata(details: SignUpDetails): Record<string, stri
     metadata.postcode = details.postcode
     metadata.label = details.label
   }
+  if (marketingOptIn) metadata.marketing_opt_in = 'true'
   return metadata
 }

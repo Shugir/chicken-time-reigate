@@ -100,7 +100,7 @@ export async function emailSignupVoucher(user: NewUser): Promise<void> {
 
     const fullName = user.user_metadata?.full_name
     const sent = await sendWelcomeVoucherEmail(user.email, {
-      name: typeof fullName === 'string' ? fullName : null, code: voucher.code,
+      userId: user.id, name: typeof fullName === 'string' ? fullName : null, code: voucher.code,
       title: voucher.voucher_campaigns.customer_title, subtitle: voucher.voucher_campaigns.customer_subtitle,
       minOrderPence: voucher.voucher_campaigns.min_order_pence, expiresAt: voucher.expires_at,
     })

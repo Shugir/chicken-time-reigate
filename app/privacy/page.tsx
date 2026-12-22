@@ -76,18 +76,24 @@ export default async function PrivacyPage() {
               <li>To contact you about an order, for example if we are short of an item.</li>
               <li>To operate loyalty points, rewards and your order history.</li>
               <li>To meet food-safety, tax and accounting obligations.</li>
+              <li>
+                To email you voucher codes and savings booklets, only if you have agreed to it. You can
+                stop at any time with the unsubscribe link in those emails or from your account page.
+              </li>
+              <li>To send new customers one welcome voucher by email after they create an account.</li>
               <li>To improve the menu and site, only where you have consented to analytics.</li>
             </ul>
             <p className="mt-3">
               Our legal bases are performance of a contract (fulfilling your order), legal
-              obligation (records we must keep), and consent (optional analytics).
+              obligation (records we must keep), and consent (voucher emails you opted in to,
+              and optional analytics).
             </p>
           </section>
 
           <section>
             <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Who we share it with</h2>
             <p>
-              Our payment provider, our email provider for order receipts, our hosting provider, and
+              Our payment provider, our email provider for order receipts and voucher emails, our hosting provider, and
               the delivery driver assigned to your order. We do not sell your personal data.
             </p>
           </section>
