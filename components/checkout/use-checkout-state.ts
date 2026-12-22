@@ -363,15 +363,15 @@ export function useCheckoutState() {
 
   // ── Voucher / flash deal / deals quote ──────────────────────────────────────
   useEffect(() => {
-    if (subtotal <= 0) return
+    if (summary.displaySubtotal <= 0) return
     let stale = false
-    // Priced by the server, with the same lookup /api/checkout charges from.
-    fetch(`/api/auto-apply?subtotal=${subtotal.toFixed(2)}`)
+    // Priced by the server on the deal prices shown, with the lookup /api/checkout charges from.
+    fetch(`/api/auto-apply?subtotal=${summary.displaySubtotal.toFixed(2)}`)
       .then((r) => r.json())
       .then((data) => { if (!stale) setAutoPromo(data.promo ?? null) })
       .catch(() => {})
     return () => { stale = true }
-  }, [subtotal])
+  }, [summary.displaySubtotal])
 
   useEffect(() => {
     if (cartItems.length === 0) return

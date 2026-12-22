@@ -7,6 +7,7 @@ const CODE = '000000000018'
 let campaign: Row
 let deals: Row[]
 let flashDeals: Row[]
+let promoRow: Row
 let order: Row | null
 let ops: string[]
 let reserveError: string | null
@@ -38,7 +39,7 @@ vi.mock('@/lib/supabase-admin', () => ({
       const one = () => ({
         store_settings: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: false },
         orders: { id: 'o1' },
-        promotions: { id: 'r1', discount_type: 'flat', discount_value: 5, min_order_amount: 0, points_cost: 1, reward_config: {} },
+        promotions: promoRow,
         profiles: { loyalty_points: 1000, current_tier_id: null },
         vouchers: {
           id: 'v1', code: CODE, status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z', max_uses: 1, uses_count: 0,
@@ -77,6 +78,7 @@ vi.mock('@/lib/supabase-admin', () => ({
 import { POST as checkout } from '@/app/api/checkout/route'
 import { POST as validate } from '@/app/api/vouchers/validate/route'
 import { GET as autoApply } from '@/app/api/auto-apply/route'
+import { GET as previewPromo } from '@/app/api/promotions/route'
 import { capFoodDiscounts, checkoutTotal } from '@/components/checkout/checkout-total'
 
 const line = (over: Row = {}) => ({ menu_item_id: 'item-1', name: 'Wings', price: 10, quantity: 2, totalPrice: 20, extras: [], removals: [], ...over })
@@ -92,6 +94,7 @@ beforeEach(() => {
     max_discount_pence: null, min_order_pence: 0, applicable_deal_ids: [], free_item_id: null, order_channel: 'all',
     valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: false,
   }
+  promoRow = { id: 'r1', discount_type: 'flat', discount_value: 5, min_order_amount: 0, points_cost: 1, reward_config: {} }
   deals = []; flashDeals = []; order = null; ops = []; reserveError = rewardError = null; sessionFails = blocked = false; session = coupon = null
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -291,5 +294,57 @@ describe('POST /api/checkout with a flash deal', () => {
       expect(res.status).toBe(422)
       expect(await res.json()).toMatchObject({ reason: 'no_benefit' })
     }
+  })
+})
+
+describe('POST /api/checkout on a meal-deal basket', () => {
+  // Two £10 Wings: £20 on the menu. The cart sells them as one £12 box.
+  const boxed = { items: [line({ deal_id: 'd1', deal_line: 'l1', deal_instance: 1 })], deals: [{ deal_id: 'd1', name: 'Deal 01', price: 12, qty: 1 }] }
+  const tenPercent = { discount_type: 'percentage', discount_value: 10, min_order_amount: 0, start_date: null, end_date: null }
+
+  beforeEach(() => {
+    deals = [{
+      id: 'd1', type: 'bogo', name: 'Deal 01', is_active: true, available_from: null, available_until: null,
+      config: { buy: { item_ids: ['item-1'], qty: 1 }, get: { item_ids: ['item-1'], qty: 1, discount: 'free' } },
+    }]
+  })
+
+  /** The page's own sum, from the previews it fetches for the food total it shows. */
+  const shownFor = async (food: number, promoCode: string | undefined) => {
+    const promoRes = promoCode ? await previewPromo(new NextRequest(`http://x/?code=${promoCode}&subtotal=${food.toFixed(2)}`)) : null
+    const promo = promoRes?.ok ? (await promoRes.json()).discount_amount : 0
+    const { promo: live } = await (await autoApply(new NextRequest(`http://x/?subtotal=${food.toFixed(2)}`))).json()
+    const { flash } = capFoodDiscounts({ food, promo, flash: live?.discount_amount ?? 0, reward: 0, voucher: 0 })
+    return checkoutTotal({ displaySubtotal: food, dealsSaving: 0, promoDiscount: promo, autoDiscount: flash, rewardDiscount: 0, deliveryFee: 3 })
+  }
+
+  it('takes a promo code and a flash deal off the deal price, as shown', async () => {
+    for (const [promo, flash, total] of [
+      [tenPercent, null, 13.8],
+      [null, tenPercent, 13.8],
+      [tenPercent, tenPercent, 12.6],
+      // £12 of food does not meet a £15 minimum, whatever the menu prices add up to.
+      [{ ...tenPercent, min_order_amount: 15 }, { ...tenPercent, min_order_amount: 15 }, 15],
+    ] as [Row | null, Row | null, number][]) {
+      promoRow = promo ?? {}; flashDeals = flash ? [{ code: 'FLASH10', ...flash }] : []
+      const promo_code = promo ? 'SAVE10' : undefined
+      expect((await checkout(request({ ...boxed, voucher_code: undefined, promo_code }))).status).toBe(200)
+      expect([order!.total_amount, await shownFor(12, promo_code)]).toEqual([total, total])
+    }
+  })
+
+  it('leaves a voucher the same food in preview and checkout', async () => {
+    campaign.discount_pence = 5000
+    flashDeals = [{ code: 'FLASH10', ...tenPercent }]
+    expect(await (await validate(request(boxed))).json()).toMatchObject({ valid: true, discountPence: 1080 })
+    expect((await checkout(request(boxed))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 3, discount_applied: 12 })
+  })
+
+  it('still honours a code previewed on menu prices when the deal was found from loose items', async () => {
+    // The page shows no deal here, so it previewed the code on £20.
+    promoRow = { ...tenPercent, min_order_amount: 15 }
+    expect((await checkout(request({ voucher_code: undefined, promo_code: 'SAVE10' }))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 11, discount_applied: 2 })
   })
 })

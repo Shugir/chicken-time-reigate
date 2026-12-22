@@ -39,6 +39,12 @@ export interface PricedBasket {
   /** Not ok when we do not deliver there, the zone minimum is not met, or no postcode yet. */
   delivery: ReturnType<typeof deliveryFeeFor>
   dealsDiscountValue: number
+  /**
+   * The food total the cart shows, which promo codes and flash deals are worked out on: the
+   * deals it names at their deal price. A deal matched here from loose items is not in it,
+   * because the page never shows that saving and previews codes without it.
+   */
+  shownFood: number
   appliedDeals: { deal_id: string; name: string; type: string; savings: number }[]
   /** One entry per live deal in the cart and per loose item, in pence, for vouchers. */
   voucherDeals: { dealId: string; pence: number }[]
@@ -169,6 +175,8 @@ export async function priceBasket(input: {
   // to avoid an unbounded combined discount driving the order total negative.
   const dealsDiscountValue = Math.min(rawDealsDiscountValue, subtotal)
 
+  const shownFood = pins.length > 0 ? Math.round((subtotal - dealsDiscountValue) * 100) / 100 : subtotal
+
   // What a deal voucher is taken off: the box's sale price, but never more than its contents
   // cost here, because the box price comes from the browser. Only live deals count.
   const boxes = new Map<string, { dealId: string; worth: number }>()
@@ -186,6 +194,6 @@ export async function priceBasket(input: {
     i.deal_id || !i.menu_item_id ? [] : [{ menuItemId: i.menu_item_id, unitPence: Math.round(i.price * 100) }])
 
   return {
-    ok: true, items, subtotal, delivery: serverDeliveryFee, dealsDiscountValue, appliedDeals, voucherDeals, voucherItems,
+    ok: true, items, subtotal, delivery: serverDeliveryFee, dealsDiscountValue, shownFood, appliedDeals, voucherDeals, voucherItems,
   }
 }

@@ -59,14 +59,15 @@ export async function loadPromoDiscount(code: string | null | undefined, subtota
 /**
  * The promo code and flash deal on a basket, which combine. A flash deal applies itself, so it
  * is looked up and never read from the request. A reward is the only discount an order may
- * carry, so it replaces the flash deal. `food` is the subtotal after deal savings.
+ * carry, so it replaces the flash deal. Both are worked out on `shownFood`, the total the page
+ * previews them on; `food` is what is left to pay after every deal saving.
  */
 export async function loadPromotions(input: {
-  subtotal: number; food: number; promoCode: string | null | undefined; hasReward: boolean
+  shownFood: number; food: number; promoCode: string | null | undefined; hasReward: boolean
 }): Promise<{ promoDiscount: number; flash: FlashDeal | null }> {
   const [promoDiscount, flash] = await Promise.all([
-    loadPromoDiscount(input.promoCode, input.subtotal),
-    input.hasReward ? null : loadFlashDeal(input.subtotal),
+    loadPromoDiscount(input.promoCode, input.shownFood),
+    input.hasReward ? null : loadFlashDeal(input.shownFood),
   ])
   const left = Math.max(0, Math.round((input.food - promoDiscount) * 100) / 100)
   const off = Math.min(flash?.discount_amount ?? 0, left)
