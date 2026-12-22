@@ -1,5 +1,14 @@
 STATUS: IN PROGRESS
 
+## Orders and rewards: customers can no longer write them (2026-12-22), committed locally, not pushed
+- Reproduced on local through a customer's own session: setting `total_amount`, status, refund and payment columns on their own order; inserting an order as `pending_approval`, which the kitchen would see as waiting to be accepted; adding free lines to an order; inserting an unused `unlocked_rewards` row, or resetting `used_at` on a spent one, so that `redeem_reward` charged 0 points.
+- No app code writes `orders`, `order_items` or `unlocked_rewards` as the signed-in user, staff included (also checked on `origin/master`). Every write goes through a server route with the service role.
+- New migration `supabase/migrations/20270101000000_customer_order_reward_writes.sql`: takes insert, update, delete and truncate on the three tables away from `anon` and `authenticated`, drops the unused write policies (including `kitchen: update status`), and makes the rewards policy read-only. Applied to local only; **not on prod**, user applies. No app code changed. It needs none of the other pending migrations, but `db push` applies them in order.
+- Any future browser-side write to these tables will fail with 42501. Add a server route instead.
+- Checks: all six `supabase/tests/*.sql` pass, tsc 0, eslint 0 on touched files, vitest 2663/2663, next build 0. Playwright at 1440, 768 and 375: checkout, track, account, addresses, kitchen-acceptance, driver-dashboard, ops-keep-alive, signup-and-history and `profile-grants` (now also checks these tables) pass, apart from the `addresses` address book and `signup-and-history` declined order failures already listed below.
+- A temporary spec, not kept, also passed on the real routes: kitchen status, dispatch assign, kitchen delivery, kitchen reject, realtime on a customer's own order, and `/api/account/close` with an order and a reward.
+- Not run: `kitchen-routes` and `checkout-confirm`, which need a Stripe test key, so card capture on Accept and paying at checkout were not exercised.
+
 ## Profiles: customers can no longer set their own loyalty points (2026-12-22), committed locally, not pushed
 - Reproduced on local: a signed-in customer could update `loyalty_points`, `lifetime_points_earned` and `current_tier_id` on their own `profiles` row through the API. The row policies only checked whose row it was.
 - New migration `supabase/migrations/20261231000000_profiles_column_grants.sql`: customers may insert and update only `id`, `full_name`, `phone` and `address`. Applied to local only; **not on prod**, user applies. No app code changed, and it depends on none of the voucher migrations, so it can go to prod at any time.
@@ -7,7 +16,7 @@ STATUS: IN PROGRESS
 - A column added to `profiles` later is read-only for customers until it is granted.
 - Checks: all five `supabase/tests/*.sql` pass, tsc 0, eslint 0 on touched files, vitest 2663/2663, next build 0. New `e2e/profile-grants.spec.ts` (real sign-up, profile edit, refused points change) and `marketing-consent.spec.ts` pass at 1440, 768 and 375.
 - Three older specs still fail, and fail the same way with the old grants: `account` history search, `addresses` address book, `signup-and-history` declined order.
-- **Found, not fixed, reproduced on local in rolled-back transactions:**
+- **Found here, fixed above:**
   - `unlocked_rewards`: a customer can insert their own unused row, and `redeem_reward` then gives them the reward for 0 points.
   - `orders`: a customer can update their own order, including `total_amount`. The policy limits no columns.
 

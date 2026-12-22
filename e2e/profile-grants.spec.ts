@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test'
 
 /**
- * The profile column grants end to end against the local stack, nothing stubbed: a new
- * customer can edit their details, and the same session cannot change its own points.
+ * What a customer may write, end to end against the local stack, nothing stubbed: a new
+ * customer can edit their details, and the same session cannot change its own points or
+ * write orders and rewards.
  */
 test('a new customer edits their details but cannot set their own points', async ({ page }) => {
   await page.goto('/sign-up')
@@ -40,6 +41,24 @@ test('a new customer edits their details but cannot set their own points', async
     expect((await refused.json()).code).toBe('42501')
     const now = await page.request.get(`${row}&select=loyalty_points`, { headers })
     expect(await now.json()).toEqual([{ loyalty_points: 0 }])
+
+    // Orders, their lines and unlocked rewards are written by the server only, and still readable.
+    for (const table of ['orders', 'order_items', 'unlocked_rewards']) {
+      const url = save.url().split('?')[0].replace(/profiles$/, table)
+      const own = `${url}?id=eq.${id}`
+      const writes = [
+        await page.request.post(url, { headers, data: {} }),
+        await page.request.patch(own, { headers, data: { id } }),
+        await page.request.delete(own, { headers }),
+      ]
+      for (const write of writes) {
+        expect(write.status(), table).toBe(403)
+        expect((await write.json()).code, table).toBe('42501')
+      }
+      const read = await page.request.get(`${url}?select=id`, { headers })
+      expect(read.ok(), table).toBe(true)
+      expect(await read.json(), table).toEqual([])
+    }
   } finally {
     expect((await page.request.post('/api/account/close')).ok()).toBe(true)
   }
