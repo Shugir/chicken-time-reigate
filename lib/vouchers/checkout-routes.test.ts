@@ -77,7 +77,7 @@ vi.mock('@/lib/supabase-admin', () => ({
 import { POST as checkout } from '@/app/api/checkout/route'
 import { POST as validate } from '@/app/api/vouchers/validate/route'
 import { GET as autoApply } from '@/app/api/auto-apply/route'
-import { checkoutTotal } from '@/components/checkout/checkout-total'
+import { capFoodDiscounts, checkoutTotal } from '@/components/checkout/checkout-total'
 
 const line = (over: Row = {}) => ({ menu_item_id: 'item-1', name: 'Wings', price: 10, quantity: 2, totalPrice: 20, extras: [], removals: [], ...over })
 const body = (over: Row = {}) => ({
@@ -255,5 +255,41 @@ describe('POST /api/checkout with a flash deal', () => {
     flashDeals = [flash()]
     await checkout(request({ voucher_code: undefined, reward_promotion_id: 'r1' }))
     expect(order).toMatchObject({ total_amount: 18, discount_applied: 0 })
+  })
+
+  it('combines with a promo code and with a voucher, previewed and shown as charged', async () => {
+    campaign.stackable = true
+    for (const [flashPercent, promo, voucher, total] of [
+      [10, 5, 0, 16],
+      [10, 0, 5, 16],
+      [10, 5, 5, 11],
+      // Together they can never take more than the food costs.
+      [90, 0, 2, 3],
+      [90, 5, 0, 3],
+    ]) {
+      flashDeals = [flash({ discount_value: flashPercent })]; coupon = null
+      const over = { voucher_code: voucher ? CODE : undefined, promo_code: promo ? 'SAVE5' : undefined }
+      if (voucher) {
+        expect(await (await validate(request(over))).json()).toMatchObject({ valid: true, discountPence: voucher * 100 })
+      }
+      const { promo: live } = await (await autoApply(new NextRequest('http://x/api/auto-apply?subtotal=20.00'))).json()
+      const off = capFoodDiscounts({ food: 20, promo, flash: live.discount_amount, reward: 0, voucher: voucher ? 5 : 0 })
+      const shown = checkoutTotal({
+        displaySubtotal: 20, dealsSaving: 0, promoDiscount: promo, autoDiscount: off.flash, rewardDiscount: 0,
+        voucherDiscount: off.voucher, deliveryFee: 3,
+      })
+      expect((await checkout(request(over))).status).toBe(200)
+      expect([order!.total_amount, charged(), shown]).toEqual([total, total, total])
+      expect(order!.discount_applied).toBe(23 - total)
+    }
+  })
+
+  it('leaves nothing for a voucher once the flash deal covers the food, in preview and checkout', async () => {
+    flashDeals = [flash({ discount_value: 100 })]
+    for (const route of [validate, checkout]) {
+      const res = await route(request({}))
+      expect(res.status).toBe(422)
+      expect(await res.json()).toMatchObject({ reason: 'no_benefit' })
+    }
   })
 })

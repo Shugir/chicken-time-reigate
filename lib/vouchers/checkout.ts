@@ -64,7 +64,7 @@ export interface VoucherQuoteInput {
   fulfilmentAt: Date
   promoCode?: string | null
   rewardId?: string | null
-  /** Promo and reward money already taken off the food; only possible when stackable. */
+  /** Flash deal, promo and reward money already off the food; the last two only when stackable. */
   otherDiscountPence?: number
 }
 

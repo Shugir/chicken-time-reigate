@@ -8,7 +8,7 @@ import type { BusinessHours, Holiday } from '@/lib/store-status'
 import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/lib/reward-checkout'
 import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
-import { checkoutTotal } from '@/components/checkout/checkout-total'
+import { capFoodDiscounts, checkoutTotal } from '@/components/checkout/checkout-total'
 import { useVoucher } from '@/components/checkout/use-voucher'
 import { autofillFields, selectAddressContact } from '@/components/checkout/autofill'
 import type { FlashDeal } from '@/lib/checkout/flash-deal'
@@ -323,8 +323,6 @@ export function useCheckoutState() {
     )
   )
   const deliveryFee = isPickup ? 0 : (freeDeliveryApplied ? 0 : baseDeliveryFee)
-  // A reward replaces the flash deal, as it does in /api/checkout.
-  const autoDiscount = autoPromo && !activeReward ? Math.min(autoPromo.discount_amount, summary.displaySubtotal) : 0
   const promoDiscount = promoApplied ? promoApplied.discount_amount : 0
 
   // The voucher is priced by the server on exactly these fields. A half-typed phone number
@@ -340,9 +338,18 @@ export function useCheckoutState() {
     scheduled_for: scheduleMode === 'scheduled' && scheduledFor ? scheduledFor : undefined,
   }) : null
   const voucher = useVoucher(voucherBasket)
-  const voucherDiscount = voucher.quote
-    ? Math.min(voucher.quote.discountPence / 100, voucher.quote.appliesTo === 'delivery' ? deliveryFee : summary.displaySubtotal)
-    : 0
+  const voucherWorth = voucher.quote ? voucher.quote.discountPence / 100 : 0
+  const voucherOnFee = voucher.quote?.appliesTo === 'delivery'
+  const capped = capFoodDiscounts({
+    food: summary.displaySubtotal,
+    promo: promoDiscount,
+    // A reward replaces the flash deal, as it does in /api/checkout.
+    flash: autoPromo && !activeReward ? autoPromo.discount_amount : 0,
+    reward: rewardDiscount,
+    voucher: voucherOnFee ? 0 : voucherWorth,
+  })
+  const autoDiscount = capped.flash
+  const voucherDiscount = voucherOnFee ? Math.min(voucherWorth, deliveryFee) : capped.voucher
 
   const total = checkoutTotal({
     displaySubtotal: summary.displaySubtotal,

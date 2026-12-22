@@ -4,10 +4,10 @@ import { createServerClient } from '@supabase/ssr'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { checkStoreStatus, BusinessHours, Holiday } from '@/lib/store-status'
 import { validateScheduledFor } from '@/lib/utils/schedule-utils'
-import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
+import { REWARD_ERRORS } from '@/lib/reward-checkout'
 import { formatExtra } from '@/lib/order-modifiers'
 import { priceBasket, type CartItem } from '@/lib/checkout/price-basket'
-import { loadFlashDeal } from '@/lib/checkout/flash-deal'
+import { loadPromotions } from '@/lib/checkout/flash-deal'
 import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
 import { getStaffUser } from '@/lib/maintenance/staff'
 import { voucherAddressKey, voucherPhoneKey } from '@/lib/vouchers/identity'
@@ -234,29 +234,13 @@ export async function POST(request: NextRequest) {
     }
     let effectiveDeliveryFee = rewardFreeDelivery ? 0 : serverDeliveryFee.fee
 
-    let discountAmount = 0
-    if (promo_code) {
-      const { data: promo } = await supabaseAdmin
-        .from('promotions')
-        .select('*')
-        .eq('code', promo_code.trim().toUpperCase())
-        .eq('is_active', true)
-        // A typed code is a voucher only — REWARD codes are redeemed with points via reward_promotion_id.
-        .eq('promo_type', 'VOUCHER')
-        .maybeSingle()
+    const { promoDiscount: discountAmount, flash } = await loadPromotions({
+      subtotal, food: subtotal - dealsDiscountValue, promoCode: promo_code, hasReward: Boolean(reward_promotion_id),
+    })
+    const flashDiscount = flash?.discount_amount ?? 0
 
-      if (
-        promo && !promoWindowError(promo)
-        && (Number(promo.min_order_amount) <= 0 || subtotal >= Number(promo.min_order_amount))
-      ) {
-        discountAmount = promo.discount_type === 'percentage'
-          ? Math.round(subtotal * (Number(promo.discount_value) / 100) * 100) / 100
-          : Math.min(Number(promo.discount_value), subtotal)
-      }
-    }
-
-    // Vouchers stack with meal deals, whose savings are already off the food total here, but
-    // not with promo codes or rewards unless the campaign allows it.
+    // Vouchers stack with meal deals, whose savings are already off the food total here, and
+    // with flash deals, but not with promo codes or rewards unless the campaign allows it.
     const phoneKey = voucherPhoneKey(customer_phone)
     const foodPence = Math.round((subtotal - dealsDiscountValue) * 100)
     let voucher: VoucherQuote | null = null
@@ -274,7 +258,7 @@ export async function POST(request: NextRequest) {
         },
         fulfilmentAt: scheduled_for ? new Date(scheduled_for) : new Date(),
         promoCode: promo_code, rewardId: reward_promotion_id,
-        otherDiscountPence: Math.round((discountAmount + rewardDiscountValue) * 100),
+        otherDiscountPence: Math.round((discountAmount + rewardDiscountValue + flashDiscount) * 100),
       })
       if (!quoted.ok) {
         const { body, init } = refusalResponse(quoted.refusal)
@@ -287,11 +271,6 @@ export async function POST(request: NextRequest) {
       effectiveDeliveryFee = (Math.round(effectiveDeliveryFee * 100) - voucher.discountPence) / 100
     }
     const voucherDiscount = voucher?.appliesTo === 'food' ? voucher.discountPence / 100 : 0
-
-    // A flash deal applies itself, so it is looked up here and never read from the request.
-    // A reward is the only discount an order may carry, so it replaces the flash deal.
-    const flash = reward_promotion_id || promo_code || voucher ? null : await loadFlashDeal(subtotal)
-    const flashDiscount = Math.min(flash?.discount_amount ?? 0, foodPence / 100)
 
     const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue + voucherDiscount + flashDiscount
     let stripeCouponId: string | undefined

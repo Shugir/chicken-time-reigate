@@ -68,6 +68,7 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 ## Decisions (approved 2026-12-22)
 
 - **Stacking**: vouchers always combine with meal deals. They do not combine with promo codes or loyalty rewards unless the campaign is `stackable`.
+- **Flash deals** (`AUTO_APPLY` promotions, decided 2026-12-22): combine with promo codes and with vouchers, whether or not the campaign is `stackable`. A loyalty reward stays the only discount on an order, so it replaces the flash deal. The promo code comes off first, then the flash deal, then the voucher, and together they never exceed the food total. Checkout, the voucher preview and `/api/auto-apply` share one server-side lookup in `lib/checkout/flash-deal.ts`.
 - **Day/time window**: tested against the fulfilment time (`scheduled_for`, or now for ASAP orders) in Europe/London, so a 10:00 pre-order for 14:00 qualifies for a 12:00-17:00 offer and a 16:45 order for 19:00 does not.
 - **Function access**: all six voucher functions, `claim_voucher` included, run only as `service_role`. The claim route passes the user id from the verified session, never from the request body.
 - **Stripe expiry, retry and phone check**: the 31-minute session, reuse of an abandoned hold, and the required UK phone number are approved as built.

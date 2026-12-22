@@ -34,3 +34,41 @@ export async function loadFlashDeal(subtotal: number): Promise<FlashDeal | null>
   }
   return best
 }
+
+/** What a typed promo code takes off, in pounds. An unusable code takes off nothing. */
+export async function loadPromoDiscount(code: string | null | undefined, subtotal: number): Promise<number> {
+  if (!code) return 0
+  const { data: promo } = await supabaseAdmin
+    .from('promotions')
+    .select('*')
+    .eq('code', code.trim().toUpperCase())
+    .eq('is_active', true)
+    // A typed code is a voucher only — REWARD codes are redeemed with points via reward_promotion_id.
+    .eq('promo_type', 'VOUCHER')
+    .maybeSingle()
+
+  if (
+    !promo || promoWindowError(promo)
+    || (Number(promo.min_order_amount) > 0 && subtotal < Number(promo.min_order_amount))
+  ) return 0
+  return promo.discount_type === 'percentage'
+    ? Math.round(subtotal * (Number(promo.discount_value) / 100) * 100) / 100
+    : Math.min(Number(promo.discount_value), subtotal)
+}
+
+/**
+ * The promo code and flash deal on a basket, which combine. A flash deal applies itself, so it
+ * is looked up and never read from the request. A reward is the only discount an order may
+ * carry, so it replaces the flash deal. `food` is the subtotal after deal savings.
+ */
+export async function loadPromotions(input: {
+  subtotal: number; food: number; promoCode: string | null | undefined; hasReward: boolean
+}): Promise<{ promoDiscount: number; flash: FlashDeal | null }> {
+  const [promoDiscount, flash] = await Promise.all([
+    loadPromoDiscount(input.promoCode, input.subtotal),
+    input.hasReward ? null : loadFlashDeal(input.subtotal),
+  ])
+  const left = Math.max(0, Math.round((input.food - promoDiscount) * 100) / 100)
+  const off = Math.min(flash?.discount_amount ?? 0, left)
+  return { promoDiscount, flash: flash && off > 0 ? { ...flash, discount_amount: off } : null }
+}
