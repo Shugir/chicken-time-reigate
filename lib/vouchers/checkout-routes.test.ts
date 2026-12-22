@@ -47,7 +47,7 @@ vi.mock('@/lib/supabase-admin', () => ({
         },
       } as Record<string, Row>)[table] ?? null
       const many = () => ({
-        menu_items: [{ id: 'item-1', name: 'Wings', is_available: true, sold_out_extras: null, price: 10, category: 'chicken' }],
+        menu_items: [{ id: 'item-1', name: 'Wings', is_available: true, sold_out_extras: null, price: 10, category: 'chicken', add_ons: [{ name: 'Cheese', price: 1 }] }],
         delivery_zones: [{ postcode_prefix: 'SW', delivery_fee: 3, free_delivery_threshold: null }],
         deals,
         promotions: flashDeals,
@@ -318,6 +318,26 @@ describe('POST /api/checkout on a meal-deal basket', () => {
     const { flash } = capFoodDiscounts({ food, promo, flash: live?.discount_amount ?? 0, reward: 0, voucher: 0 })
     return checkoutTotal({ displaySubtotal: food, dealsSaving: 0, promoDiscount: promo, autoDiscount: flash, rewardDiscount: 0, deliveryFee: 3 })
   }
+
+  it('charges paid extras in a box once, at that box\'s own price', async () => {
+    // The deal sells two Wings for £10. One of these has £1 of cheese, so its box is £11.
+    const cheesy = (over: Row = {}) => [
+      line({ quantity: 1, totalPrice: 10, deal_id: 'd1', deal_line: 'l1', deal_price: 11, ...over }),
+      line({ quantity: 1, price: 11, totalPrice: 11, extras: [{ category: 'add_ons', name: 'Cheese', price: 1, qty: 1 }], deal_id: 'd1', deal_line: 'l1', deal_price: 11, ...over }),
+    ]
+    const box = (price: number) => ({ deal_id: 'd1', name: 'Deal 01', price, qty: 1 })
+    const plain = line({ deal_id: 'd1', deal_line: 'l2', deal_price: 10 })
+    for (const [items, boxes, total] of [
+      [cheesy(), [box(11)], 14],
+      // A cart saved before rows carried their box's price.
+      [cheesy({ deal_price: undefined }), [box(11)], 14],
+      [[plain, ...cheesy()], [box(10), box(11)], 24],
+      [[...cheesy(), plain], [box(11), box(10)], 24],
+    ] as [Row[], Row[], number][]) {
+      expect((await checkout(request({ voucher_code: undefined, items, deals: boxes }))).status).toBe(200)
+      expect(order!.total_amount).toBe(total)
+    }
+  })
 
   it('takes a promo code and a flash deal off the deal price, as shown', async () => {
     for (const [promo, flash, total] of [

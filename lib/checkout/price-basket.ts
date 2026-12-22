@@ -130,6 +130,11 @@ export async function priceBasket(input: {
       boxPrice.set(deal.deal_id, Number(deal.price))
     }
   }
+  // One box's price per cart line, as two boxes of a deal can differ by their paid extras. That
+  // price includes the extras, but the saving is on the dishes alone, so they come back off it:
+  // left in, they were charged once in the subtotal and again as a smaller saving.
+  const linePrice = new Map<string, number>()
+  const lineExtras = new Map<string, number>()
   const lineUnits = new Map<string, string[]>()
   for (const item of priced.lines) {
     if (!item.deal_id) continue
@@ -137,11 +142,15 @@ export async function priceBasket(input: {
     const list = lineUnits.get(key) ?? []
     for (let n = 0; n < item.quantity; n++) if (item.menu_item_id) list.push(item.menu_item_id)
     lineUnits.set(key, list)
+    if (Number.isFinite(item.deal_price)) linePrice.set(key, Number(item.deal_price))
+    const menuPrice = menuItemsById.get(item.menu_item_id ?? '')?.price ?? item.price
+    lineExtras.set(key, (lineExtras.get(key) ?? 0) + item.totalPrice - menuPrice * item.quantity)
   }
   const pins = [...lineUnits.entries()].flatMap(([key, item_ids]) => {
     const dealId = key.split('|')[0]
-    const price = boxPrice.get(dealId)
-    return price === undefined ? [] : [{ item_ids, price, deal: liveDealById.get(dealId) }]
+    if (!boxPrice.has(dealId)) return []
+    const price = Math.max(0, (linePrice.get(key) ?? boxPrice.get(dealId)!) - (lineExtras.get(key) ?? 0))
+    return [{ item_ids, price, deal: liveDealById.get(dealId) }]
   })
   if (pins.length === 0) {
     for (const item of priced.lines) {
