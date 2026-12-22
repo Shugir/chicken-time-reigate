@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildDispatchActionUpdate } from '@/lib/order-status'
 import { NEEDS_DRIVER } from '@/lib/admin/pipeline'
 import { pushForOrderUpdate } from '@/lib/pwa/web-push'
+import { reinstateVoucherOnCancel } from '@/lib/vouchers/lifecycle'
 
 export const dynamic = 'force-dynamic'
 
@@ -105,13 +106,15 @@ export async function PATCH(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json()
-  const { order_id, driver_id, stop_sequence, action, failure_reason, driver_notes } = body as {
+  const { order_id, driver_id, stop_sequence, action, failure_reason, driver_notes, reinstate_voucher } = body as {
     order_id: string
     driver_id?: string | null
     stop_sequence?: number
     action?: 'delivered' | 'failed' | 'send_back' | 'remake' | 'cancel' | 'hold'
     failure_reason?: string
     driver_notes?: string
+    /** With `cancel`: false keeps the customer's voucher spent. Absent means give it back. */
+    reinstate_voucher?: boolean
   }
 
   if (!order_id) return NextResponse.json({ error: 'order_id required' }, { status: 400 })
@@ -217,7 +220,9 @@ export async function PATCH(req: NextRequest) {
   // Driver and customer push alerts: after the response, never failing this update.
   pushForOrderUpdate(order_id, update, prevDriverId)
 
+  const voucher_reinstated = action === 'cancel' && await reinstateVoucherOnCancel(order_id, reinstate_voucher)
+
   // No customer email here: the only customer email is the one sent when the
   // kitchen accepts the order (lib/checkout/confirmation-email.ts).
-  return NextResponse.json({ success: true })
+  return NextResponse.json({ success: true, ...(action === 'cancel' && { voucher_reinstated }) })
 }

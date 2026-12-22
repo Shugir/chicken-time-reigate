@@ -1,0 +1,200 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+
+// The voucher through the real POST /api/checkout and /api/vouchers/validate handlers.
+type Row = Record<string, unknown>
+const CODE = '000000000018'
+let campaign: Row
+let deals: Row[]
+let order: Row | null
+let ops: string[]
+let reserveError: string | null
+let rewardError: string | null
+let sessionFails: boolean
+let session: Row | null
+let coupon: Row | null
+let blocked: boolean
+
+vi.mock('stripe', () => ({
+  default: class {
+    coupons = { create: async (c: Row) => { coupon = c; return { id: 'coupon_1' } } }
+    checkout = { sessions: {
+      create: async (s: Row) => { if (sessionFails) throw new Error('stripe down'); session = s; return { id: 'cs_1', url: 'https://stripe.test' } },
+      expire: async () => ({}),
+    } }
+  },
+}))
+vi.mock('@/lib/email', () => ({ sendOrderConfirmedEmail: vi.fn() }))
+vi.mock('@/lib/pricing/price-booster-server', () => ({ loadActiveBooster: async () => null }))
+vi.mock('@/lib/account/checkout-address-save', () => ({ saveCheckoutAddressSafely: async () => {} }))
+vi.mock('@supabase/ssr', () => ({
+  createServerClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: 'u1', email: 'a@b.test' } } }) } }),
+}))
+vi.mock('@/lib/supabase-admin', () => ({
+  supabaseAdmin: {
+    from(table: string) {
+      let op = 'select'
+      const one = () => ({
+        store_settings: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: false },
+        orders: { id: 'o1' },
+        promotions: { id: 'r1', discount_type: 'flat', discount_value: 5, min_order_amount: 0, points_cost: 1, reward_config: {} },
+        profiles: { loyalty_points: 1000, current_tier_id: null },
+        vouchers: {
+          id: 'v1', status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z', max_uses: 1, uses_count: 0,
+          reserved_count: 0, assigned_user_id: null, skip_first_order_check: false, voucher_campaigns: campaign,
+        },
+      } as Record<string, Row>)[table] ?? null
+      const many = () => ({
+        menu_items: [{ id: 'item-1', name: 'Wings', is_available: true, sold_out_extras: null, price: 10, category: 'chicken' }],
+        delivery_zones: [{ postcode_prefix: 'SW', delivery_fee: 3, free_delivery_threshold: null }],
+        deals,
+      } as Record<string, Row[]>)[table] ?? []
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'in', 'not', 'gte', 'is', 'order', 'limit']) q[m] = () => q
+      for (const m of ['insert', 'update', 'delete']) {
+        q[m] = (row: Row) => {
+          op = m
+          if (table === 'orders' && m === 'insert') order = row
+          if (table === 'orders' && m === 'delete') ops.push('delete order')
+          return q
+        }
+      }
+      q.single = q.maybeSingle = async () => ({ data: one(), error: null })
+      q.then = (resolve: (r: unknown) => unknown) => resolve({ data: op === 'select' ? many() : null, count: 0, error: null })
+      return q
+    },
+    async rpc(fn: string) {
+      ops.push(fn)
+      if (fn === 'begin_voucher_attempt') return { data: blocked ? null : 'attempt', error: null }
+      const code = fn === 'reserve_voucher' ? reserveError : fn === 'redeem_reward' ? rewardError : null
+      return { data: null, error: code ? { code } : null }
+    },
+  },
+}))
+
+import { POST as checkout } from '@/app/api/checkout/route'
+import { POST as validate } from '@/app/api/vouchers/validate/route'
+
+const line = (over: Row = {}) => ({ menu_item_id: 'item-1', name: 'Wings', price: 10, quantity: 2, totalPrice: 20, extras: [], removals: [], ...over })
+const body = (over: Row = {}) => ({
+  items: [line()], postcode: 'SW1A 1AA', order_type: 'delivery', customer_phone: '07700 900123', voucher_code: CODE, ...over,
+})
+const request = (over: Row) => new NextRequest('http://x/', { method: 'POST', body: JSON.stringify(body(over)) })
+const voucherOps = () => ops.filter((o) => !o.endsWith('_voucher_attempt') && o !== 'adjust_loyalty')
+
+beforeEach(() => {
+  campaign = {
+    offer_type: 'fixed_cart', customer_title: '£5 OFF', customer_subtitle: null, discount_pence: 500, discount_percent: null,
+    max_discount_pence: null, min_order_pence: 0, applicable_deal_ids: [], free_item_id: null, order_channel: 'all',
+    valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: false,
+  }
+  deals = []; order = null; ops = []; reserveError = rewardError = null; sessionFails = blocked = false; session = coupon = null
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+describe('POST /api/checkout with a voucher', () => {
+  it('charges the discount, holds the voucher and closes the payment page inside the hold', async () => {
+    expect((await checkout(request({}))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 18, discount_applied: 5, delivery_fee: 3, promo_code_used: '0000-0000-0018' })
+    expect(coupon).toMatchObject({ amount_off: 500 })
+    expect(voucherOps()).toEqual(['reserve_voucher'])
+    expect(session!.metadata).toMatchObject({ orderId: 'o1', voucher: CODE })
+    const minutes = (session!.expires_at as number) / 60 - Date.now() / 60_000
+    expect(minutes).toBeGreaterThan(30)
+    expect(minutes).toBeLessThan(35)
+  })
+
+  it('takes a delivery voucher off the fee, not the food', async () => {
+    campaign.offer_type = 'free_delivery'
+    expect((await checkout(request({}))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 20, discount_applied: 0, delivery_fee: 0 })
+    expect(coupon).toBeNull()
+  })
+
+  it('leaves an order without a voucher as it was', async () => {
+    expect((await checkout(request({ voucher_code: undefined }))).status).toBe(200)
+    expect(voucherOps()).toEqual([])
+    expect(session).not.toHaveProperty('expires_at')
+    expect(session!.metadata).not.toHaveProperty('voucher')
+  })
+
+  it('refuses a promo code or reward alongside it before creating an order', async () => {
+    for (const [over, conflictsWith] of [[{ promo_code: 'SAVE5' }, 'promo_code'], [{ reward_promotion_id: 'r1' }, 'reward']] as const) {
+      const res = await checkout(request(over))
+      expect(res.status).toBe(422)
+      expect(await res.json()).toMatchObject({ reason: 'not_stackable', conflictsWith })
+    }
+    expect(order).toBeNull()
+  })
+
+  it('needs a phone number, so a first-order offer cannot dodge its check', async () => {
+    expect((await checkout(request({ customer_phone: '' }))).status).toBe(400)
+    expect(order).toBeNull()
+  })
+
+  it('removes the order when someone else takes the voucher first', async () => {
+    reserveError = 'VC006'
+    const res = await checkout(request({}))
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ valid: false, reason: 'in_use' })
+    expect(ops).toContain('delete order')
+    expect(session).toBeNull()
+  })
+
+  it('frees the voucher when the payment page cannot be created', async () => {
+    sessionFails = true
+    expect((await checkout(request({}))).status).toBe(500)
+    expect(voucherOps()).toEqual(['reserve_voucher', 'release_voucher'])
+  })
+
+  it('frees the voucher before removing an order whose reward failed', async () => {
+    campaign.stackable = true; rewardError = 'LY006'
+    expect((await checkout(request({ reward_promotion_id: 'r1' }))).status).toBeGreaterThanOrEqual(400)
+    expect(voucherOps()).toEqual(['reserve_voucher', 'redeem_reward', 'release_voucher', 'delete order'])
+  })
+})
+
+describe('POST /api/vouchers/validate', () => {
+  it('previews what checkout would charge, and holds nothing', async () => {
+    const res = await validate(request({}))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ valid: true, discountPence: 500, appliesTo: 'food', title: '£5 OFF' })
+    expect(voucherOps()).toEqual([])
+  })
+
+  it('returns the exact shortfall', async () => {
+    campaign.min_order_pence = 2350
+    const res = await validate(request({}))
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ valid: false, reason: 'min_spend', shortfallPence: 350, error: 'Add £3.50 more to use this voucher.' })
+  })
+
+  it('judges the scheduled time, not the time of asking', async () => {
+    // 13:00 GMT on a Wednesday is inside; 18:00 is outside.
+    Object.assign(campaign, { valid_days_of_week: [3], valid_time_start: '12:00:00', valid_time_end: '17:00:00' })
+    expect((await validate(request({ scheduled_for: '2027-01-13T13:00:00Z' }))).status).toBe(200)
+    expect(await (await validate(request({ scheduled_for: '2027-01-13T18:00:00Z' }))).json()).toMatchObject({ reason: 'outside_window' })
+  })
+
+  it('caps a deal voucher at what the box is worth here, whatever price the browser claims', async () => {
+    deals = [{ id: 'd1', type: 'bundle', name: 'Deal 01', config: {}, is_active: true, available_from: null, available_until: null }]
+    Object.assign(campaign, { offer_type: 'deal_percent', applicable_deal_ids: ['d1'], discount_pence: null, discount_percent: 50 })
+    const items = [line({ deal_id: 'd1', deal_line: 'l1', deal_instance: 1 })]
+    const res = await validate(request({ items, deals: [{ deal_id: 'd1', name: 'Deal 01', price: 999, qty: 1 }] }))
+    expect(await res.json()).toMatchObject({ valid: true, discountPence: 1000 })
+  })
+
+  it('answers 429 with Retry-After once blocked', async () => {
+    blocked = true
+    const res = await validate(request({}))
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBe('600')
+    expect(await res.json()).toMatchObject({ reason: 'rate_limited' })
+  })
+
+  it('rejects a bad body', async () => {
+    expect((await validate(new NextRequest('http://x/', { method: 'POST', body: 'nope' }))).status).toBe(400)
+    expect((await validate(request({ items: [] }))).status).toBe(400)
+    expect((await validate(request({ scheduled_for: 'soon' }))).status).toBe(400)
+  })
+})

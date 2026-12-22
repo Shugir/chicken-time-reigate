@@ -4,6 +4,7 @@ import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { canReject, buildRejectUpdate, type AcceptableOrder } from '@/lib/kitchen/accept'
 import { settlePayment } from '@/lib/kitchen/stripe-capture'
 import { livePaymentApi } from '@/lib/kitchen/stripe-adapter'
+import { reinstateVoucherOnCancel } from '@/lib/vouchers/lifecycle'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,5 +66,7 @@ export async function POST(
   if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 })
   if (!updated) return NextResponse.json({ error: 'Order was already handled' }, { status: 409 })
 
-  return NextResponse.json({ success: true })
+  // The customer gets their voucher back unless staff send reinstate_voucher: false.
+  const voucher_reinstated = await reinstateVoucherOnCancel(id, body?.reinstate_voucher)
+  return NextResponse.json({ success: true, voucher_reinstated })
 }

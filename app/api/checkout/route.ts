@@ -4,38 +4,20 @@ import { createServerClient } from '@supabase/ssr'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { checkStoreStatus, BusinessHours, Holiday } from '@/lib/store-status'
 import { validateScheduledFor } from '@/lib/utils/schedule-utils'
-import { matchDeals, pinnedCartDiscount, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
 import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
-import { formatExtra, type SelectedExtra } from '@/lib/order-modifiers'
-import { priceCartLines, deliveryFeeFor, type PricingMenuRow } from '@/lib/checkout-pricing'
+import { formatExtra } from '@/lib/order-modifiers'
+import { priceBasket, type CartItem } from '@/lib/checkout/price-basket'
 import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
 import { getStaffUser } from '@/lib/maintenance/staff'
-import { boostDeal, boostMenuRow } from '@/lib/pricing/price-booster'
-import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
+import { voucherAddressKey, voucherPhoneKey } from '@/lib/vouchers/identity'
+import { formatVoucherCode } from '@/lib/vouchers/code'
+import { refusalResponse } from '@/lib/vouchers/refusals'
+import { releaseVoucher, VOUCHER_METADATA_KEY } from '@/lib/vouchers/lifecycle'
+import { holdVoucher, quoteVoucher, voucherSourceOf, VOUCHER_SESSION_MINUTES, type VoucherQuote } from '@/lib/vouchers/checkout'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2026-05-27.dahlia',
 })
-
-interface CartItem {
-  menu_item_id?: string
-  name:          string
-  price:         number      // unit price already including extras
-  quantity:      number
-  totalPrice:    number      // price × quantity
-  spicy_level?:  string
-  extras:        SelectedExtra[]
-  removals:      string[]
-  additions?:    string[]
-  notes?:        string      // free-text only
-  /** Set on a deal's rows: the deal, and the cart line that built this box. */
-  deal_id?:      string
-  deal_line?:    string
-  /** Which box of this deal this row belongs to (1, 2, …), numbered per cart line. */
-  deal_instance?: number
-  /** What one box of this deal cost. Additive: lets the receipt print the saving. */
-  deal_price?:   number
-}
 
 // order_items has no discount-source column, so the free line is marked with the
 // per-line note the kitchen screen and the printed ticket already render. That
@@ -44,6 +26,8 @@ interface CartItem {
 const FREE_ITEM_NOTE = 'Free reward item'
 
 export async function POST(request: NextRequest) {
+  // The order whose voucher is on hold, until a payment page exists to settle it.
+  let heldOrderId: string | null = null
   try {
     // Detect logged-in user to link order to their account
     const supabaseClient = createServerClient(
@@ -67,6 +51,9 @@ export async function POST(request: NextRequest) {
         postcode?: string
         promo_code?: string | null
         reward_promotion_id?: string | null
+        /** Additive: a 12-digit voucher, and how the customer came by it. */
+        voucher_code?: string | null
+        voucher_source?: string | null
         customer_name?: string
         customer_phone?: string
         customer_email?: string
@@ -152,133 +139,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Your cart is empty.' }, { status: 400 })
     }
 
-    // Availability guard: check items are still in stock.
-    const itemIdsToCheck = rawItems.map(i => i.menu_item_id).filter((id): id is string => Boolean(id))
-    type DbItem = PricingMenuRow & { is_available: boolean; sold_out_extras: string[] | null; category: string }
-    let dbItems: DbItem[] = []
-    // The same booster and clock the menu was shown with: every price below is boosted
-    // here, once, so what Stripe charges is what the storefront displayed.
-    const booster = await loadActiveBooster()
-    const pricedAt = new Date()
-    if (itemIdsToCheck.length > 0) {
-      const { data } = await supabaseAdmin
-        .from('menu_items')
-        .select('id, name, is_available, sold_out_extras, price, category, spicy_levels, extras, add_ons, drinks_regular, drinks_large, dips, sides, fries_regular, fries_large, other_extras, extra_ingredients, modifier_free_counts')
-        .in('id', itemIdsToCheck)
-      dbItems = ((data ?? []) as DbItem[]).map((row) => boostMenuRow(row, booster, pricedAt))
-      const dbMap = new Map(dbItems.map(r => [r.id, r]))
-      for (const item of rawItems) {
-        if (!item.menu_item_id) continue
-        const db = dbMap.get(item.menu_item_id)
-        if (!db) continue
-        if (!db.is_available) {
-          return NextResponse.json(
-            { error: `Sorry, ${db.name} just sold out. Please remove it from your cart to continue.` },
-            { status: 400 },
-          )
-        }
-        const soldOutExtras: string[] = db.sold_out_extras ?? []
-        if (soldOutExtras.length > 0) {
-          const blockedExtra = (item.extras ?? []).find(e => soldOutExtras.includes(e.name))
-          if (blockedExtra) {
-            return NextResponse.json(
-              { error: `Sorry, ${blockedExtra.name} is no longer available as an extra on ${db.name}. Please update your order.` },
-              { status: 400 },
-            )
-          }
-        }
-      }
-    }
-
     // Every charged amount comes from the database, not the request body.
-    const priced = priceCartLines(rawItems, new Map(dbItems.map(r => [r.id, r])))
-    if (!priced.ok) {
-      return NextResponse.json({ error: priced.error }, { status: 400 })
-    }
-    const items = priced.lines
-    const subtotal = priced.subtotal
-
-    const { data: deliveryZones } = await supabaseAdmin
-      .from('delivery_zones')
-      .select('postcode_prefix, delivery_fee, min_order_amount, free_delivery_threshold')
-      .eq('is_active', true)
-    const serverDeliveryFee = deliveryFeeFor({
-      orderType: order_type,
-      postcode: postcode ?? delivery_postcode,
-      zones: deliveryZones ?? [],
-      subtotal,
+    const basket = await priceBasket({
+      items: rawItems, deals: pendingDeals, orderType: order_type, postcode: postcode ?? delivery_postcode,
     })
+    if (!basket.ok) return NextResponse.json({ error: basket.error }, { status: 400 })
+    const { items, subtotal, dealsDiscountValue, appliedDeals, delivery: serverDeliveryFee } = basket
     if (!serverDeliveryFee.ok) {
       return NextResponse.json({ error: serverDeliveryFee.error }, { status: 400 })
     }
 
     const origin = request.headers.get('origin') || 'http://localhost:3000'
-
-    const { data: rawActiveDeals } = await supabaseAdmin
-      .from('deals')
-      .select('id, type, name, config, is_active, available_from, available_until')
-      .eq('is_active', true)
-    const activeDeals = (rawActiveDeals ?? []).map((d) => boostDeal(d, booster, pricedAt))
-    const liveDealById = new Map(activeDeals.filter((d) => isDealLive(d)).map((d) => [d.id, d as Deal]))
-
-    const menuItemsById = new Map<string, MenuItemLite>(
-      dbItems.map((m) => [m.id, { id: m.id, price: Number(m.price), category: m.category, is_available: m.is_available }]),
-    )
-
-    // What each deal line costs is fixed by the cart that built it: a box was priced when
-    // the customer filled it, and the greedy matcher must not find a second (bigger) deal
-    // inside the same units afterwards. That double discount is what turned an £85 family
-    // cart into a £114.57 bill. Relevant deals are named here, so a cart that settles on
-    // a deal the menu offers on its own also refuses a reward.
-    const boxPrice = new Map<string, number>()
-    for (const deal of pendingDeals) {
-      if (typeof deal?.deal_id === 'string' && Number.isFinite(Number(deal?.price))) {
-        boxPrice.set(deal.deal_id, Number(deal.price))
-      }
-    }
-    const lineUnits = new Map<string, string[]>()
-    for (const item of priced.lines) {
-      if (!item.deal_id) continue
-      const key = `${item.deal_id}|${item.deal_line ?? ''}`
-      const list = lineUnits.get(key) ?? []
-      for (let n = 0; n < item.quantity; n++) if (item.menu_item_id) list.push(item.menu_item_id)
-      lineUnits.set(key, list)
-    }
-    const pins = [...lineUnits.entries()].flatMap(([key, item_ids]) => {
-      const dealId = key.split('|')[0]
-      const price = boxPrice.get(dealId)
-      return price === undefined ? [] : [{ item_ids, price, deal: liveDealById.get(dealId) }]
-    })
-    if (pins.length === 0) {
-      for (const item of priced.lines) {
-        if (!item.deal_id || !item.menu_item_id) continue
-        const price = boxPrice.get(item.deal_id)
-        if (price === undefined) continue
-        const units = Array.from({ length: item.quantity }, () => item.menu_item_id as string)
-        pins.push({ item_ids: units, price, deal: liveDealById.get(item.deal_id) })
-      }
-    }
-    const rawDealsDiscountValue = pinnedCartDiscount(
-      items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
-      pins,
-      menuItemsById,
-      (activeDeals ?? []).filter((d) => isDealLive(d)) as Deal[],
-    )
-    const appliedDeals: { deal_id: string; name: string; type: string; savings: number }[] =
-      pins.length > 0
-        ? pendingDeals
-            .filter((d) => boxPrice.has(d.deal_id))
-            .map((d) => ({ deal_id: d.deal_id, name: d.name, type: 'bundle', savings: 0 }))
-        : matchDeals(
-            items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
-            (activeDeals ?? []).filter((d) => isDealLive(d)) as Deal[],
-            menuItemsById,
-          ).applied
-
-    // Cap deals savings at subtotal, same as the promo discount below — deals
-    // and other discounts stack, so each individual source must be bounded
-    // to avoid an unbounded combined discount driving the order total negative.
-    const dealsDiscountValue = Math.min(rawDealsDiscountValue, subtotal)
 
     // A catalog reward is fully exclusive: it is the only discount source an
     // order may carry. Enforced here because the client can only hide the other
@@ -360,7 +231,7 @@ export async function POST(request: NextRequest) {
         rewardFreeItem = { id: freeItem.id, name: freeItem.name }
       }
     }
-    const effectiveDeliveryFee = rewardFreeDelivery ? 0 : serverDeliveryFee.fee
+    let effectiveDeliveryFee = rewardFreeDelivery ? 0 : serverDeliveryFee.fee
 
     let discountAmount = 0
     if (promo_code) {
@@ -383,19 +254,54 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue
+    // Vouchers stack with meal deals, whose savings are already off the food total here, but
+    // not with promo codes or rewards unless the campaign allows it.
+    const phoneKey = voucherPhoneKey(customer_phone)
+    const foodPence = Math.round((subtotal - dealsDiscountValue) * 100)
+    let voucher: VoucherQuote | null = null
+    if (bodyRaw.voucher_code) {
+      // The page already insists on one; without it the first-order check could be skipped.
+      if (!phoneKey) {
+        return NextResponse.json({ error: 'Please enter a valid UK phone number to use a voucher.' }, { status: 400 })
+      }
+      const quoted = await quoteVoucher({
+        code: bodyRaw.voucher_code, userId, phoneKey, headers: request.headers,
+        basket: {
+          subtotalPence: foodPence, deliveryFeePence: Math.round(effectiveDeliveryFee * 100),
+          orderType: order_type === 'pickup' ? 'pickup' : 'delivery',
+          deals: basket.voucherDeals, items: basket.voucherItems,
+        },
+        fulfilmentAt: scheduled_for ? new Date(scheduled_for) : new Date(),
+        promoCode: promo_code, rewardId: reward_promotion_id,
+        otherDiscountPence: Math.round((discountAmount + rewardDiscountValue) * 100),
+      })
+      if (!quoted.ok) {
+        const { body, init } = refusalResponse(quoted.refusal)
+        return NextResponse.json(body, init)
+      }
+      voucher = quoted.quote
+    }
+    // A delivery voucher lowers the fee itself, so receipts and refunds see what was paid.
+    if (voucher?.appliesTo === 'delivery') {
+      effectiveDeliveryFee = (Math.round(effectiveDeliveryFee * 100) - voucher.discountPence) / 100
+    }
+    const voucherDiscount = voucher?.appliesTo === 'food' ? voucher.discountPence / 100 : 0
+
+    const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue + voucherDiscount
     let stripeCouponId: string | undefined
     if (totalDiscountForStripe > 0) {
       const coupon = await stripe.coupons.create({
         amount_off: Math.round(totalDiscountForStripe * 100),
         currency:   'gbp',
         duration:   'once',
-        name:       promo_code?.trim().toUpperCase() || 'Discount',
+        name:       promo_code?.trim().toUpperCase() || voucher?.title.slice(0, 40) || 'Discount',
       })
       stripeCouponId = coupon.id
     }
 
-    const total = subtotal - discountAmount - dealsDiscountValue - rewardDiscountValue + effectiveDeliveryFee
+    const total = Math.round(
+      (subtotal - discountAmount - dealsDiscountValue - rewardDiscountValue - voucherDiscount + effectiveDeliveryFee) * 100,
+    ) / 100
 
     if (total < 0) {
       return NextResponse.json({ error: 'Discount total cannot exceed order subtotal' }, { status: 400 })
@@ -416,8 +322,10 @@ export async function POST(request: NextRequest) {
         delivery_postcode:   delivery_postcode   ?? postcode ?? null,
         customer_notes:      customer_notes      ?? null,
         customer_email:      customer_email      ?? authUser?.email ?? null,
-        promo_code_used:     discountAmount > 0 ? (promo_code?.trim().toUpperCase() ?? null) : null,
-        discount_applied:    discountAmount,
+        promo_code_used:     discountAmount > 0
+          ? (promo_code?.trim().toUpperCase() ?? null)
+          : voucher ? formatVoucherCode(voucher.code) : null,
+        discount_applied:    Math.round((discountAmount + voucherDiscount) * 100) / 100,
         scheduled_for:       scheduled_for ?? null,
         applied_deals:       appliedDeals.length > 0 ? appliedDeals : null,
       })
@@ -511,6 +419,25 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Hold the voucher once the order exists and before any points are spent. A refusal here
+    // means it was taken since the quote above; nothing is spent yet, so the order can go.
+    if (voucher) {
+      const refusal = await holdVoucher({
+        code: voucher.code, orderId: order.id, userId, phoneKey,
+        // The household is only known for deliveries.
+        addressKey: order_type === 'pickup' ? null : voucherAddressKey(delivery_address, delivery_postcode ?? postcode),
+        discountPence: voucher.discountPence, subtotalPence: foodPence,
+        source: voucherSourceOf(bodyRaw.voucher_source),
+        expireSession: (id) => stripe.checkout.sessions.expire(id),
+      })
+      if (refusal) {
+        await supabaseAdmin.from('orders').delete().eq('id', order.id)
+        const { body, init } = refusalResponse(refusal)
+        return NextResponse.json(body, init)
+      }
+      heldOrderId = order.id
+    }
+
     // Charge the reward after the order exists so one RPC transaction links the
     // point debit, the unlocked_rewards row and the order together — there is no
     // window where points are spent against an order id that never materialises.
@@ -528,6 +455,9 @@ export async function POST(request: NextRequest) {
         })
 
       if (rewardError) {
+        // Before the delete, which would detach the hold from its order.
+        if (heldOrderId) await releaseVoucher(heldOrderId)
+        heldOrderId = null
         await supabaseAdmin.from('orders').delete().eq('id', order.id)
         const message = REWARD_ERRORS[rewardError.code]
         if (!message) {
@@ -618,10 +548,15 @@ export async function POST(request: NextRequest) {
       line_items: lineItems,
       ...(stripeCouponId && { discounts: [{ coupon: stripeCouponId }] }),
       ...(manualCapture && { payment_intent_data: { capture_method: 'manual' as const } }),
-      metadata: { orderId: order.id, ...(postcode && { postcode }), ...(promo_code && { promo_code }) },
+      metadata: { orderId: order.id, ...(postcode && { postcode }), ...(promo_code && { promo_code }), ...(voucher && { [VOUCHER_METADATA_KEY]: voucher.code }) },
+      // Sessions last 24 hours by default; this one must close before its voucher hold does.
+      ...(voucher && { expires_at: Math.floor(Date.now() / 1000) + VOUCHER_SESSION_MINUTES * 60 }),
       success_url: `${origin}/track/${order.id}?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${origin}/order?canceled=true`,
     })
+
+    // The payment page is live: from here the webhook settles the voucher.
+    heldOrderId = null
 
     // Store Stripe session ID for reconciliation. The PaymentIntent may arrive as
     // a bare id, so it is read from the session rather than assumed.
@@ -658,6 +593,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ url: session.url })
   } catch (err) {
     console.error('Checkout error:', err)
+    if (heldOrderId) await releaseVoucher(heldOrderId)
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 },

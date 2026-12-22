@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { markPaid } from '@/lib/checkout/confirmation-email'
+import { commitVoucherForSession } from '@/lib/vouchers/lifecycle'
 import { retrieveCheckoutSession } from '@/lib/kitchen/stripe-adapter'
 import {
   decideConfirmation,
@@ -84,6 +85,8 @@ export async function POST(request: NextRequest) {
   const confirmed = session as EditablePaidSession
 
   await markPaid(confirmed, { authorised: isAuthorisedSession(confirmed) })
+  // A failure is logged and left to the webhook, which retries; the payment itself stands.
+  await commitVoucherForSession(confirmed)
 
   return NextResponse.json({
     ok: true,

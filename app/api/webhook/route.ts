@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { type PaidSession } from '@/lib/kitchen/webhook-transition'
 import { markPaid } from '@/lib/checkout/confirmation-email'
+import { commitVoucherForSession, releaseVoucherForSession } from '@/lib/vouchers/lifecycle'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,17 @@ export async function POST(req: Request) {
     // re-run the transition. The same shared transition serves the redirect
     // confirmation in /api/checkout/confirm, so the two paths never double-process.
     // No customer email here unless auto-accept skips the kitchen: see lib/checkout/confirmation-email.ts.
-    await markPaid(event.data.object as unknown as PaidSession)
+    const session = event.data.object as unknown as PaidSession
+    await markPaid(session)
+    // An error status makes Stripe deliver the event again, and every step is repeatable.
+    if (!(await commitVoucherForSession(session))) {
+      return NextResponse.json({ error: 'Voucher commit failed' }, { status: 500 })
+    }
+  } else if (event.type === 'checkout.session.expired') {
+    // Abandoned or timed out: free the voucher now rather than when its hold lapses.
+    if (!(await releaseVoucherForSession(event.data.object as unknown as PaidSession))) {
+      return NextResponse.json({ error: 'Voucher release failed' }, { status: 500 })
+    }
   }
 
   return NextResponse.json({ received: true })

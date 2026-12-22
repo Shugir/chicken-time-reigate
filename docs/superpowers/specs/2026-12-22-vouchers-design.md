@@ -1,6 +1,6 @@
 # Voucher and Booklet System
 
-Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.js, Supabase, Stripe Checkout). Phase 1 is built; later phases are listed at the end.
+Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.js, Supabase, Stripe Checkout). Phases 1 and 2 are built; the remaining phases are listed below.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 
 | Supplied | Built | Why |
 |---|---|---|
-| Hold lasts 10 minutes | Caller passes the hold time; checkout will use 35 minutes with a 30-minute Stripe session | Stripe Checkout sessions cannot expire in under 30 minutes. A shorter hold would free the code while the discounted session could still be paid. |
+| Hold lasts 10 minutes | Caller passes the hold time; checkout uses 35 minutes with a 31-minute Stripe session | Stripe refuses an expiry under 30 minutes by its own clock, so exactly 30 can fail. A shorter hold would free the code while the discounted session could still be paid. |
 | Sweep every 5 minutes | `reserve_voucher` frees lapsed holds on its own code first; `release_expired_voucher_reservations()` sweeps everything on demand | `pg_cron` is not installed, and capacity is correct without a scheduler. |
 | `collection` | `pickup` | Matches `orders.order_type`. |
 | Unique index on `is_signup_offer` | Same, limited to `is_active` campaigns | Past signup offers keep their flag for reporting. |
@@ -42,9 +42,17 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - `lib/vouchers/code.ts` (codes), `evaluate.ts` (discount or refusal reason), `identity.ts` (phone and household keys).
 - `supabase/tests/vouchers.sql`: database checks; the run command is in the file.
 
+## Built in Phase 2
+
+- `supabase/migrations/20261228000000_voucher_checkout.sql`: failed-attempt limiter, and `reinstate_voucher` also closes a hold whose payment report has not arrived.
+- `POST /api/vouchers/validate`: discount preview, or a refusal reason with the detail needed to act on it. Checkout shares its limiter. Only unknown codes and codes belonging to another account count as failed attempts.
+- `POST /api/checkout`: optional `voucher_code` and `voucher_source`; `items[]` is unchanged. A voucher order needs a valid UK phone number. A customer who backs out of Stripe and retries has the old session closed, then the voucher is held again.
+- Stripe webhook: `checkout.session.completed` commits, `checkout.session.expired` releases, and a database failure returns 500 so Stripe retries.
+- Kitchen reject and dispatch cancel accept `reinstate_voucher` (default true). The staff checkbox is still to build.
+- `lib/checkout/price-basket.ts`: basket pricing, moved out of the checkout route unchanged and shared with validate.
+
 ## Remaining phases
 
-2. **Checkout wiring**: `/api/vouchers/validate` with rate limiting; reserve after the order insert in `/api/checkout` (release before deleting an order on failure); `expires_at` on the Stripe session; commit inside `markPaid`; release on `checkout.session.expired`; reinstate on kitchen reject and admin cancel. `/api/checkout` `items[]` does not change; the code is a new optional field.
 3. **Customer**: signup issue and email, wallet, claim, `?voucher=` capture, checkout picker.
 4. **Admin**: campaigns, issuing, batches, inspector, bulk email.
 5. **Booklets**, print layouts and analytics.
@@ -54,3 +62,18 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - **Stacking**: vouchers always combine with meal deals. They do not combine with promo codes or loyalty rewards unless the campaign is `stackable`.
 - **Day/time window**: tested against the fulfilment time (`scheduled_for`, or now for ASAP orders) in Europe/London, so a 10:00 pre-order for 14:00 qualifies for a 12:00-17:00 offer and a 16:45 order for 19:00 does not.
 - **Function access**: all six voucher functions, `claim_voucher` included, run only as `service_role`. The claim route passes the user id from the verified session, never from the request body.
+- **Stripe expiry, retry and phone check**: the 31-minute session, reuse of an abandoned hold, and the required UK phone number are approved as built.
+
+## Pre-Go-Live Checklist & Separate Hardening Items
+
+### Checklist, in this order
+
+1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`.
+2. Subscribe the production Stripe webhook endpoint to `checkout.session.expired`, alongside `checkout.session.completed`. Without it, an abandoned voucher stays held until its 35 minutes lapse.
+3. Deploy the code.
+4. Pay for one voucher order and abandon another in Stripe test mode, with webhooks delivered to the app. Real webhook delivery has not been tested yet.
+
+### Hardening items (older than vouchers, each fixed in its own branch before go-live)
+
+- **Order stuck at `pending` when the customer closes the tab.** Found by reading the code, not reproduced. With manual capture, Stripe completes the session as `payment_status: 'unpaid'`. The webhook calls `markPaid` without `authorised`, so it skips the order; only the customer's return to the site (`/api/checkout/confirm`) moves it on. The kitchen does not list `pending` orders, so the card is held for an order nobody sees. A voucher on it is still committed. Fix: have the webhook read the PaymentIntent and pass `authorised`, as the confirm route does.
+- **Deal price trusted from the browser.** Confirmed by running `pinnedCartDiscount`. For a live deal the discount is capped at what the deal really saves. When `deal_id` matches no live deal (unknown, paused or expired), there is no cap, and the submitted price sets the discount, limited only by the food subtotal. Fix: in `lib/checkout/price-basket.ts`, refuse a basket that names a deal that is not live, and refuse negative deal prices. Voucher discounts already ignore deals that are not live.

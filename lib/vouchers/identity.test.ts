@@ -27,6 +27,12 @@ describe('first-order fingerprints', () => {
     expect(new Set(keys).size).toBe(keys.length)
   })
 
+  it('reads the compound address checkout sends', () => {
+    expect(voucherAddressKey('Flat 2, 9 Mill Rd, Reigate, RH2 9AE', 'RH2 9AE')).toBe('RH2 9AE|2-9')
+    expect(voucherAddressKey('9 Mill Rd, Reigate, Surrey, RH29AE', 'rh2 9ae')).toBe(voucherAddressKey('9 Mill Road', 'RH2 9AE'))
+    expect(voucherAddressKey('Rose Cottage, Reigate, RH2 9AE', 'RH2 9AE')).toBe(voucherAddressKey('Rose Cottage', 'RH2 9AE'))
+  })
+
   it('gives no address key when either half is missing', () => {
     expect(voucherAddressKey('12 High St', '')).toBeNull()
     expect(voucherAddressKey(null, 'RH2 9AE')).toBeNull()
