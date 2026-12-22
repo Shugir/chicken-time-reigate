@@ -65,11 +65,15 @@ export interface AppliedPromo {  code: string
 }
 
 export interface DealsQuote {
+  /** Deals the server found from loose items. Empty for a cart with deal cards. */
   applied: { deal_id: string; name: string; savings: number }[]
   totalDiscount: number
   /** The menu rows behind those totals, so the saving can be reached without a second call. */
   menu?: MenuItem[]
 }
+
+const NO_DEALS: DealsQuote = { applied: [], totalDiscount: 0 }
+const DEALS_PENDING = 'Checking your deals. Please try again in a moment.'
 
 /** What the page hands to /api/checkout. Unchanged from the pre-redesign build. */
 export interface CheckoutSubmission {
@@ -133,7 +137,9 @@ export function useCheckoutState() {
   const [promoError, setPromoError] = useState<string | null>(null)
   const [promoLoading, setPromoLoading] = useState(false)
   const [autoPromo, setAutoPromo] = useState<FlashDeal | null>(null)
-  const [dealsQuote, setDealsQuote] = useState<DealsQuote>({ applied: [], totalDiscount: 0 })
+  // Null until the server has answered, so nothing is priced or paid on a half-known total.
+  const [quotedDeals, setQuotedDeals] = useState<DealsQuote | null>(null)
+  const dealsQuote = quotedDeals ?? NO_DEALS
   const [selectedReward, setSelectedReward] = useState<CheckoutReward | null>(null)
 
   const [customerName, setCustomerName] = useState('')
@@ -309,11 +315,17 @@ export function useCheckoutState() {
   // shown exactly as the server computed it — the same figure the drawer shows, and the
   // one the order is actually charged against.
   const dealsDiscount = Math.min(dealsQuote.totalDiscount, summary.rowsSubtotal)
-  const displayedDealSaving = dealsDiscount
+  // A cart of loose items has no deal price in its subtotal, so a deal those items complete
+  // is a real deduction with its own line, never the note.
+  const looseCart = deals.length === 0
+  const displayedDealSaving = looseCart ? 0 : dealsDiscount
+  const looseDeals = looseCart ? dealsQuote.applied : []
+  /** The food after every deal saving: what each other discount is worked out on. */
+  const food = Math.round((summary.displaySubtotal - (looseCart ? dealsDiscount : 0)) * 100) / 100
 
   const dealsBlocked = dealsQuote.totalDiscount > 0
   const activeReward = dealsBlocked ? null : selectedReward
-  const rewardDiscount = rewardDiscountAmount(activeReward, summary.displaySubtotal)
+  const rewardDiscount = rewardDiscountAmount(activeReward, food)
   const baseDeliveryFee = zone ? Number(zone.delivery_fee) : 0
   const freeDeliveryApplied = !isPickup && (
     activeReward?.discount_type === 'free_delivery' || !!(
@@ -341,7 +353,7 @@ export function useCheckoutState() {
   const voucherWorth = voucher.quote ? voucher.quote.discountPence / 100 : 0
   const voucherOnFee = voucher.quote?.appliesTo === 'delivery'
   const capped = capFoodDiscounts({
-    food: summary.displaySubtotal,
+    food,
     promo: promoDiscount,
     // A reward replaces the flash deal, as it does in /api/checkout.
     flash: autoPromo && !activeReward ? autoPromo.discount_amount : 0,
@@ -352,7 +364,7 @@ export function useCheckoutState() {
   const voucherDiscount = voucherOnFee ? Math.min(voucherWorth, deliveryFee) : capped.voucher
 
   const total = checkoutTotal({
-    displaySubtotal: summary.displaySubtotal,
+    displaySubtotal: food,
     dealsSaving: dealsDiscount,
     promoDiscount,
     autoDiscount,
@@ -363,18 +375,19 @@ export function useCheckoutState() {
 
   // ── Voucher / flash deal / deals quote ──────────────────────────────────────
   useEffect(() => {
-    if (summary.displaySubtotal <= 0) return
+    if (!quotedDeals || food <= 0) return
     let stale = false
     // Priced by the server on the deal prices shown, with the lookup /api/checkout charges from.
-    fetch(`/api/auto-apply?subtotal=${summary.displaySubtotal.toFixed(2)}`)
+    fetch(`/api/auto-apply?subtotal=${food.toFixed(2)}`)
       .then((r) => r.json())
       .then((data) => { if (!stale) setAutoPromo(data.promo ?? null) })
       .catch(() => {})
     return () => { stale = true }
-  }, [summary.displaySubtotal])
+  }, [quotedDeals, food])
 
   useEffect(() => {
     if (cartItems.length === 0) return
+    let stale = false
     let pins: { item_ids: string[]; price: number }[] = []
     try {
       pins = JSON.parse(sessionStorage.getItem('pendingPins') ?? '[]')
@@ -389,12 +402,14 @@ export function useCheckoutState() {
       body: JSON.stringify({
         items: cartItems.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
         pins,
+        match_loose: deals.length === 0,
       }),
     })
-      .then((r) => r.json())
-      .then((data) => setDealsQuote(data as DealsQuote))
-      .catch(() => {})
-  }, [cartItems])
+      .then((r) => (r.ok ? r.json() : NO_DEALS))
+      .catch(() => NO_DEALS)
+      .then((data) => { if (!stale) setQuotedDeals(data as DealsQuote) })
+    return () => { stale = true }
+  }, [cartItems, deals])
 
   // ── Schedule slots ──────────────────────────────────────────────────────────
   // Derived from the store hours, so a memo rather than an effect: the only
@@ -501,11 +516,12 @@ export function useCheckoutState() {
   async function handleApplyPromo() {
     const code = promoCode.trim().toUpperCase()
     if (!code) return
+    if (!quotedDeals) { setPromoError(DEALS_PENDING); return }
     setPromoLoading(true)
     setPromoError(null)
     setPromoApplied(null)
     try {
-      const res = await fetch(`/api/promotions?code=${encodeURIComponent(code)}&subtotal=${summary.displaySubtotal.toFixed(2)}`)
+      const res = await fetch(`/api/promotions?code=${encodeURIComponent(code)}&subtotal=${food.toFixed(2)}`)
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Invalid promo code')
       setPromoApplied(data as AppliedPromo)
@@ -539,6 +555,7 @@ export function useCheckoutState() {
       return null
     }
 
+    if (!quotedDeals) { setSubmitError(DEALS_PENDING); return null }
     if (voucher.checking) { setSubmitError('Checking your voucher. Please try again in a moment.'); return null }
 
     const fullAddress = isPickup
@@ -580,7 +597,7 @@ export function useCheckoutState() {
     subtotal, displaySubtotal: summary.displaySubtotal, total,
     promoApplied, promoDiscount, autoPromo, autoDiscount,
     dealSaving: summary.dealSaving, dealsQuote, dealsBlocked,
-    activeReward, rewardDiscount, dealsDiscount, displayedDealSaving,
+    activeReward, rewardDiscount, dealsDiscount, displayedDealSaving, looseDeals,
     deliveryFee, baseDeliveryFee, freeDeliveryApplied,
     // fulfillment
     isPickup, fulfillmentMode, setFulfillmentMode,

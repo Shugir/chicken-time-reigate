@@ -79,6 +79,7 @@ import { POST as checkout } from '@/app/api/checkout/route'
 import { POST as validate } from '@/app/api/vouchers/validate/route'
 import { GET as autoApply } from '@/app/api/auto-apply/route'
 import { GET as previewPromo } from '@/app/api/promotions/route'
+import { POST as quoteDeals } from '@/app/api/deals/quote/route'
 import { capFoodDiscounts, checkoutTotal } from '@/components/checkout/checkout-total'
 
 const line = (over: Row = {}) => ({ menu_item_id: 'item-1', name: 'Wings', price: 10, quantity: 2, totalPrice: 20, extras: [], removals: [], ...over })
@@ -341,10 +342,37 @@ describe('POST /api/checkout on a meal-deal basket', () => {
     expect(order).toMatchObject({ total_amount: 3, discount_applied: 12 })
   })
 
-  it('still honours a code previewed on menu prices when the deal was found from loose items', async () => {
-    // The page shows no deal here, so it previewed the code on £20.
-    promoRow = { ...tenPercent, min_order_amount: 15 }
-    expect((await checkout(request({ voucher_code: undefined, promo_code: 'SAVE10' }))).status).toBe(200)
-    expect(order).toMatchObject({ total_amount: 11, discount_applied: 2 })
+  describe('found from loose items', () => {
+    const quote = async (over: Row = {}) => (await quoteDeals(new NextRequest('http://x/', {
+      method: 'POST', body: JSON.stringify({ items: [{ menu_item_id: 'item-1', quantity: 2 }], pins: [], match_loose: true, ...over }),
+    }))).json()
+
+    it('shows the saving checkout takes off, and prices codes and flash deals after it', async () => {
+      for (const [promo, flash, total] of [
+        [null, null, 13],
+        [tenPercent, null, 12],
+        [null, tenPercent, 12],
+        [{ ...tenPercent, min_order_amount: 15 }, null, 13],
+      ] as [Row | null, Row | null, number][]) {
+        promoRow = promo ?? {}; flashDeals = flash ? [{ code: 'FLASH10', ...flash }] : []
+        const promo_code = promo ? 'SAVE10' : undefined
+        const { applied, totalDiscount } = await quote()
+        expect(applied).toEqual([expect.objectContaining({ name: 'Deal 01', savings: 10 })])
+        expect((await checkout(request({ voucher_code: undefined, promo_code }))).status).toBe(200)
+        expect([order!.total_amount, await shownFor(20 - totalDiscount, promo_code)]).toEqual([total, total])
+      }
+    })
+
+    it('shows nothing for a deal checkout would not apply', async () => {
+      deals[0].available_until = '2020-01-01T00:00:00Z'
+      expect(await quote()).toMatchObject({ applied: [], totalDiscount: 0 })
+      expect((await checkout(request({ voucher_code: undefined }))).status).toBe(200)
+      expect(order).toMatchObject({ total_amount: 23 })
+    })
+
+    it('leaves a cart with deal boxes to the prices of its boxes', async () => {
+      expect(await quote({ match_loose: false })).toMatchObject({ applied: [], totalDiscount: 0 })
+      expect(await quote({ pins: [{ item_ids: ['item-1', 'item-1'], price: 12 }] })).toMatchObject({ applied: [], totalDiscount: 8 })
+    })
   })
 })

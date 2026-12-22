@@ -46,9 +46,7 @@ export async function readVoucherBasket(
   const promoCode = text(body.promo_code)
   const rewardId = text(body.reward_promotion_id)
   const food = basket.subtotal - basket.dealsDiscountValue
-  const { promoDiscount, flash } = await loadPromotions({
-    shownFood: basket.shownFood, food, promoCode, hasReward: Boolean(rewardId),
-  })
+  const { promoDiscount, flash } = await loadPromotions({ food, promoCode, hasReward: Boolean(rewardId) })
 
   return {
     ok: true,

@@ -235,7 +235,7 @@ export async function POST(request: NextRequest) {
     let effectiveDeliveryFee = rewardFreeDelivery ? 0 : serverDeliveryFee.fee
 
     const { promoDiscount: discountAmount, flash } = await loadPromotions({
-      shownFood: basket.shownFood, food: subtotal - dealsDiscountValue, promoCode: promo_code, hasReward: Boolean(reward_promotion_id),
+      food: subtotal - dealsDiscountValue, promoCode: promo_code, hasReward: Boolean(reward_promotion_id),
     })
     const flashDiscount = flash?.discount_amount ?? 0
 

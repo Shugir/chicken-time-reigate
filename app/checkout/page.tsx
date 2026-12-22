@@ -171,6 +171,7 @@ export default function CheckoutPage() {
               rewardDiscount={s.rewardDiscount}
               voucher={s.voucher.quote && { title: s.voucher.quote.title, discount: s.voucherDiscount }}
               dealSaving={s.displayedDealSaving}
+              looseDeals={s.looseDeals}
               total={s.total}
               confirmDetails={s.confirmDetails}
               confirmDetailsError={s.confirmDetailsError}
