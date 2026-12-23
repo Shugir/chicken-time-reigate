@@ -471,6 +471,17 @@ describe('POST /api/checkout on a meal-deal basket', () => {
       }
     })
 
+    it('previews a voucher on the food left, and Stripe charges the total shown', async () => {
+      const { totalDiscount } = await quote()
+      const preview = await (await validate(request({}))).json()
+      expect((await checkout(request({}))).status).toBe(200)
+      const lines = session!.line_items as { quantity: number; price_data: { unit_amount: number } }[]
+      const stripePence = lines.reduce((sum, l) => sum + l.quantity * l.price_data.unit_amount, 0) - (coupon!.amount_off as number)
+      const shown = 20 - totalDiscount - preview.discountPence / 100 + 3
+      // £20 of food, £10 off with the deal, £5 off with the voucher, £3 delivery.
+      expect([shown, order!.total_amount, stripePence]).toEqual([8, 8, 800])
+    })
+
     it('shows nothing for a deal checkout would not apply', async () => {
       deals[0].available_until = '2020-01-01T00:00:00Z'
       expect(await quote()).toMatchObject({ applied: [], totalDiscount: 0 })
