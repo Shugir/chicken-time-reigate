@@ -14,6 +14,7 @@ import { voucherAddressKey, voucherPhoneKey } from '@/lib/vouchers/identity'
 import { formatVoucherCode } from '@/lib/vouchers/code'
 import { refusalResponse } from '@/lib/vouchers/refusals'
 import { releaseVoucher, VOUCHER_METADATA_KEY } from '@/lib/vouchers/lifecycle'
+import { returnReward } from '@/lib/loyalty/award'
 import { holdVoucher, quoteVoucher, voucherSourceOf, VOUCHER_SESSION_MINUTES, type VoucherQuote } from '@/lib/vouchers/checkout'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -29,6 +30,7 @@ const FREE_ITEM_NOTE = 'Free reward item'
 export async function POST(request: NextRequest) {
   // The order whose voucher is on hold, until a payment page exists to settle it.
   let heldOrderId: string | null = null
+  let rewardOrderId: string | null = null
   try {
     // Detect logged-in user to link order to their account
     const supabaseClient = createServerClient(
@@ -451,6 +453,7 @@ export async function POST(request: NextRequest) {
       }
 
       rewardPointsSpent = (redeemed as { points_spent: number }).points_spent
+      rewardOrderId = order.id
     }
 
     // Loyalty: the points this order will earn, credited by awardOrderPoints once it is
@@ -526,14 +529,16 @@ export async function POST(request: NextRequest) {
       ...(stripeCouponId && { discounts: [{ coupon: stripeCouponId }] }),
       ...(manualCapture && { payment_intent_data: { capture_method: 'manual' as const } }),
       metadata: { orderId: order.id, ...(postcode && { postcode }), ...(promo_code && { promo_code }), ...(voucher && { [VOUCHER_METADATA_KEY]: voucher.code }) },
-      // Sessions last 24 hours by default; this one must close before its voucher hold does.
-      ...(voucher && { expires_at: Math.floor(Date.now() / 1000) + VOUCHER_SESSION_MINUTES * 60 }),
+      // Sessions last 24 hours by default. This one must close before its voucher hold does,
+      // and a reward spent on an unpaid order only comes back once the page has closed.
+      ...((voucher || rewardOrderId) && { expires_at: Math.floor(Date.now() / 1000) + VOUCHER_SESSION_MINUTES * 60 }),
       success_url: `${origin}/track/${order.id}?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${origin}/order?canceled=true`,
     })
 
-    // The payment page is live: from here the webhook settles the voucher.
+    // The payment page is live: from here the webhook settles the voucher and the reward.
     heldOrderId = null
+    rewardOrderId = null
 
     // Store Stripe session ID for reconciliation. The PaymentIntent may arrive as
     // a bare id, so it is read from the session rather than assumed.
@@ -571,6 +576,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error('Checkout error:', err)
     if (heldOrderId) await releaseVoucher(heldOrderId)
+    if (rewardOrderId) await returnReward(rewardOrderId)
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 },

@@ -1,7 +1,8 @@
 // Points are worked out at checkout and stored on the order, then given here once the money
 // is taken: at payment with auto-accept, otherwise when the kitchen accepts.
-// A refund takes them back.
+// A refund takes them back. A reward spent on a checkout nobody paid for is returned.
 
+import { ABANDONED_STATUS } from '@/lib/admin/pipeline'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 /**
@@ -78,5 +79,55 @@ export async function takeBackPoints(orderId: string, refundId: string): Promise
     }
   } catch (err) {
     console.error('Loyalty points could not be taken back', orderId, refundId, err)
+  }
+}
+
+/**
+ * Gives back the reward spent on an order that was never paid for: its points, and the right
+ * to redeem it again. An order that has been paid is left alone.
+ *
+ * Safe to repeat: the ledger row takes the order's own id, so the points return once. False
+ * means it did not finish and the caller should have it retried.
+ */
+export async function returnReward(orderId: string): Promise<boolean> {
+  try {
+    const { data: spent, error } = await supabaseAdmin
+      .from('loyalty_transactions').select('user_id, points').eq('order_id', orderId).eq('type', 'reward_redeem').maybeSingle()
+    if (error) throw new Error(error.message)
+    if (!spent) return true
+
+    const { data: order, error: orderError } = await supabaseAdmin
+      .from('orders').select('status').eq('id', orderId).maybeSingle()
+    if (orderError) throw new Error(orderError.message)
+    if (order?.status !== ABANDONED_STATUS) return true
+
+    const points = -spent.points
+    if (points > 0) {
+      const { error: insertError } = await supabaseAdmin.from('loyalty_transactions').insert({
+        id: orderId, user_id: spent.user_id, order_id: orderId, points, type: 'admin_credit', note: 'Reward returned: order not paid',
+      })
+      if (insertError && insertError.code !== '23505') throw new Error(insertError.message)
+      if (!insertError) {
+        // The reverse of the debit in redeem_reward. adjust_loyalty would also add these to
+        // the lifetime total and could raise the customer's tier.
+        const { error: creditError } = await supabaseAdmin.rpc('redeem_loyalty_points', { uid: spent.user_id, cost: -points })
+        if (creditError) {
+          await supabaseAdmin.from('loyalty_transactions').delete().eq('id', orderId)
+          throw new Error(creditError.message)
+        }
+      }
+    }
+
+    // redeem_reward refuses a reward that has a used row. One that cost nothing had been
+    // unlocked and paid for earlier, so it goes back to unlocked.
+    const rewards = supabaseAdmin.from('unlocked_rewards')
+    const { error: rewardError } = await (points > 0
+      ? rewards.delete().eq('order_id', orderId)
+      : rewards.update({ used_at: null, order_id: null }).eq('order_id', orderId))
+    if (rewardError) throw new Error(rewardError.message)
+    return true
+  } catch (err) {
+    console.error('Reward could not be returned', orderId, err)
+    return false
   }
 }

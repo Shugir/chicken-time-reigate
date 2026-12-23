@@ -30,6 +30,8 @@ let dealRows: Record<string, unknown>[]
 let orderUpdates: Record<string, unknown>[]
 let loyaltyTxns: Record<string, unknown>[]
 let stripeSessionCreated = false
+let stripeDown = false
+let sessionParams: Record<string, unknown> = {}
 let currentTierId: string | null = null
 let tiers: Record<string, { multiplier: number }> = {}
 let maintenanceMode = false
@@ -43,7 +45,9 @@ vi.mock('stripe', () => ({
     coupons = { create: async () => ({ id: 'coupon_1' }) }
     checkout = {
       sessions: {
-        create: async () => {
+        create: async (params: Record<string, unknown>) => {
+          if (stripeDown) throw new Error('Stripe is down')
+          sessionParams = params
           stripeSessionCreated = true
           return { id: 'cs_1', url: 'https://stripe.test/cs_1' }
         },
@@ -51,6 +55,9 @@ vi.mock('stripe', () => ({
     }
   },
 }))
+
+const returnReward = vi.fn(async () => true)
+vi.mock('@/lib/loyalty/award', () => ({ returnReward: (...a: unknown[]) => returnReward(...(a as [])) }))
 
 vi.mock('@/lib/email', () => ({ sendOrderConfirmedEmail: vi.fn() }))
 
@@ -201,6 +208,8 @@ const makeReward = (over: Partial<RewardRow> = {}): RewardRow => ({
 })
 
 function resetFixtures() {
+  stripeDown = false
+  returnReward.mockClear()
   balance = 1000
   rewards = { 'reward-1': makeReward() }
   promoCodes = { SAVE5: { discount_type: 'flat', discount_value: 5, min_order_amount: 0 } }
@@ -251,6 +260,23 @@ describe('POST /api/checkout — reward redemption', () => {
     expect(insertedOrder!.total_amount).toBe(20)  // subtotal 20, delivery 3 waived
     expect(balance).toBe(500)  // 1000 - 500 reward cost; earned points wait for payment
     expect(stripeSessionCreated).toBe(true)
+  })
+
+  it('gives the reward back when the payment page cannot be created', async () => {
+    stripeDown = true
+    expect((await POST(checkoutRequest({ reward_promotion_id: 'reward-1' }))).status).toBe(500)
+    expect(returnReward.mock.calls).toEqual([[`order-${orderSeq}`]])
+  })
+
+  it('closes the payment page within the hour, so an unused reward soon comes back', async () => {
+    await POST(checkoutRequest({ reward_promotion_id: 'reward-1' }))
+    const minutes = (sessionParams.expires_at as number) / 60 - Date.now() / 60_000
+    // Stripe refuses anything under 30 minutes.
+    expect(minutes).toBeGreaterThan(30)
+    expect(minutes).toBeLessThan(60)
+    expect(returnReward).not.toHaveBeenCalled()
+    await POST(checkoutRequest({}))
+    expect(sessionParams).not.toHaveProperty('expires_at')
   })
 
   it('applies a percentage reward against the subtotal', async () => {

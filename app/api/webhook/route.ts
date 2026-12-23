@@ -4,6 +4,7 @@ import Stripe from 'stripe'
 import { type PaidSession } from '@/lib/kitchen/webhook-transition'
 import { isAuthorisedSession } from '@/lib/checkout/confirmation'
 import { markPaid } from '@/lib/checkout/confirmation-email'
+import { returnReward } from '@/lib/loyalty/award'
 import { retrieveCheckoutSession } from '@/lib/kitchen/stripe-adapter'
 import { commitVoucherForSession, releaseVoucherForSession } from '@/lib/vouchers/lifecycle'
 
@@ -57,8 +58,13 @@ export async function POST(req: Request) {
     }
   } else if (event.type === 'checkout.session.expired') {
     // Abandoned or timed out: free the voucher now rather than when its hold lapses.
-    if (!(await releaseVoucherForSession(event.data.object as unknown as PaidSession))) {
+    const session = event.data.object as unknown as PaidSession
+    if (!(await releaseVoucherForSession(session))) {
       return NextResponse.json({ error: 'Voucher release failed' }, { status: 500 })
+    }
+    const orderId = session.metadata?.orderId
+    if (orderId && !(await returnReward(orderId))) {
+      return NextResponse.json({ error: 'Reward return failed' }, { status: 500 })
     }
   }
 
