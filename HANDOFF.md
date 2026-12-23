@@ -1,5 +1,12 @@
 STATUS: IN PROGRESS
 
+## Google Business Profile menu sync (2026-12-23), pushed, switched off until the keys are set
+- Saving a menu item, category or Price Booster replaces the profile's own menu through `PATCH mybusiness.googleapis.com/v4/{location}/foodMenus`. `/api/cron/google-menu` (daily, `vercel.json`) catches up by-day boosts and failed pushes. Sold-out items and hidden categories are left out; an empty menu is never sent.
+- Off until these are set in Vercel production: `GOOGLE_BUSINESS_CLIENT_ID`, `GOOGLE_BUSINESS_CLIENT_SECRET`, `GOOGLE_BUSINESS_REFRESH_TOKEN`, `GOOGLE_BUSINESS_LOCATION` (`accounts/N/locations/N`), `CRON_SECRET`.
+- Blocked on Google: API access needs a profile verified for 60 days, and the owner verified a few days before 2026-12-23. Request not sent. Cloud project `chicken-time-menu-sync` (number 595548627013) exists. Form: https://support.google.com/business/workflow/16726127. Never run against the real API.
+- The profile's own menu holds 21 hand-entered items; the owner wants no more manual entry. The first sync replaces them.
+- Code: `lib/seo/google-food-menu.ts`, `lib/seo/google-food-menu-server.ts`.
+
 ## Combined master: vouchers, checkout pricing and customer write locks (2026-12-23), local only, not pushed
 - Merged `claude/vigilant-elbakyan-9ca8e1` (which contains `claude/wizardly-boyd-9e7f13`) and `claude/nice-meninsky-88bbb7` into master.
 - Prod needs seven migrations, in filename order, before this code is deployed: the list is in the pre-go-live checklist in the vouchers spec.
