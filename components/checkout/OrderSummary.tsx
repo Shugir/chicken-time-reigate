@@ -67,6 +67,7 @@ export function OrderSummary({
   activeReward,
   rewardDiscount,
   dealSaving,
+  looseDeals,
   total,
   confirmDetails,
   confirmDetailsError,
@@ -91,6 +92,8 @@ export function OrderSummary({
   rewardDiscount: number
   /** The one canonical saving, the same figure the cart drawer shows. */
   dealSaving: number
+  /** Deals the loose items complete. The subtotal is before these, so they are deducted. */
+  looseDeals: { deal_id: string; name: string; savings: number }[]
   total: number
   confirmDetails: boolean
   confirmDetailsError: boolean
@@ -148,6 +151,13 @@ export function OrderSummary({
           <span>Subtotal</span>
           <span className="tabular-nums">{money(summary.displaySubtotal)}</span>
         </div>
+
+        {looseDeals.map((deal, i) => (
+          <div key={`${deal.deal_id}-${i}`} className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+            <span className="truncate pr-2">Deal: {deal.name}</span>
+            <span className="shrink-0 tabular-nums">−{money(deal.savings)}</span>
+          </div>
+        ))}
 
         {promoDiscount > 0 && (
           <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">

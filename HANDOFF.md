@@ -1,5 +1,9 @@
 STATUS: IN PROGRESS
 
+## Checkout shows deals that loose items complete (2026-12-23), pushed
+- `/api/deals/quote` accepts `match_loose` and matches loose items against the live deals, as `/api/checkout` already did. The page lists each deal as a deduction.
+- This is the part of local `7974ae49` that works without the voucher code. When local `master` is merged, keep the `7974ae49` version of any conflict.
+
 ## Google promotions feed (2026-12-23), pushed
 - `/feeds/google-promotions.xml` lists live bundle deals as Google promotions on their main menu item, because checkout takes the deal saving off when the items are added separately. The saving comes from `matchDeals`.
 - The product feed now holds the menu plus only the deals that cannot be a promotion: items not sold on the menu, a saving under 5% (and under £4), or a title over 60 characters.

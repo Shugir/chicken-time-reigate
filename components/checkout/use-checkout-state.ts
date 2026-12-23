@@ -63,6 +63,7 @@ export interface AppliedPromo {  code: string
 }
 
 export interface DealsQuote {
+  /** Deals the server found from loose items. Empty for a cart with deal cards. */
   applied: { deal_id: string; name: string; savings: number }[]
   totalDiscount: number
   /** The menu rows behind those totals, so the saving can be reached without a second call. */
@@ -310,7 +311,11 @@ export function useCheckoutState() {
   // shown exactly as the server computed it — the same figure the drawer shows, and the
   // one the order is actually charged against.
   const dealsDiscount = Math.min(dealsQuote.totalDiscount, summary.rowsSubtotal)
-  const displayedDealSaving = dealsDiscount
+  // A cart of loose items has no deal price in its subtotal, so a deal those items complete
+  // is a real deduction with its own line, never the note.
+  const looseCart = deals.length === 0
+  const displayedDealSaving = looseCart ? 0 : dealsDiscount
+  const looseDeals = looseCart ? dealsQuote.applied : []
 
   const dealsBlocked = dealsQuote.totalDiscount > 0
   const activeReward = dealsBlocked ? null : selectedReward
@@ -328,7 +333,7 @@ export function useCheckoutState() {
   const promoDiscount = promoApplied ? promoApplied.discount_amount : 0
 
   const total = checkoutTotal({
-    displaySubtotal: summary.displaySubtotal,
+    displaySubtotal: summary.displaySubtotal - (looseCart ? dealsDiscount : 0),
     dealsSaving: dealsDiscount,
     promoDiscount,
     autoDiscount,
@@ -368,12 +373,13 @@ export function useCheckoutState() {
       body: JSON.stringify({
         items: cartItems.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
         pins,
+        match_loose: deals.length === 0,
       }),
     })
       .then((r) => r.json())
       .then((data) => setDealsQuote(data as DealsQuote))
       .catch(() => {})
-  }, [cartItems])
+  }, [cartItems, deals])
 
   // ── Schedule slots ──────────────────────────────────────────────────────────
   // Derived from the store hours, so a memo rather than an effect: the only
@@ -554,7 +560,7 @@ export function useCheckoutState() {
     subtotal, displaySubtotal: summary.displaySubtotal, total,
     promoApplied, promoDiscount, autoPromo, autoDiscount,
     dealSaving: summary.dealSaving, dealsQuote, dealsBlocked,
-    activeReward, rewardDiscount, dealsDiscount, displayedDealSaving,
+    activeReward, rewardDiscount, dealsDiscount, displayedDealSaving, looseDeals,
     deliveryFee, baseDeliveryFee, freeDeliveryApplied,
     // fulfillment
     isPickup, fulfillmentMode, setFulfillmentMode,

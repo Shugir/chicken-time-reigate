@@ -196,4 +196,27 @@ test.describe('Checkout', () => {
     await page.goto('/checkout')
     await expect(page.locator('input#promo-code')).toHaveValue('PATTU2026', { timeout: 20_000 })
   })
+
+  test('takes off a deal the loose items complete', async ({ page }) => {
+    const answer = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    await page.route('**/api/store-settings', (route) => route.fulfill(answer({ is_open: true, isCurrentlyOpen: true })))
+    await page.route('**/api/auto-apply**', (route) => route.fulfill(answer({ promo: null })))
+    await page.route('**/api/deals/quote', (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({ match_loose: true })
+      return route.fulfill(answer({ applied: [{ deal_id: 'd1', name: 'BOGO Meals', savings: 10 }], totalDiscount: 10 }))
+    })
+    await page.addInitScript(() => sessionStorage.setItem('pendingCart', JSON.stringify([
+      { menu_item_id: 'item-1', name: 'Chicken Meal', price: 10, quantity: 2, totalPrice: 20, extras: [], removals: [] },
+    ])))
+    await page.goto('/checkout')
+    await page.getByRole('radio', { name: 'Collection' }).click()
+
+    await expect(page.getByText('Deal: BOGO Meals')).toBeVisible()
+    await expect(page.getByText('−£10.00')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pay £10.00' })).toBeVisible()
+    // It is a deduction here, so it is not repeated as a note.
+    await expect(page.getByText(/you're saving/i)).toHaveCount(0)
+    await expectNoOverflow(page, 'loose-item deal')
+    await page.screenshot({ path: `e2e/__screenshots__/checkout-loose-deal-${page.viewportSize()!.width}.png`, fullPage: true })
+  })
 })
