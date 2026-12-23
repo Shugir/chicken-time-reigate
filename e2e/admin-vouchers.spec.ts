@@ -39,9 +39,11 @@ const booklet = (over: Body = {}) => ({
   id: uuid(8), title: 'Winter booklet', subtitle: null, headline_savings_text: 'WORTH £18', theme_key: 'brand_red', footer_terms: null, is_active: true, batches: 0,
   slots: [{ campaign_id: uuid(1), label: 'WEEK 1', start_offset_days: 0, duration_days: 7 }, { campaign_id: uuid(2), label: 'WEEK 2', start_offset_days: 7, duration_days: 7 }], ...over,
 })
+/** Like the shop's own logo: wide, and part of it white. */
+const LOGO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="80" font-family="Arial" font-weight="900" font-size="76"><text y="66" fill="#e4002b" textLength="470">CHICKEN</text><text x="490" y="66" fill="#fff" textLength="210">TIME</text></svg>')}`
 /** What the print API answers: `count` booklets of `each` vouchers. */
 const printJob = (count: number, each: number) => ({
-  name: 'Winter leaflets', leftOut: 1, shop: { address: '12 High Street, Reigate RH2 9AY', phone: '01737 123456', logoUrl: null },
+  name: 'Winter leaflets', leftOut: 1, shop: { address: '12 High Street, Reigate RH2 9AY', phone: '01737 123456', logoUrl: LOGO },
   sheets: Array.from({ length: count }, (_, i) => ({
     cover: { title: 'Winter booklet', subtitle: 'A little thank you', headline_savings_text: 'WORTH £18', theme_key: 'brand_red', footer_terms: null },
     firstName: i === 0 ? 'Jane' : null, perSheet: each,
@@ -479,13 +481,16 @@ test.describe('Voucher admin', () => {
         const strips = [...document.querySelectorAll('.vs-strip')]
         return {
           sheet: mm(document.querySelector('.voucher-sheet')!), qr: mm(document.querySelector('.vs-qr svg path')!), band: getComputedStyle(document.querySelector('.vs-band')!).backgroundColor,
+          logoBox: getComputedStyle(document.querySelector('.vs-logo')!).backgroundColor, logo: mm(document.querySelector('.vs-logo img')!),
           cutOff: strips.filter((s) => ![...s.querySelectorAll('.vs-offer, .vs-qr')].every((el) => inside(el, s))).length,
           feet: [...document.querySelectorAll('.vs-foot')].every((f) => inside(f, f.closest('.voucher-page')!)),
         }
       })
       expect(sizes.sheet).toBeCloseTo(148, 0)
       expect(sizes.qr).toBeCloseTo(26, 0)
-      expect(sizes).toMatchObject({ band: 'rgb(198, 0, 37)', cutOff: 0, feet: true })
+      // Dark, as on the site, so the white half of the logo shows.
+      expect(sizes.logo).toBeCloseTo(40, 0)
+      expect(sizes).toMatchObject({ logoBox: 'rgb(17, 17, 17)', band: 'rgb(198, 0, 37)', cutOff: 0, feet: true })
       await page.emulateMedia({ media: null })
     }
     await paperCheck(3, 148, 210)

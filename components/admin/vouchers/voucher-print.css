@@ -27,8 +27,9 @@
 .voucher-sheet p, .voucher-sheet h2 { overflow-wrap: anywhere; }
 
 .vs-band { display: flex; align-items: center; gap: calc(var(--mm) * 4); min-height: calc(var(--mm) * 28); padding: calc(var(--mm) * 3); color: #fff; background-color: var(--band); border-radius: calc(var(--mm) * 2); }
-.vs-logo { display: grid; place-items: center; flex: none; width: calc(var(--mm) * 24); height: calc(var(--mm) * 22); padding: calc(var(--mm) * 1); background-color: #fff; border-radius: calc(var(--mm) * 1.5); }
-.vs-logo img { max-width: 100%; max-height: calc(var(--mm) * 20); object-fit: contain; }
+/* Dark like the site and the emails, because the shop's logo is partly white. */
+.vs-logo { display: grid; place-items: center; flex: none; padding: calc(var(--mm) * 2); background-color: #111; border-radius: calc(var(--mm) * 1.5); }
+.vs-logo img { max-width: calc(var(--mm) * 40); max-height: calc(var(--mm) * 20); object-fit: contain; }
 .vs-title { font-size: calc(var(--mm) * 6.4); font-weight: 900; line-height: 1.08; }
 .vs-title-long { font-size: calc(var(--mm) * 5); }
 .vs-for { font-weight: 700; }
@@ -70,6 +71,6 @@
   .voucher-print .voucher-page-a5 { page: voucher-a5; }
   .voucher-print .voucher-page-a4 { page: voucher-a4; }
   .voucher-print .vs-band { background-color: var(--band) !important; }
-  .voucher-print .vs-badge { background-color: #111 !important; }
-  .voucher-print :is(.vs-logo, .vs-headline, .vs-scissors, .vs-qr) { background-color: #fff !important; }
+  .voucher-print :is(.vs-logo, .vs-badge) { background-color: #111 !important; }
+  .voucher-print :is(.vs-headline, .vs-scissors, .vs-qr) { background-color: #fff !important; }
 }
