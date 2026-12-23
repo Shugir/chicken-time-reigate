@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import toast from 'react-hot-toast'
-import { Gift, Loader2, Pencil, Plus, Send, Trash2 } from 'lucide-react'
+import { Gift, Loader2, Pencil, Plus, Send } from 'lucide-react'
 import { inputClass, StatusBadge, Switch } from '@/components/admin/settings/settings-ui'
 import { OFFER_TYPES, pounds, ruleSummary, type Campaign } from '@/lib/vouchers/campaign'
 import { CampaignEditor } from './CampaignEditor'
-import { Alert, api, ConfirmDialog, dangerButton, Empty, messageOf, plural, primaryButton, quietButton, Skeleton } from './shared'
+import { DeleteButton, DeleteDialog, type Deleting } from './DeleteDialog'
+import { Alert, api, Empty, messageOf, plural, primaryButton, quietButton, Skeleton } from './shared'
 
 export interface Catalogue {
   deals: { id: string; name: string; price: number | string; is_active: boolean }[]
@@ -26,16 +27,18 @@ function offerText(c: Campaign, { deals, items }: Catalogue): string {
   }
 }
 
-export function CampaignsTab({ campaigns, catalogue, error, signupDays, reload, onIssue }: {
+export function CampaignsTab({ campaigns, catalogue, error, signupDays, reload, onIssue, canDelete, onDeleted }: {
   campaigns: Campaign[] | null
   catalogue: Catalogue
   error: string
   signupDays: number
   reload: () => Promise<void>
   onIssue: (campaignId: string) => void
+  canDelete: boolean
+  onDeleted: () => Promise<void>
 }) {
   const [editing, setEditing] = useState<Campaign | 'new' | null>(null)
-  const [deleting, setDeleting] = useState<Campaign | null>(null)
+  const [deleting, setDeleting] = useState<Deleting | null>(null)
   const [busyId, setBusyId] = useState('')
 
   if (editing) {
@@ -87,19 +90,14 @@ export function CampaignsTab({ campaigns, catalogue, error, signupDays, reload, 
               <div className="mt-auto flex flex-wrap gap-2 pt-4">
                 <button type="button" className={quietButton} onClick={() => onIssue(c.id)} disabled={!c.is_active} aria-label={`Issue codes for ${c.name}`}><Send className="h-4 w-4" aria-hidden="true" />Issue codes</button>
                 <button type="button" className={quietButton} onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}><Pencil className="h-4 w-4" aria-hidden="true" />Edit</button>
-                {c.issued === 0 && <button type="button" className={dangerButton} onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}><Trash2 className="h-4 w-4" aria-hidden="true" />Delete</button>}
+                {canDelete && <DeleteButton name={c.name} onClick={() => setDeleting({ kind: 'campaign', ref: c.id, name: c.name })} />}
               </div>
             </li>
           ))}
         </ul>
       )}
 
-      {deleting && (
-        <ConfirmDialog title={`Delete ${deleting.name}?`} confirmLabel="Delete campaign" onClose={() => setDeleting(null)}
-          onConfirm={async () => { await api(`campaigns/${deleting.id}`, 'DELETE'); toast.success('Campaign deleted'); await reload() }}>
-          <p>No codes have been issued from it. This cannot be undone.</p>
-        </ConfirmDialog>
-      )}
+      {deleting && <DeleteDialog target={deleting} onDeleted={onDeleted} onClose={() => setDeleting(null)} />}
     </div>
   )
 }

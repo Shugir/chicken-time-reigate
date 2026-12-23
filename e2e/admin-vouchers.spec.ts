@@ -5,9 +5,8 @@ import { test, expect, type Page, type Route } from '@playwright/test'
  * analytics and the code inspector.
  *
  * The access checks hit the real routes. Everything else stubs them with the shapes they
- * really return, because issued vouchers cannot be deleted and would pile up in the local
- * database. The routes are covered by lib/vouchers/*.test.ts and the database functions by
- * supabase/tests/voucher_admin.sql and voucher_booklets.sql.
+ * really return, so that they leave nothing behind in the local database. The routes are covered by lib/vouchers/*.test.ts and the database functions by
+ * supabase/tests/voucher_admin.sql, voucher_booklets.sql and voucher_deletes.sql.
  */
 
 const EMAIL = process.env.E2E_ADMIN_EMAIL
@@ -62,8 +61,10 @@ const analytics = (over: Body = {}) => ({
 const DEALS = [{ id: uuid(3), name: 'Family Bucket', price: 22.99, is_active: true }, { id: uuid(4), name: 'Single Platter', price: 20.99, is_active: true }]
 const ITEMS = [{ id: uuid(6), name: 'Fries', category: 'sides', price: 2.5, is_available: true }]
 
+const NOTHING_USED = { archived: false, deleted_codes: 0, archived_codes: 0, deleted_batches: 0, archived_batches: 0, booklets: 0, booklets_switched_off: 0 }
+
 /** A stand-in for /api/admin/vouchers that remembers what it was told. */
-async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[]; batches?: Body[]; vouchers?: Body[]; send?: (call: number) => Body } = {}) {
+async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[]; batches?: Body[]; vouchers?: Body[]; preview?: Body; send?: (call: number) => Body } = {}) {
   const state = { campaigns: start.campaigns ?? [campaign()], booklets: start.booklets ?? [], batches: start.batches ?? [batch()], vouchers: start.vouchers ?? [voucher()], calls: [] as { key: string; body: Body }[] }
   let sends = 0
   await page.route('**/api/admin/vouchers/**', async (route: Route) => {
@@ -82,7 +83,12 @@ async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[
     if (key === 'GET booklets') return reply({ booklets: state.booklets })
     if (key === 'POST booklets') { state.booklets.unshift(booklet({ ...body })); return reply({ id: uuid(8) }, 201) }
     if (key.startsWith('PATCH booklets/')) { state.booklets = state.booklets.map((b) => (path.endsWith(String(b.id)) ? { ...b, ...body } : b)); return reply({ id: uuid(8) }) }
-    if (key.startsWith('DELETE booklets/')) { state.booklets = state.booklets.filter((b) => !path.endsWith(String(b.id))); return reply({ deleted: true }) }
+    if (key === 'GET delete-preview') return reply({ ...NOTHING_USED, blocked: null, ...start.preview })
+    if (key.startsWith('DELETE ')) {
+      const keep = (row: Body) => !path.endsWith(String(row.id)) && path !== row.code
+      state.campaigns = state.campaigns.filter(keep); state.booklets = state.booklets.filter(keep); state.batches = state.batches.filter(keep); state.vouchers = state.vouchers.filter(keep)
+      return reply({ ...NOTHING_USED, ...start.preview })
+    }
     if (key === 'GET analytics') return reply(url.searchParams.get('range') === '7d' ? analytics({ total: performance(), top: [] }) : analytics())
     if (path.endsWith('/print')) return reply(printJob(3, 4))
     if (key === 'GET batches') return reply({ batches: state.batches })
@@ -199,9 +205,47 @@ test.describe('Voucher admin', () => {
     await expect(banner).toContainText('FREE FRIES')
     await expect(page.getByRole('list', { name: 'Campaigns' }).getByText('Welcome offer', { exact: true })).toHaveCount(1)
     expect(api.calls.filter((c) => c.key === 'PUT campaigns/signup').map((c) => c.body)).toEqual([{ campaign_id: uuid(2) }])
-    // Issued codes keep a campaign from being deleted.
-    await expect(page.getByRole('button', { name: 'Delete Autumn £5' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Delete Free Fries' })).toBeVisible()
+  })
+
+  test('deletes each kind only after saying what goes and what is archived', async ({ page }) => {
+    const api = await stubApi(page, { booklets: [booklet()], preview: { archived: true, deleted_codes: 238, archived_codes: 12, deleted_batches: 1 } })
+    await page.goto('/admin/vouchers')
+    const remove = async (name: string, kind: string) => {
+      await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toContainText('archived')
+      await shot(page, `delete-${kind}`)
+      await dialog.getByRole('button', { name: `Delete ${kind}` }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByRole('button', { name: `Delete ${name}`, exact: true })).toHaveCount(0)
+    }
+    await page.getByRole('tab', { name: 'Booklets' }).click()
+    await page.getByRole('button', { name: 'Delete Winter booklet' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Delete “Winter booklet”?' })
+    await expect(dialog).toContainText('238 unused codes and 1 batch will be permanently removed')
+    await expect(dialog).toContainText('12 codes used on past orders will be archived, not wiped')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    expect(api.calls.some((c) => c.key.startsWith('DELETE'))).toBe(false)
+    await remove('Winter booklet', 'booklet')
+    await page.getByRole('tab', { name: 'Issue & Batches' }).click()
+    await remove('Spring leaflets', 'batch')
+    await page.getByRole('tab', { name: 'Code Inspector' }).click()
+    await page.getByLabel('Find a voucher').fill('000000000018')
+    await page.getByRole('button', { name: 'Look up' }).click()
+    await remove('0000-0000-0018', 'voucher')
+    await page.getByRole('tab', { name: 'Campaigns' }).click()
+    await remove('Autumn £5', 'campaign')
+    expect(api.calls.filter((c) => c.key.startsWith('DELETE')).map((c) => c.key)).toEqual([
+      `DELETE booklets/${uuid(8)}`, `DELETE batches/${uuid(5)}`, 'DELETE 000000000018', `DELETE campaigns/${uuid(1)}`,
+    ])
+  })
+
+  test('will not delete the live welcome offer', async ({ page }) => {
+    await stubApi(page, { campaigns: [campaign({ is_signup_offer: true })], preview: { blocked: 'signup_offer' } })
+    await page.goto('/admin/vouchers')
+    await page.getByRole('button', { name: 'Delete Autumn £5' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Switch the offer off or choose another campaign')
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Delete campaign' })).toBeDisabled()
   })
 
   test('issues to a customer group and emails them to the end', async ({ page }) => {

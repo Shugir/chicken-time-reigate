@@ -50,7 +50,7 @@ export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: 
 
   const active = campaigns?.filter((c) => c.is_active) ?? []
   // A booklet can go out only while every campaign in it is on.
-  const ready = booklets?.filter((b) => b.is_active && b.slots.every((s) => active.some((c) => c.id === s.campaign_id))) ?? []
+  const ready = booklets?.filter((b) => b.is_active && b.slots.length > 1 && b.slots.every((s) => active.some((c) => c.id === s.campaign_id))) ?? []
   const isBooklet = source.type === 'booklet'
   const campaign = isBooklet ? undefined : active.find((c) => c.id === source.id)
   const booklet = isBooklet ? ready.find((b) => b.id === source.id) : undefined

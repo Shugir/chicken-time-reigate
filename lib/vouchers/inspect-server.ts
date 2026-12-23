@@ -28,7 +28,7 @@ async function withOwners(rows: Omit<InspectedVoucher, 'owner'>[]): Promise<Insp
 }
 
 export async function loadVoucher(code: string): Promise<InspectedVoucher | null> {
-  const { data, error } = await supabaseAdmin.from('vouchers').select(COLUMNS).eq('code', code).maybeSingle()
+  const { data, error } = await supabaseAdmin.from('vouchers').select(COLUMNS).eq('code', code).is('deleted_at', null).maybeSingle()
   if (error) throw error
   return data ? (await withOwners([data as unknown as InspectedVoucher]))[0] : null
 }
@@ -49,7 +49,7 @@ export async function lookUpVouchers(query: string): Promise<{ vouchers: Inspect
     : { data: [], error: null }
   if (spent.error) throw spent.error
 
-  const newest = () => supabaseAdmin.from('vouchers').select(COLUMNS).order('created_at', { ascending: false }).limit(LIMIT)
+  const newest = () => supabaseAdmin.from('vouchers').select(COLUMNS).is('deleted_at', null).order('created_at', { ascending: false }).limit(LIMIT)
   const [owned, used] = await Promise.all([
     customers.length ? newest().in('assigned_user_id', customers.map((c) => c.user_id)) : { data: [], error: null },
     spent.data?.length ? newest().in('id', spent.data.map((r) => r.voucher_id)) : { data: [], error: null },

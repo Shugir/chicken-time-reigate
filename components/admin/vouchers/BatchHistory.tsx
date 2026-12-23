@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { Ban, Download, Loader2, MailCheck, Printer } from 'lucide-react'
 import type { BatchSummary } from '@/lib/vouchers/issuing'
 import { isPrintable } from '@/lib/vouchers/print'
+import { DeleteButton, DeleteDialog, type Deleting } from './DeleteDialog'
 import type { Sending } from './IssueTab'
 import { Alert, api, ConfirmDialog, dangerButton, Empty, Notice, plural, quietButton, Skeleton, ukDay } from './shared'
 
@@ -22,7 +23,7 @@ function emailText(b: BatchSummary): string {
   ].filter(Boolean).join(', ')
 }
 
-export function BatchHistory({ batches, error, notice, sending, reload, onSend, onChanged }: {
+export function BatchHistory({ batches, error, notice, sending, reload, onSend, onChanged, canDelete, onDeleted }: {
   batches: BatchSummary[] | null
   error: string
   notice: string
@@ -30,8 +31,11 @@ export function BatchHistory({ batches, error, notice, sending, reload, onSend, 
   reload: () => Promise<void>
   onSend: (batch: BatchSummary) => void
   onChanged: (batch: BatchSummary) => void
+  canDelete: boolean
+  onDeleted: () => Promise<void>
 }) {
   const [revoking, setRevoking] = useState<BatchSummary | null>(null)
+  const [deleting, setDeleting] = useState<Deleting | null>(null)
   const cell = 'md:px-3 md:py-3 md:align-top'
 
   return (
@@ -79,6 +83,7 @@ export function BatchHistory({ batches, error, notice, sending, reload, onSend, 
                         {isPrintable(b) && <Link className={quietButton} href={`/admin/vouchers/print/${b.id}`} prefetch={false} aria-label={`Print ${b.batch_name} on A5 or A4`}><Printer className="h-4 w-4" aria-hidden="true" />Print A5 / A4</Link>}
                         {b.issued > 0 && <a className={quietButton} href={`/api/admin/vouchers/batches/${b.id}/export`} download aria-label={`Export ${b.batch_name} as CSV`}><Download className="h-4 w-4" aria-hidden="true" />Export CSV</a>}
                         {live > 0 && <button type="button" className={dangerButton} onClick={() => setRevoking(b)} aria-label={`Revoke ${b.batch_name}`}><Ban className="h-4 w-4" aria-hidden="true" />Revoke</button>}
+                        {canDelete && <DeleteButton name={b.batch_name} disabled={sending?.batchId === b.id} onClick={() => setDeleting({ kind: 'batch', ref: b.id, name: b.batch_name })} />}
                       </div>
                     </td>
                   </tr>
@@ -100,6 +105,7 @@ export function BatchHistory({ batches, error, notice, sending, reload, onSend, 
           <p>Orders already placed keep their discount.</p>
         </ConfirmDialog>
       )}
+      {deleting && <DeleteDialog target={deleting} onDeleted={onDeleted} onClose={() => setDeleting(null)} />}
     </section>
   )
 }

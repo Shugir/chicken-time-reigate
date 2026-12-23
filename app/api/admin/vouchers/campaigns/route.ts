@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 /** Every campaign, plus the live deals and items its rules can point at. */
 export const GET = voucherAdminRoute(async () => {
   const [campaigns, deals, items] = await Promise.all([
-    supabaseAdmin.from('voucher_campaigns').select('*, vouchers(count)').order('created_at', { ascending: false }),
+    supabaseAdmin.from('voucher_campaigns').select('*, vouchers(count)').is('deleted_at', null).is('vouchers.deleted_at', null).order('created_at', { ascending: false }),
     supabaseAdmin.from('deals').select('id, name, price, is_active').in('type', [...CATALOG_DEAL_TYPES]).order('name'),
     supabaseAdmin.from('menu_items').select('id, name, category, price, is_available').order('category').order('name'),
   ])

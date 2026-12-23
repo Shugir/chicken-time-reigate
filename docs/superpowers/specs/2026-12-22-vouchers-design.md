@@ -96,11 +96,20 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - **Function access**: all six voucher functions, `claim_voucher` included, run only as `service_role`. The claim route passes the user id from the verified session, never from the request body.
 - **Stripe expiry, retry and phone check**: the 31-minute session, reuse of an abandoned hold, and the required UK phone number are approved as built.
 
+## Deleting (2026-12-23)
+
+- **Who:** staff whose role is `owner` or `admin`, the check staff management already uses (`isOwnerOrAdmin`). They still need to be able to open Vouchers. A manager with the `Vouchers` permission sees no Delete button and gets a 403 from every delete route and from the preview.
+- **How:** one database function, `delete_voucher_record`, for vouchers, batches, booklets and campaigns. The confirmation calls the same function in preview mode, so its counts follow the same rules.
+- **Unused** codes are removed, with their empty batches and email logs. **Used** codes are archived (`deleted_at`, always revoked), along with the batch, booklet or campaign being deleted. A code given back after a cancelled order counts as used, because that order still points at it.
+- **Refused (409):** while a checkout holds one of the vouchers, and for the live signup offer, both the campaign and its batch.
+- **Deleting a campaign** also takes it out of its booklets. A booklet left with fewer than two vouchers is switched off until another is added.
+- **Archived rows** are left out of every admin list, count, export and print sheet, and cannot be edited, issued or used. Analytics still counts what they cost and earned. Removed unused codes no longer count as issued.
+
 ## Pre-Go-Live Checklist & Separate Hardening Items
 
 ### Checklist, in this order
 
-1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`, then `20261230000000_marketing_consent.sql`, then `20261231000000_profiles_column_grants.sql`, then `20270101000000_customer_order_reward_writes.sql`, then `20270102000000_voucher_booklets.sql`.
+1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`, then `20261230000000_marketing_consent.sql`, then `20261231000000_profiles_column_grants.sql`, then `20270101000000_customer_order_reward_writes.sql`, then `20270102000000_voucher_booklets.sql`, then `20270103000000_voucher_deletes.sql`.
 2. Subscribe the production Stripe webhook endpoint to `checkout.session.expired`, alongside `checkout.session.completed`. Without it, an abandoned voucher stays held until its 35 minutes lapse.
 3. Deploy the code.
 4. Pay for one voucher order and abandon another in Stripe test mode, with webhooks delivered to the app. Real webhook delivery has not been tested yet.

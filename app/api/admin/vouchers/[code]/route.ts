@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { readBody, refuse, voucherAdminRoute } from '@/lib/vouchers/admin-route'
+import { readBody, refuse, voucherAdminRoute, voucherOwnerRoute } from '@/lib/vouchers/admin-route'
 import { parseVoucherCode } from '@/lib/vouchers/code'
+import { deleteRecord } from '@/lib/vouchers/delete-server'
 import { VOUCHER_ACTIONS } from '@/lib/vouchers/inspect'
 import { loadVoucher } from '@/lib/vouchers/inspect-server'
 
@@ -24,5 +25,9 @@ export const PATCH = voucherAdminRoute<{ code: string }>(async ({ request, param
   if (error?.code === 'VC001') return refuse(404, 'Voucher not found.')
   if (error?.code === 'VA003') return refuse(409, 'This voucher was revoked, which cannot be undone.')
   if (error) throw error
-  return NextResponse.json({ voucher: await loadVoucher(code) })
+  const voucher = await loadVoucher(code)
+  return voucher ? NextResponse.json({ voucher }) : refuse(404, 'Voucher not found.')
 })
+
+/** Owners and admins only. Archived instead of removed when it was used on an order. */
+export const DELETE = voucherOwnerRoute<{ code: string }>(async ({ params }) => deleteRecord('voucher', params.code))

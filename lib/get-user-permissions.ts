@@ -2,12 +2,13 @@ import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from './supabase-admin'
+import type { StaffRole } from './staff/promote'
 
 export interface UserPermissions {
   email:       string
   /** Auth user id, for audit columns. */
   userId?:     string
-  role:        'owner' | 'staff'
+  role:        StaffRole
   permissions: string[]
   isOwner:     boolean
 }
@@ -43,11 +44,15 @@ export const getUserPermissions = cache(async (): Promise<UserPermissions | null
   return {
     email:       user.email,
     userId:      user.id,
-    role:        record.role as 'owner' | 'staff',
+    role:        record.role as StaffRole,
     permissions: (record.permissions as string[]) ?? [],
     isOwner:     record.role === 'owner',
   }
 })
+
+/** The top-level roles, as in staff management. Managers and other staff are not, whatever pages they may open. */
+export const isOwnerOrAdmin = (userPerms: Pick<UserPermissions, 'role'>): boolean =>
+  userPerms.role === 'owner' || userPerms.role === 'admin'
 
 export function hasPermission(userPerms: UserPermissions, permission: string): boolean {
   if (userPerms.isOwner) return true

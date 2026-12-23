@@ -22,7 +22,11 @@ const TABS = [
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
-export function VouchersClient({ initialTab, signupDays, shop }: { initialTab: string; signupDays: number; shop: ShopDetails }) {
+export function VouchersClient({ initialTab, signupDays, shop, canDelete }: {
+  initialTab: string; signupDays: number; shop: ShopDetails
+  /** Owners and admins only. The API refuses anyone else too. */
+  canDelete: boolean
+}) {
   const [tab, setTab] = useState<TabId>(TABS.find((t) => t.id === initialTab)?.id ?? 'campaigns')
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null)
   const [catalogue, setCatalogue] = useState<Catalogue>({ deals: [], items: [] })
@@ -30,6 +34,7 @@ export function VouchersClient({ initialTab, signupDays, shop }: { initialTab: s
   const [booklets, setBooklets] = useState<Booklet[] | null>(null)
   const [bookletError, setBookletError] = useState('')
   const [issueFor, setIssueFor] = useState<IssueFor>({ source: { type: 'campaign', id: '' }, request: 0 })
+  const [deletions, setDeletions] = useState(0)
 
   const load = useCallback(async () => {
     try {
@@ -51,6 +56,12 @@ export function VouchersClient({ initialTab, signupDays, shop }: { initialTab: s
   }, [])
   // eslint-disable-next-line react-hooks/set-state-in-effect -- first load; state is set after the request
   useEffect(() => { void load(); void loadBooklets() }, [load, loadBooklets])
+
+  // Deleting one thing can remove or switch off others, so every list is read again.
+  async function deleted() {
+    setDeletions((n) => n + 1)
+    await Promise.all([load(), loadBooklets()])
+  }
 
   function open(next: TabId) {
     setTab(next)
@@ -75,16 +86,18 @@ export function VouchersClient({ initialTab, signupDays, shop }: { initialTab: s
 
       <div {...panel('campaigns')}>
         <CampaignsTab campaigns={campaigns} catalogue={catalogue} error={error} signupDays={signupDays} reload={load}
-          onIssue={(id) => issue({ type: 'campaign', id })} />
+          onIssue={(id) => issue({ type: 'campaign', id })} canDelete={canDelete} onDeleted={deleted} />
       </div>
       <div {...panel('booklets')}>
-        <BookletsTab booklets={booklets} campaigns={campaigns} shop={shop} error={bookletError} reload={loadBooklets} onIssue={(id) => issue({ type: 'booklet', id })} />
+        <BookletsTab booklets={booklets} campaigns={campaigns} shop={shop} error={bookletError} reload={loadBooklets} onIssue={(id) => issue({ type: 'booklet', id })}
+          canDelete={canDelete} onDeleted={deleted} />
       </div>
       <div {...panel('issue')}>
-        <IssueTab campaigns={campaigns} booklets={booklets} issueFor={issueFor} onIssued={async () => { await Promise.all([load(), loadBooklets()]) }} />
+        <IssueTab campaigns={campaigns} booklets={booklets} issueFor={issueFor} onIssued={async () => { await Promise.all([load(), loadBooklets()]) }}
+          canDelete={canDelete} deletions={deletions} onDeleted={deleted} />
       </div>
       <div {...panel('analytics')}><AnalyticsTab active={tab === 'analytics'} /></div>
-      <div {...panel('inspector')}><InspectorTab /></div>
+      <div {...panel('inspector')}><InspectorTab canDelete={canDelete} onDeleted={deleted} /></div>
     </div>
   )
 }

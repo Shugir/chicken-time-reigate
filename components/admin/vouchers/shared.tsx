@@ -96,8 +96,8 @@ export function Choice({ type, name, checked, onChange, disabled, title, hint }:
 }
 
 /** Asks before something that cannot be undone. The browser traps focus and closes it on Escape. */
-export function ConfirmDialog({ title, children, confirmLabel, danger = true, onConfirm, onClose }: {
-  title: string; children: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => Promise<void>; onClose: () => void
+export function ConfirmDialog({ title, children, confirmLabel, danger = true, blocked = false, onConfirm, onClose }: {
+  title: string; children: ReactNode; confirmLabel: string; danger?: boolean; blocked?: boolean; onConfirm: () => Promise<void>; onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
@@ -126,7 +126,7 @@ export function ConfirmDialog({ title, children, confirmLabel, danger = true, on
       <div className="mt-2 space-y-3 text-sm text-zinc-300">{children}{error && <Alert>{error}</Alert>}</div>
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button type="button" className={quietButton} onClick={close} disabled={busy}>Cancel</button>
-        <button type="button" className={danger ? `${dangerButton} bg-red-500/10` : primaryButton} onClick={confirm} disabled={busy}>
+        <button type="button" className={danger ? `${dangerButton} bg-red-500/10` : primaryButton} onClick={confirm} disabled={busy || blocked}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{confirmLabel}
         </button>
       </div>

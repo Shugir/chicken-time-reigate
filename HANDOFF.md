@@ -1,5 +1,12 @@
 STATUS: IN PROGRESS
 
+## Vouchers: delete for owners and admins (2026-12-23), committed locally, not pushed
+- Rules: "Deleting" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
+- New migration `supabase/migrations/20270103000000_voucher_deletes.sql`, applied to local only. Prod now needs eight migrations, in filename order, before this code is deployed.
+- Checks: tsc 0, eslint 0 on touched files, vitest 2796/2796, next build 0, all eight `supabase/tests/*.sql` pass. `e2e/admin-vouchers.spec.ts` 48/48 at 1440, 768 and 375, without its "staff without the permission" test, which needs an account whose password was not available.
+- One temporary run, not kept, on the real routes and local database as a manager, an admin and an owner. Its accounts and data were removed.
+- Found, not changed: `AdminRootGuard` is in the shared admin layout, so staff who are not owners and lack `MenuManager` get "Access Denied" on every admin page, Vouchers included.
+
 ## Combined master: vouchers, checkout pricing and customer write locks (2026-12-23), local only, not pushed
 - Merged `claude/vigilant-elbakyan-9ca8e1` (which contains `claude/wizardly-boyd-9e7f13`) and `claude/nice-meninsky-88bbb7` into master.
 - Prod needs seven migrations, in filename order, before this code is deployed: the list is in the pre-go-live checklist in the vouchers spec.

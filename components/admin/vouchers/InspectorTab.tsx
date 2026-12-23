@@ -7,6 +7,7 @@ import { inputClass, StatusBadge, type Tone } from '@/components/admin/settings/
 import { pounds, ruleSummary } from '@/lib/vouchers/campaign'
 import { formatVoucherCode } from '@/lib/vouchers/code'
 import { liveHolds, liveStatus, type InspectedVoucher, type LiveStatus, type Redemption, type VoucherAction, type VoucherCustomer } from '@/lib/vouchers/inspect'
+import { DeleteButton, DeleteDialog } from './DeleteDialog'
 import { Alert, api, ConfirmDialog, dangerButton, Empty, messageOf, plural, primaryButton, quietButton, ukDay, ukTime } from './shared'
 
 const STATUS: Record<LiveStatus, { label: string; tone: Tone }> = {
@@ -17,7 +18,7 @@ const DONE: Record<VoucherAction, string> = {
   extend: 'Expiry extended by 7 days', add_use: 'One use added', pause: 'Voucher paused', resume: 'Voucher resumed', revoke: 'Voucher revoked',
 }
 
-export function InspectorTab() {
+export function InspectorTab({ canDelete, onDeleted }: { canDelete: boolean; onDeleted: () => Promise<void> }) {
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
@@ -39,6 +40,11 @@ export function InspectorTab() {
   }
   const changed = (voucher: InspectedVoucher) =>
     setResult((r) => r && { ...r, at: Date.now(), vouchers: r.vouchers.map((v) => (v.id === voucher.id ? voucher : v)) })
+
+  async function removed(id: string) {
+    setResult((r) => r && { ...r, vouchers: r.vouchers.filter((v) => v.id !== id) })
+    await onDeleted()
+  }
 
   return (
     <div className="space-y-5">
@@ -62,7 +68,7 @@ export function InspectorTab() {
       </div>
       {!!result?.vouchers.length && (
         <ul className="space-y-3" aria-label="Vouchers found">
-          {result.vouchers.map((v) => <VoucherCard key={v.id} voucher={v} now={result.at} open={result.vouchers.length === 1} onChanged={changed} />)}
+          {result.vouchers.map((v) => <VoucherCard key={v.id} voucher={v} now={result.at} open={result.vouchers.length === 1} onChanged={changed} canDelete={canDelete} onDeleted={() => removed(v.id)} />)}
         </ul>
       )}
     </div>
@@ -76,9 +82,12 @@ function redemptionText(r: Redemption, now: number): string {
   return Date.parse(r.reserved_until) >= now ? `Held until ${ukTime(r.reserved_until)}` : 'Hold ran out'
 }
 
-function VoucherCard({ voucher: v, now, open, onChanged }: { voucher: InspectedVoucher; now: number; open: boolean; onChanged: (v: InspectedVoucher) => void }) {
+function VoucherCard({ voucher: v, now, open, onChanged, canDelete, onDeleted }: {
+  voucher: InspectedVoucher; now: number; open: boolean; onChanged: (v: InspectedVoucher) => void; canDelete: boolean; onDeleted: () => Promise<void>
+}) {
   const [busy, setBusy] = useState<VoucherAction | null>(null)
   const [revoking, setRevoking] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const status = STATUS[liveStatus(v, now)]
   const holds = liveHolds(v, now)
   const code = formatVoucherCode(v.code)
@@ -129,14 +138,18 @@ function VoucherCard({ voucher: v, now, open, onChanged }: { voucher: InspectedV
         )}
       </details>
 
-      {v.status === 'revoked' ? <p className="mt-3 text-sm text-zinc-400">Revoked for good. Issue a new voucher if the customer still needs one.</p> : (
+      {v.status === 'revoked' && <p className="mt-3 text-sm text-zinc-400">Revoked for good. Issue a new voucher if the customer still needs one.</p>}
+      {(v.status !== 'revoked' || canDelete) && (
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={`Actions for ${code}`}>
+          {v.status !== 'revoked' && <>
           <button type="button" className={quietButton} disabled={!!busy} onClick={run('extend')}><CalendarPlus className="h-4 w-4" aria-hidden="true" />+7 days</button>
           <button type="button" className={quietButton} disabled={!!busy} onClick={run('add_use')}><Plus className="h-4 w-4" aria-hidden="true" />+1 use</button>
           {v.status === 'paused'
             ? <button type="button" className={quietButton} disabled={!!busy} onClick={run('resume')}><Play className="h-4 w-4" aria-hidden="true" />Resume</button>
             : <button type="button" className={quietButton} disabled={!!busy} onClick={run('pause')}><Pause className="h-4 w-4" aria-hidden="true" />Pause</button>}
           <button type="button" className={dangerButton} disabled={!!busy} onClick={() => setRevoking(true)}><Ban className="h-4 w-4" aria-hidden="true" />Revoke</button>
+          </>}
+          {canDelete && <DeleteButton name={code} disabled={!!busy} onClick={() => setDeleting(true)} />}
         </div>
       )}
       {revoking && (
@@ -144,6 +157,7 @@ function VoucherCard({ voucher: v, now, open, onChanged }: { voucher: InspectedV
           <p>The code stops working straight away. This cannot be undone. To stop it for a while, pause it instead.</p>
         </ConfirmDialog>
       )}
+      {deleting && <DeleteDialog target={{ kind: 'voucher', ref: v.code, name: code }} onDeleted={onDeleted} onClose={() => setDeleting(false)} />}
     </li>
   )
 }

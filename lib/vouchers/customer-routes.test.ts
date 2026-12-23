@@ -111,6 +111,13 @@ describe('POST /api/vouchers/welcome', () => {
     expect(tables.voucher_email_logs).toMatchObject([{ status: 'sent' }])
   })
 
+  it('does not hand out another after an owner deletes the first', async () => {
+    await post(welcome)
+    tables.vouchers = []
+    expect(await (await post(welcome)).json()).toEqual({ issued: false })
+    expect(tables.vouchers).toEqual([])
+  })
+
   it('tries another code when one is already taken', async () => {
     codeClashes = 1
     expect(await (await post(welcome)).json()).toEqual({ issued: true })

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { readBody, refuse, voucherAdminRoute } from '@/lib/vouchers/admin-route'
+import { readBody, refuse, voucherAdminRoute, voucherOwnerRoute } from '@/lib/vouchers/admin-route'
 import { checkCampaign, isUuid } from '@/lib/vouchers/campaign'
+import { deleteRecord } from '@/lib/vouchers/delete-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,8 @@ export const PATCH = voucherAdminRoute<{ id: string }>(async ({ request, params 
   }
 
   const { data, error } = await supabaseAdmin
-    .from('voucher_campaigns').update(update).eq('id', params.id).select('*, vouchers(count)').maybeSingle()
+    .from('voucher_campaigns').update(update).eq('id', params.id).is('deleted_at', null)
+    .select('*, vouchers(count)').is('vouchers.deleted_at', null).maybeSingle()
   if (error?.code === '23505') {
     return refuse(409, 'Another campaign is now the signup welcome offer. Remove that one first, then switch this back on.')
   }
@@ -31,13 +33,5 @@ export const PATCH = voucherAdminRoute<{ id: string }>(async ({ request, params 
   return NextResponse.json({ campaign: { ...campaign, issued: vouchers?.[0]?.count ?? 0 } })
 })
 
-export const DELETE = voucherAdminRoute<{ id: string }>(async ({ params }) => {
-  if (!isUuid(params.id)) return refuse(404, 'Campaign not found.')
-  const { data, error } = await supabaseAdmin.from('voucher_campaigns').delete().eq('id', params.id).select('id')
-  if (error?.code === '23503') {
-    return refuse(409, 'This campaign has issued codes or is part of a booklet, so it cannot be deleted. Switch it off to stop new ones.')
-  }
-  if (error) throw error
-  if (!data?.length) return refuse(404, 'Campaign not found.')
-  return NextResponse.json({ deleted: true })
-})
+/** Owners and admins only. Archived instead of removed when any of its codes was used on an order. */
+export const DELETE = voucherOwnerRoute<{ id: string }>(async ({ params }) => deleteRecord('campaign', params.id))

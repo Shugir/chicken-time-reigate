@@ -5,6 +5,7 @@ export async function loadBooklets(): Promise<Booklet[]> {
   const { data, error } = await supabaseAdmin
     .from('voucher_booklets')
     .select('*, voucher_booklet_slots(campaign_id, slot_order, label, start_offset_days, duration_days), voucher_batches(count)')
+    .is('deleted_at', null).is('voucher_batches.deleted_at', null)
     .order('created_at', { ascending: false })
   if (error) throw error
   return (data ?? []).map(({ voucher_booklet_slots, voucher_batches, ...booklet }) => ({

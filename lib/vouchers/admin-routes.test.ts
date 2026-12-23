@@ -52,6 +52,10 @@ import * as analytics from '@/app/api/admin/vouchers/analytics/route'
 import * as audience from '@/app/api/admin/vouchers/audience/route'
 import * as lookup from '@/app/api/admin/vouchers/lookup/route'
 import * as voucher from '@/app/api/admin/vouchers/[code]/route'
+import * as oneBatch from '@/app/api/admin/vouchers/batches/[id]/route'
+import * as deletePreview from '@/app/api/admin/vouchers/delete-preview/route'
+
+import { blockedMessage, deleteSummary } from './deletion'
 
 type Handler = (request: NextRequest, context: { params: Promise<never> }) => Promise<Response>
 const call = (handler: unknown, { body, params = {}, url = 'http://x/' }: { body?: unknown; params?: object; url?: string } = {}) =>
@@ -79,10 +83,10 @@ beforeEach(() => {
 })
 
 describe('who may use the voucher admin', () => {
-  const handlers = Object.entries({ campaigns, campaign, signup, batches, send: sendRoute, revoke, export: exportRoute, print: printRoute, booklets, booklet, analytics, audience, lookup, voucher })
+  const handlers = Object.entries({ campaigns, campaign, signup, batches, send: sendRoute, revoke, export: exportRoute, print: printRoute, booklets, booklet, analytics, audience, lookup, voucher, oneBatch, deletePreview })
     .flatMap(([name, route]) => Object.entries(route).filter(([, h]) => typeof h === 'function').map(([method, h]) => [`${method} ${name}`, h] as const))
 
-  it('covers every route', () => expect(handlers).toHaveLength(21))
+  it('covers every route', () => expect(handlers).toHaveLength(24))
 
   it.each(handlers)('%s refuses visitors and staff without the permission, before touching the database', async (_name, handler) => {
     perms = null
@@ -122,11 +126,6 @@ describe('campaigns', () => {
     const res = await call(campaign.PATCH, { params: { id: ID }, body: { is_active: true } })
     expect(res.status).toBe(409)
     expect((await res.json()).error).toMatch(/signup welcome offer/)
-  })
-
-  it('will not delete one that has issued codes', async () => {
-    tableAnswers.voucher_campaigns = { error: { code: '23503' } }
-    expect((await call(campaign.DELETE, { params: { id: ID } })).status).toBe(409)
   })
 
   it('swaps the signup offer in one database call', async () => {
@@ -230,12 +229,10 @@ describe('booklets', () => {
     expect((await call(booklets.POST, { body: input })).status).toBe(400)
   })
 
-  it('switches one off alone, and will not delete one that was issued', async () => {
+  it('switches one off alone', async () => {
     tableAnswers.voucher_booklets = { data: { id: ID } }
     expect((await call(booklet.PATCH, { params: { id: ID }, body: { is_active: false } })).status).toBe(200)
     expect(rpcs).toEqual([])
-    tableAnswers.voucher_booklets = { error: { code: '23503' } }
-    expect((await call(booklet.DELETE, { params: { id: ID } })).status).toBe(409)
   })
 
   it('issues one code per voucher per customer, each with its own dates', async () => {
@@ -260,8 +257,84 @@ describe('booklets', () => {
       const res = await print(1)
       expect([res.status, (await res.json()).error]).toEqual([409, expect.stringMatching(message)])
     }
-    tableAnswers.voucher_booklet_slots = { data: [] }
-    expect((await print(1)).status).toBe(409)
+    // Deleting a campaign can leave a booklet with one voucher, or none.
+    for (const left of [[slot], []]) {
+      tableAnswers.voucher_booklet_slots = { data: left }
+      expect((await print(1)).status).toBe(409)
+    }
+  })
+})
+
+describe('deleting', () => {
+  const routes = [
+    ['voucher', voucher.DELETE, { code: '0000-0000-0018' }, CODE], ['batch', oneBatch.DELETE, { id: ID }, ID],
+    ['booklet', booklet.DELETE, { id: ID }, ID], ['campaign', campaign.DELETE, { id: ID }, ID],
+  ] as const
+  const removed = { archived: false, deleted_codes: 3, archived_codes: 0, deleted_batches: 1, archived_batches: 0, booklets: 0, booklets_switched_off: 0 }
+  const previewOf = (kind: string, ref: string) => call(deletePreview.GET, { url: `http://x/?kind=${kind}&ref=${ref}` })
+  const as = (role: UserPermissions['role']) => { perms = { email: 'x@x', role, permissions: ['Vouchers'], isOwner: role === 'owner' } }
+  beforeEach(() => { rpcAnswers.delete_voucher_record = () => ({ data: removed }); as('owner') })
+
+  it.each(routes)('%s: refuses a manager who holds the Vouchers permission, without touching the database', async (kind, handler, params, ref) => {
+    for (const role of ['manager', 'staff', 'kitchen', 'driver'] as const) {
+      as(role)
+      expect((await call(handler, { params })).status).toBe(403)
+      expect((await previewOf(kind, ref)).status).toBe(403)
+    }
+    expect([rpcs, queries]).toEqual([[], []])
+  })
+
+  it.each(routes)('%s: an owner or admin deletes it in one database call', async (kind, handler, params, ref) => {
+    for (const role of ['owner', 'admin'] as const) {
+      as(role)
+      const res = await call(handler, { params })
+      expect([res.status, await res.json()]).toEqual([200, removed])
+    }
+    expect(argsOf('delete_voucher_record')).toEqual(Array(2).fill({ p_kind: kind, p_ref: ref, p_preview: false }))
+    expect(queries).toEqual([])
+  })
+
+  it.each(routes)('%s: passes on that used records were archived', async (_kind, handler, params) => {
+    rpcAnswers.delete_voucher_record = () => ({ data: { ...removed, archived: true, archived_codes: 1 } })
+    expect(await (await call(handler, { params })).json()).toMatchObject({ archived: true, archived_codes: 1 })
+  })
+
+  it.each(routes)('%s: refuses while a checkout holds a voucher, and when it is gone', async (kind, handler, params) => {
+    rpcAnswers.delete_voucher_record = () => ({ error: { code: 'VA008' } })
+    const held = await call(handler, { params })
+    expect([held.status, (await held.json()).error]).toEqual([409, expect.stringContaining('currently in an active checkout')])
+    if (kind === 'voucher') expect(blockedMessage(kind, 'in_checkout')).toBe('Voucher is currently in an active checkout — wait or revoke instead.')
+    rpcAnswers.delete_voucher_record = () => ({ data: null })
+    expect((await call(handler, { params })).status).toBe(404)
+    rpcAnswers.delete_voucher_record = () => ({ error: { code: 'XX000' } })
+    expect((await call(handler, { params })).status).toBe(500)
+  })
+
+  it('protects the live signup offer, and says what to do first', async () => {
+    rpcAnswers.delete_voucher_record = () => ({ error: { code: 'VA009' } })
+    const res = await call(campaign.DELETE, { params: { id: ID } })
+    expect([res.status, (await res.json()).error]).toEqual([409, expect.stringMatching(/Signup Welcome Offer. Switch the offer off or choose another/)])
+  })
+
+  it('previews without deleting, and refuses a malformed request', async () => {
+    expect((await previewOf('batch', ID)).status).toBe(200)
+    expect(argsOf('delete_voucher_record')).toEqual([{ p_kind: 'batch', p_ref: ID, p_preview: true }])
+    expect((await previewOf('order', ID)).status).toBe(400)
+    expect((await previewOf('batch', 'x')).status).toBe(404)
+    expect((await call(voucher.DELETE, { params: { code: '123' } })).status).toBe(404)
+    expect(rpcs).toHaveLength(1)
+  })
+
+  it('says what is removed and what is archived', () => {
+    expect(deleteSummary('campaign', { ...removed, deleted_codes: 1200, deleted_batches: 2, booklets: 2, booklets_switched_off: 1 })).toEqual([
+      '1,200 unused codes and 2 batches will be permanently removed, including any already printed or emailed.',
+      'It is also taken out of 2 booklets. 1 booklet will be switched off, with fewer than 2 vouchers left.', 'This cannot be undone.',
+    ])
+    expect(deleteSummary('batch', { ...removed, archived: true, archived_codes: 1 })).toEqual([
+      '3 unused codes will be permanently removed, including any already printed or emailed.',
+      '1 code used on past orders will be archived, not wiped. The batch disappears from here, and orders and analytics keep their history.', 'This cannot be undone.',
+    ])
+    expect(deleteSummary('voucher', { ...removed, archived: true })[0]).toMatch(/archived instead of wiped/)
   })
 })
 

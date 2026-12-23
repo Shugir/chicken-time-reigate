@@ -40,9 +40,11 @@ export function BookletEditor({ booklet, campaigns, shop, onClose, onSaved }: {
     title: booklet?.title ?? '', subtitle: booklet?.subtitle ?? '', headline_savings_text: booklet?.headline_savings_text ?? '',
     theme_key: booklet?.theme_key ?? 'brand_red', footer_terms: booklet?.footer_terms ?? '', is_active: booklet?.is_active ?? true,
   })
-  const [slots, setSlots] = useState<SlotForm[]>(() => booklet
-    ? booklet.slots.map((s, key) => ({ key, campaign_id: s.campaign_id, label: s.label ?? '', start: String(s.start_offset_days), duration: String(s.duration_days) }))
-    : NEW_SLOTS)
+  // Never fewer than two: deleting a campaign can leave a booklet with one voucher, or none.
+  const [slots, setSlots] = useState<SlotForm[]>(() => {
+    const saved = (booklet?.slots ?? []).map((s, key) => ({ key, campaign_id: s.campaign_id, label: s.label ?? '', start: String(s.start_offset_days), duration: String(s.duration_days) }))
+    return [...saved, ...NEW_SLOTS.slice(saved.length)]
+  })
   const [preview, setPreview] = useState<(typeof PREVIEWS)[number]['id']>('a5')
   const [problem, setProblem] = useState<{ field?: string; message: string } | null>(null)
   const [saving, setSaving] = useState(false)

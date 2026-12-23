@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getUserPermissions, hasPermission, type UserPermissions } from '@/lib/get-user-permissions'
+import { getUserPermissions, hasPermission, isOwnerOrAdmin, type UserPermissions } from '@/lib/get-user-permissions'
 
 export const VOUCHERS_PERMISSION = 'Vouchers'
 
@@ -23,6 +23,11 @@ export function voucherAdminRoute<P = Record<string, never>>(
     }
   }
 }
+
+/** As voucherAdminRoute, for owners and admins only: a manager with the permission gets a 403. */
+export const voucherOwnerRoute = <P = Record<string, never>>(handler: Parameters<typeof voucherAdminRoute<P>>[0]) =>
+  voucherAdminRoute<P>(async (args) =>
+    isOwnerOrAdmin(args.perms) ? handler(args) : refuse(403, 'Only an owner or admin can delete vouchers.'))
 
 export const refuse = (status: number, error: string, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ error, ...extra }, { status })

@@ -14,11 +14,15 @@ export interface Sending { batchId: string; name: string; sent: number; failed: 
 export interface IssueFor { source: IssueRequest['source']; request: number }
 interface SendAnswer { run: string; taken: number; sent: number; failed: number; dryRun: boolean; batch: BatchSummary }
 
-export function IssueTab({ campaigns, booklets, issueFor, onIssued }: {
+export function IssueTab({ campaigns, booklets, issueFor, onIssued, canDelete, deletions, onDeleted }: {
   campaigns: Campaign[] | null
   booklets: Booklet[] | null
   issueFor: IssueFor
   onIssued: () => Promise<void>
+  canDelete: boolean
+  /** Goes up when anything is deleted on any tab, which can take batches with it. */
+  deletions: number
+  onDeleted: () => Promise<void>
 }) {
   const [batches, setBatches] = useState<BatchSummary[] | null>(null)
   const [error, setError] = useState('')
@@ -39,7 +43,7 @@ export function IssueTab({ campaigns, booklets, issueFor, onIssued }: {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- first load; state is set after the request
     void load()
     return () => { gone.current = true }
-  }, [load])
+  }, [load, deletions])
 
   const replace = (batch: BatchSummary) => setBatches((all) => all?.map((b) => (b.id === batch.id ? batch : b)) ?? null)
 
@@ -85,7 +89,8 @@ export function IssueTab({ campaigns, booklets, issueFor, onIssued }: {
   return (
     <div className="space-y-8">
       <IssueWizard key={issueFor.request} campaigns={campaigns} booklets={booklets} startWith={issueFor.source} onIssued={(batch) => void issued(batch)} busy={!!sending} />
-      <BatchHistory batches={batches} error={error} notice={notice} sending={sending} reload={load} onSend={(batch) => void send(batch)} onChanged={replace} />
+      <BatchHistory batches={batches} error={error} notice={notice} sending={sending} reload={load} onSend={(batch) => void send(batch)} onChanged={replace}
+        canDelete={canDelete} onDeleted={onDeleted} />
     </div>
   )
 }

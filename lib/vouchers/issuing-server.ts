@@ -65,6 +65,8 @@ export async function issueBatch(
   const booklet = source.type === 'booklet'
   const offers = await offersOf(request)
   if (offers.length === 0) return { ok: false, ...REFUSALS.VA006 }
+  // Deleting a campaign takes it out of its booklets.
+  if (booklet && offers.length < 2) return { ok: false, status: 409, error: 'That booklet has fewer than 2 vouchers. Edit it and add another first.' }
   if (target.type === 'print' && target.quantity * offers.length > MAX_PRINT_CODES) {
     const most = Math.floor(MAX_PRINT_CODES / offers.length).toLocaleString('en-GB')
     return { ok: false, status: 400, error: `This booklet has ${offers.length} vouchers, so print up to ${most} booklets at a time.` }

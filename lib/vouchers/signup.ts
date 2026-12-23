@@ -38,10 +38,16 @@ export async function ensureSignupVoucher(user: NewUser): Promise<boolean> {
     // An account older than the campaign is not one of its sign-ups.
     if (!campaign || Date.parse(user.created_at) < Date.parse(campaign.created_at)) return false
 
-    // One batch per campaign, sharing its id for the same reason.
+    // Given one before, and an owner has deleted it since: do not hand out another.
+    const before = await supabaseAdmin.from('voucher_email_logs').select('id').eq('batch_id', campaign.id).eq('user_id', user.id).maybeSingle()
+    if (before.error) throw before.error
+    if (before.data) return false
+
+    // One batch per campaign, sharing its id for the same reason. If it was archived while the
+    // campaign was not the welcome offer, it is back in use now.
     const batch = await supabaseAdmin.from('voucher_batches').upsert(
-      { id: campaign.id, batch_name: `Signup: ${campaign.name}`, issuance_mode: 'signup_auto', campaign_id: campaign.id },
-      { onConflict: 'id', ignoreDuplicates: true },
+      { id: campaign.id, batch_name: `Signup: ${campaign.name}`, issuance_mode: 'signup_auto', campaign_id: campaign.id, deleted_at: null },
+      { onConflict: 'id' },
     )
     if (batch.error) throw batch.error
 
