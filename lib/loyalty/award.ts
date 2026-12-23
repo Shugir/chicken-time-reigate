@@ -1,5 +1,6 @@
 // Points are worked out at checkout and stored on the order, then given here once the money
 // is taken: at payment with auto-accept, otherwise when the kitchen accepts.
+// A refund takes them back.
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -27,5 +28,55 @@ export async function awardOrderPoints(orderId: string): Promise<void> {
     if (insertError) throw new Error(insertError.message)
   } catch (err) {
     console.error('Loyalty points could not be awarded', orderId, err)
+  }
+}
+
+/**
+ * Takes back the points a refund undoes: the refunded share of the food, since the delivery
+ * fee earned none. Never more than the balance, so points already spent stay spent.
+ *
+ * Safe to repeat. It works from what is still owed for the order, and the ledger row takes
+ * the refund's own id, so one refund can never be charged twice. Logs a failure and never
+ * throws: the customer has their money by now.
+ */
+export async function takeBackPoints(orderId: string, refundId: string): Promise<void> {
+  try {
+    const [order, refunds, ledger] = await Promise.all([
+      supabaseAdmin.from('orders').select('total_amount, delivery_fee').eq('id', orderId).maybeSingle(),
+      supabaseAdmin.from('refunds').select('amount_pence, refund_type').eq('order_id', orderId).eq('status', 'succeeded'),
+      supabaseAdmin.from('loyalty_transactions').select('user_id, points, type').eq('order_id', orderId),
+    ])
+    const failed = order.error ?? refunds.error ?? ledger.error
+    if (failed) throw new Error(failed.message)
+
+    const rows = ledger.data ?? []
+    const userId = rows.find((r) => r.type === 'earn')?.user_id
+    if (!order.data || !userId) return
+    const sum = (type: string) => rows.filter((r) => r.type === type).reduce((s, r) => s + r.points, 0)
+
+    const foodPence = Math.round((Number(order.data.total_amount) - Number(order.data.delivery_fee ?? 0)) * 100)
+    const refundedPence = (refunds.data ?? []).filter((r) => r.refund_type !== 'delivery').reduce((s, r) => s + r.amount_pence, 0)
+    if (refundedPence === 0) return
+    const undone = refundedPence >= foodPence ? sum('earn') : Math.floor((sum('earn') * refundedPence) / foodPence)
+
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from('profiles').select('loyalty_points').eq('id', userId).maybeSingle()
+    if (profileError) throw new Error(profileError.message)
+    const points = Math.min(undone + sum('admin_debit'), profile?.loyalty_points ?? 0)
+    if (points <= 0) return
+
+    const { error: insertError } = await supabaseAdmin.from('loyalty_transactions').insert({
+      id: refundId, user_id: userId, order_id: orderId, points: -points, type: 'admin_debit', note: 'Order refunded',
+    })
+    if (insertError?.code === '23505') return // this refund's points are already taken
+    if (insertError) throw new Error(insertError.message)
+
+    const { error: debitError } = await supabaseAdmin.rpc('adjust_loyalty', { uid: userId, delta: -points })
+    if (debitError) {
+      await supabaseAdmin.from('loyalty_transactions').delete().eq('id', refundId)
+      throw new Error(debitError.message)
+    }
+  } catch (err) {
+    console.error('Loyalty points could not be taken back', orderId, refundId, err)
   }
 }

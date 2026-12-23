@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { createStripeRefund, retrieveCheckoutSession, retrieveRefundablePayment } from '@/lib/kitchen/stripe-adapter'
+import { takeBackPoints } from '@/lib/loyalty/award'
 import { londonMidnight } from '@/lib/refunds/london-day'
 import { NOTE_MAX, REFUND_REASONS, REFUND_TYPES, UNPAID_STATUSES, quoteRefund, type PastRefund, type RefundOrder, type RefundType } from '@/lib/refunds/refund-math'
 
@@ -114,7 +115,10 @@ export async function POST(request: NextRequest) {
   // successful full refund would only say "nothing left").
   const { data: existing } = await supabaseAdmin.from('refunds').select('*').eq('idempotency_key', key).maybeSingle()
   if (existing && existing.order_id !== body.order_id) return NextResponse.json({ error: 'Idempotency key reused for another order.' }, { status: 409 })
-  if (existing?.status === 'succeeded') return NextResponse.json({ refund: existing, replayed: true })
+  if (existing?.status === 'succeeded') {
+    await takeBackPoints(existing.order_id, existing.id)
+    return NextResponse.json({ refund: existing, replayed: true })
+  }
   if (existing?.status === 'failed') return NextResponse.json({ error: existing.error ?? 'Stripe declined this refund.' }, { status: 502 })
 
   const { data: order, error: orderError } = await supabaseAdmin
@@ -174,6 +178,7 @@ export async function POST(request: NextRequest) {
       p_error: failed ? `Stripe refund ${refund.status}` : null,
     })
     if (failed) return NextResponse.json({ error: `Stripe reported the refund as ${refund.status}.` }, { status: 502 })
+    await takeBackPoints(claimed.order_id, claimed.id)
     return NextResponse.json({ refund: final ?? { ...claimed, status: 'succeeded', stripe_refund_id: refund.id } })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Stripe refund failed'

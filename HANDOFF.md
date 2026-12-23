@@ -1,5 +1,13 @@
 STATUS: IN PROGRESS
 
+## Loyalty points taken back on a refund (2026-12-23), committed locally, not pushed
+- `takeBackPoints` in `lib/loyalty/award.ts`, called by `POST /api/admin/refunds` once Stripe has refunded. No migration.
+- It takes the refunded share of the food. A delivery refund takes none. It never takes more than the customer's balance.
+- The ledger row is an `admin_debit` that uses the refund's id, so one refund cannot take points twice. Customers see "Order refunded".
+- Lifetime points and tier do not go down: `adjust_loyalty` is built that way.
+- Not covered: refunds made in the Stripe dashboard, which the app never hears about, and refunds made before this change.
+- Checks: tsc 0, eslint 0, vitest 2874/2874 (without `.claude/worktrees`), next build 0, and one temporary run on the local database. No real Stripe refund was made.
+
 ## Reports and receipts: six wrong numbers fixed (2026-12-23), committed locally, not pushed
 - No migration. Older orders keep what they recorded; nothing was backfilled.
 - Collections: reports looked for `order_type = 'collection'`, which the database never holds. It is `'pickup'`.
@@ -10,7 +18,7 @@ STATUS: IN PROGRESS
 - Loyalty points are credited by `lib/loyalty/award.ts` when the money is taken (payment, or kitchen Accept), not when checkout opens.
 - Checks: tsc 0, vitest 2864/2864 (without `.claude/worktrees`), next build 0. eslint 0 except three errors in `app/admin/receipts/page.tsx` that were there before. Playwright at 1440, 768 and 375: checkout, vouchers, track, driver, checkout-confirm, kitchen and admin-responsive pass, with a temporary local owner that was removed. Five of those tests failed when too many ran at once and local sign-in ran out of connections; they passed on a rerun.
 - Receipts search returned a 500 on every search (`id.ilike` on a uuid column). It now matches `short_ref`, with or without the #, or a full order id. Checked on the local database.
-- Known, not fixed: points are not taken back on a refund, and reward points spent on an abandoned checkout are not returned.
+- Known, not fixed: reward points spent on an abandoned checkout are not returned.
 - Not started: recording each discount type separately (needs a migration), and the missing CSV, opt-in and GA4 columns.
 
 ## Vouchers: delete for owners and admins (2026-12-23), committed locally, not pushed

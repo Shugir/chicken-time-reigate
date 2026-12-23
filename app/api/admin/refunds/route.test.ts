@@ -77,6 +77,9 @@ vi.mock('@/lib/kitchen/stripe-adapter', () => ({
   retrieveCheckoutSession: async () => ({ status: 'ok', session: { id: 'cs_1', payment_status: 'paid', metadata: null, payment_intent: 'pi_from_session' } }),
 }))
 
+const takeBack = vi.fn(async () => {})
+vi.mock('@/lib/loyalty/award', () => ({ takeBackPoints: (...a: unknown[]) => takeBack(...(a as [])) }))
+
 import { GET, POST } from './route'
 
 let keySeq = 0
@@ -94,6 +97,7 @@ beforeEach(() => {
   stripeRefund.mockReset().mockImplementation(async (_pi: string, amount: number) => ({ id: `re_${amount}`, status: 'succeeded' }))
   stripePayment.mockReset().mockResolvedValue({ status: 'succeeded', receivedPence: 1600, refundablePence: 1600 })
   calls = []
+  takeBack.mockClear()
 })
 
 describe('POST /api/admin/refunds', () => {
@@ -148,6 +152,21 @@ describe('POST /api/admin/refunds', () => {
     expect((await POST(new NextRequest('http://x', { method: 'POST', body }))).status).toBe(200)
     expect(stripeRefund).toHaveBeenNthCalledWith(2, 'pi_1', 1600, 'retry-key-123456')
     expect(refunds.filter((r) => r.status === 'succeeded')).toHaveLength(1)
+  })
+
+  it('takes loyalty points back once the refund succeeds, and again on a replay in case it was missed', async () => {
+    const body = JSON.stringify({ order_id: 'o1', reason: 'Wrong item', type: 'full', idempotency_key: 'points-key-123456' })
+    const send = () => POST(new NextRequest('http://x', { method: 'POST', body }))
+    await send()
+    expect(takeBack.mock.calls).toEqual([['o1', 'rf-1']])
+    await send()
+    expect(takeBack.mock.calls).toEqual([['o1', 'rf-1'], ['o1', 'rf-1']])
+  })
+
+  it('leaves the points alone when Stripe gives no money back', async () => {
+    stripeRefund.mockResolvedValueOnce({ id: 're_x', status: 'failed' })
+    expect((await post({ type: 'full' })).status).toBe(502)
+    expect(takeBack).not.toHaveBeenCalled()
   })
 
   it('a definite Stripe decline frees the balance', async () => {
