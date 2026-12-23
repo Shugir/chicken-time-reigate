@@ -4,10 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 let event: { type: string; data: { object: unknown } }
 let rpcError: unknown = null
 const rpc = vi.fn(async () => ({ data: null, error: rpcError }))
-const markPaid = vi.fn(async () => {})
+const markPaid = vi.fn(async () => true)
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'sig' }) }))
 vi.mock('stripe', () => ({ default: class { webhooks = { constructEvent: () => event } } }))
+vi.mock('@/lib/kitchen/stripe-adapter', () => ({
+  retrieveCheckoutSession: async () => ({
+    status: 'ok',
+    session: { ...(event.data.object as object), payment_intent: { id: 'pi_1', status: 'requires_capture' } },
+  }),
+}))
 vi.mock('@/lib/checkout/confirmation-email', () => ({ markPaid: (...a: unknown[]) => markPaid(...(a as [])) }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { rpc: (...a: unknown[]) => rpc(...(a as [])) } }))
 

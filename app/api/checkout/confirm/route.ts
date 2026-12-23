@@ -76,6 +76,10 @@ export async function POST(request: NextRequest) {
     session,
     ctx,
   })
+  if (!decision.ok && decision.reason === 'already_decided') {
+    // The webhook got here first, which is the normal case: report where the order is now.
+    return NextResponse.json({ ok: true, orderId, status: orderRes.data?.status })
+  }
   if (!decision.ok) {
     const status = decision.reason === 'not_found' || decision.reason === 'session_not_found' ? 404 : 409
     return NextResponse.json(decision, { status })
@@ -84,7 +88,12 @@ export async function POST(request: NextRequest) {
   // Narrowed by the decision: a non-null session was required to get here.
   const confirmed = session as EditablePaidSession
 
-  await markPaid(confirmed, { authorised: isAuthorisedSession(confirmed) })
+  if (!(await markPaid(confirmed, { authorised: isAuthorisedSession(confirmed) }))) {
+    return NextResponse.json(
+      { ok: false, reason: 'update_failed', message: 'Could not save the confirmation' },
+      { status: 500 },
+    )
+  }
   // A failure is logged and left to the webhook, which retries; the payment itself stands.
   await commitVoucherForSession(confirmed)
 

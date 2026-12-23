@@ -69,16 +69,20 @@ export async function sendOrderConfirmation(orderId: string, userId: string | nu
  * webhook and the redirect confirmation both call this; only the call whose update
  * actually changed the row may send, and only when the order skipped the kitchen's
  * Accept step. after() keeps the serverless function alive until the send finishes.
+ *
+ * False means the order could not be saved and the caller should have it retried. An order
+ * that had already moved on is not a failure.
  */
 export async function markPaid(
   session: PaidSession,
   options: { fallback?: LocalDevFallback; authorised?: boolean } = {},
-): Promise<void> {
+): Promise<boolean> {
   type Flipped = {
     id: string; user_id: string | null; status: string; stripe_payment_intent_id: string | null
     total_amount?: number | string | null; order_type?: string | null
   }
   let flipped: Flipped | null = null
+  let saved = true
   await applyPaidTransition(
     session,
     async (orderId, update) => {
@@ -88,7 +92,10 @@ export async function markPaid(
         .eq('id', orderId)
         .eq('status', 'pending')
         .select('id, user_id, status, stripe_payment_intent_id, total_amount, order_type')
-      if (error) console.error('Paid transition failed', orderId, error)
+      if (error) {
+        console.error('Paid transition failed', orderId, error)
+        saved = false
+      }
       flipped = data?.[0] ?? null
     },
     options,
@@ -105,4 +112,5 @@ export async function markPaid(
     // Auto-capture took the money at checkout: record the real Stripe fee, never blocking.
     after(() => recordStripeFee(moved.id, moved.stripe_payment_intent_id))
   }
+  return saved
 }

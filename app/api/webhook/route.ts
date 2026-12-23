@@ -2,7 +2,9 @@ import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { type PaidSession } from '@/lib/kitchen/webhook-transition'
+import { isAuthorisedSession } from '@/lib/checkout/confirmation'
 import { markPaid } from '@/lib/checkout/confirmation-email'
+import { retrieveCheckoutSession } from '@/lib/kitchen/stripe-adapter'
 import { commitVoucherForSession, releaseVoucherForSession } from '@/lib/vouchers/lifecycle'
 
 export const dynamic = 'force-dynamic'
@@ -31,9 +33,25 @@ export async function POST(req: Request) {
     // re-run the transition. The same shared transition serves the redirect
     // confirmation in /api/checkout/confirm, so the two paths never double-process.
     // No customer email here unless auto-accept skips the kitchen: see lib/checkout/confirmation-email.ts.
-    const session = event.data.object as unknown as PaidSession
-    await markPaid(session)
+    const payload = event.data.object
+    let session = payload as unknown as PaidSession
+    // Manual capture completes as `unpaid` with the card held. The event carries only the
+    // intent's id, so the hold has to be read back from Stripe: without this, an order whose
+    // customer closed the tab stays `pending`, where the kitchen never sees it.
+    if (session.payment_status === 'unpaid') {
+      const read = await retrieveCheckoutSession(payload.id).catch((err) => {
+        console.error('Webhook: could not read the payment session', payload.id, err)
+        return null
+      })
+      if (read?.status !== 'ok') {
+        return NextResponse.json({ error: 'Could not verify the payment' }, { status: 500 })
+      }
+      session = read.session
+    }
     // An error status makes Stripe deliver the event again, and every step is repeatable.
+    if (!(await markPaid(session, { authorised: isAuthorisedSession(session) }))) {
+      return NextResponse.json({ error: 'Order update failed' }, { status: 500 })
+    }
     if (!(await commitVoucherForSession(session))) {
       return NextResponse.json({ error: 'Voucher commit failed' }, { status: 500 })
     }

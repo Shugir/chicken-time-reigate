@@ -63,9 +63,6 @@ export function decideConfirmation(input: {
 }): ConfirmDecision {
   const { order, session, ctx } = input
   if (!order) return { ok: false, reason: 'not_found', message: 'Order not found' }
-  if (order.status !== 'pending') {
-    return { ok: false, reason: 'already_decided', message: 'This order has already been confirmed' }
-  }
   if (!session) {
     // Stripe answered "no such session": the id is wrong or the session was deleted.
     // Distinct from Stripe being unreachable or unconfigured, which the route reports itself.
@@ -76,6 +73,10 @@ export function decideConfirmation(input: {
     && (!order.stripe_session_id || order.stripe_session_id === session.id)
   if (!belongs) {
     return { ok: false, reason: 'session_mismatch', message: 'This session does not belong to this order' }
+  }
+  // After the ownership check, so only the order's own session is told it is settled.
+  if (order.status !== 'pending') {
+    return { ok: false, reason: 'already_decided', message: 'This order has already been confirmed' }
   }
   if (!isAuthorisedSession(session) && !isKeylessDev(ctx)) {
     return { ok: false, reason: 'not_authorised', message: 'The payment has not been authorised yet' }

@@ -5,7 +5,7 @@ STATUS: IN PROGRESS
 - Prod needs seven migrations, in filename order, before this code is deployed: the list is in the pre-go-live checklist in the vouchers spec.
 - Checks on the combined code: tsc 0, eslint 0 on touched files, vitest 2740/2740, next build 0, all seven `supabase/tests/*.sql` pass. Playwright at 1440, 768 and 375: checkout 10/10, vouchers, marketing-consent and profile-grants 18/18, admin-vouchers 15/15. The seven migrations also ran in order on a scratch database and gave the same grants as local.
 - One temporary run, not kept, through the real routes with a local stand-in for Stripe: sign-up, welcome voucher, claim, opt-in on and off, checkout with a voucher, webhook, voucher spent, points added.
-- **Still open before go-live:** with manual capture, an order stays `pending` and unseen by the kitchen if the customer closes the tab after paying. Reproduced here; see the hardening items in the spec.
+- Fixed after the merge: with manual capture, an order stayed `pending` and unseen by the kitchen if the customer closed the tab after paying. The webhook now checks the card hold itself. Tested with a stand-in for Stripe, not a real payment.
 - Not tested: real Stripe, real email.
 
 ## Vouchers, Phase 5: booklets, A5/A4 print, booklet email, analytics (2026-12-23), committed locally, not pushed
