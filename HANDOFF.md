@@ -1,5 +1,10 @@
 STATUS: IN PROGRESS
 
+## Delivery/Collection bar removed from Home (2026-12-23), committed locally, not pushed
+- `components/SiteChrome.tsx` now shows the bar only under `/order` and `/deals`, deal pages included. The basket (also when opened on Home) and checkout keep their own choice. Order-mode rules and header tabs are unchanged.
+- There is no `/menu` page: the header's Menu tab is `/order`.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3080/3080 (without `.claude`), next build 0 with Supabase pointed at the local stack. Playwright `order-mode` at 1440, 768 and 375 against `next dev`: 21 pass, 3 skipped (the staff test, which needs admin credentials).
+
 ## Several vouchers per order, targeting, delete checks (2026-12-23), committed locally, not pushed
 - **New migration `supabase/migrations/20270107000000_voucher_stacking_targeting.sql`**, applied to local only. Apply it to prod after `20270106000000`, then deploy this code straight away: the new code needs its columns and `reserve_vouchers`, and the old code reads `stackable` with its old meaning.
 - `stackable` now means "works with other vouchers" (on for every campaign, existing ones included). Its old meaning, "works with promo codes and rewards", moved to `combines_with_codes` with each campaign's setting kept.

@@ -57,11 +57,9 @@ test.describe('Delivery / Collection', () => {
     await expectNoOverflow(page)
     await shot(page, 'both-deals')
 
-    for (const path of ['/', '/order']) {
-      await page.goto(path)
-      await expect(choice.getByRole('radio', { name: 'Collection' }), path).toBeChecked()
-      await expectNoOverflow(page)
-    }
+    await page.goto('/order')
+    await expect(choice.getByRole('radio', { name: 'Collection' })).toBeChecked()
+    await expectNoOverflow(page)
     await expect(page.getByText('Collect in store')).toBeVisible()
 
     // The basket opened from the header used to reset the choice to delivery.
@@ -85,6 +83,26 @@ test.describe('Delivery / Collection', () => {
     await expect(choice.getByRole('radio', { name: 'Delivery' })).toBeChecked()
   })
 
+  test('home: no choice on the page, but the basket opened there still has it', async ({ page }) => {
+    await shopIn(page, () => 'both')
+    await seedCheckout(page)
+    const settings = page.waitForResponse('**/api/store-settings')
+    await page.goto('/')
+    await settings
+    const choice = page.getByRole('radiogroup', { name: 'Delivery or collection' })
+    await expect(page.getByRole('banner').getByRole('button', { name: /cart, \d+ item/i })).toBeVisible()
+    await expect(choice).toHaveCount(0)
+    await expectNoOverflow(page)
+    await shot(page, 'both-home')
+
+    await page.getByRole('banner').getByRole('button', { name: /cart/i }).click()
+    await expect(choice).toHaveCount(1)
+    await choice.getByRole('radio', { name: 'Collection' }).click()
+
+    await page.goto('/deals')
+    await expect(choice.getByRole('radio', { name: 'Collection' })).toBeChecked()
+  })
+
   for (const [mode, notice, stored, summary] of [
     ['delivery_only', 'Delivery only right now', 'pickup', 'Delivery'],
     ['collection_only', 'Collection only right now', 'delivery', 'Collection'],
@@ -93,6 +111,12 @@ test.describe('Delivery / Collection', () => {
       await shopIn(page, () => mode)
       await seedCheckout(page)
       await page.addInitScript((m) => sessionStorage.setItem('fulfillment_mode', m), stored)
+
+      const settings = page.waitForResponse('**/api/store-settings')
+      await page.goto('/')
+      await settings
+      await expect(page.getByRole('banner').getByRole('button', { name: /cart, \d+ item/i })).toBeVisible()
+      await expect(page.getByText(notice)).toHaveCount(0)
 
       for (const path of ['/deals', '/order', '/checkout']) {
         await page.goto(path)

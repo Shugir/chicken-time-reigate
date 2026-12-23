@@ -42,7 +42,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       <MaintenanceBanner />
       <StoreStatusBanner />
       <SiteHeader />
-      {(pathname === '/' || matches(pathname, ORDERING_PREFIXES)) && <FulfillmentBar />}
+      {matches(pathname, ORDERING_PREFIXES) && <FulfillmentBar />}
       <InstallAppPrompt />
       <main className="flex-1 min-h-[60vh]">{children}</main>
       <Footer />
