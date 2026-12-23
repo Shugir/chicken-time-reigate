@@ -3,7 +3,7 @@
 // voucher against it, so the two can never work from different totals.
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { matchDeals, isDealLive, type Deal, type MenuItemLite } from '@/lib/deal-engine'
+import { matchDeals, isDealLive, type AppliedDeal, type Deal, type MenuItemLite } from '@/lib/deal-engine'
 import { dealProblem, priceDealLine, samePrice, unavailableDeals, type DealProblem } from '@/lib/checkout/deal-box'
 import { priceCartLines, deliveryFeeFor, type PricingMenuRow } from '@/lib/checkout-pricing'
 import { boostDeal, boostMenuRow, type PriceBooster } from '@/lib/pricing/price-booster'
@@ -40,7 +40,8 @@ export interface PricedBasket {
   /** Not ok when we do not deliver there, the zone minimum is not met, or no postcode yet. */
   delivery: ReturnType<typeof deliveryFeeFor>
   dealsDiscountValue: number
-  appliedDeals: { deal_id: string; name: string; type: string; savings: number }[]
+  /** One entry per deal line in the cart, or per match found in loose items. */
+  appliedDeals: AppliedDeal[]
   /** One entry per live deal in the cart and per loose item, in pence, for vouchers. */
   voucherDeals: { dealId: string; pence: number }[]
   voucherItems: { menuItemId: string; unitPence: number }[]
@@ -142,7 +143,7 @@ export async function priceBasket(input: {
   for (const item of priced.lines) {
     if (item.deal_id) lineRows.set(dealLineOf(item), [...(lineRows.get(dealLineOf(item)) ?? []), item])
   }
-  const boxes = new Map<string, { deal: Deal; price: number; saving: number }>()
+  const boxes = new Map<string, { deal: Deal; price: number; saving: number; boxes: number }>()
   const changed = new Map<string, string>()
   for (const [key, rows] of lineRows) {
     const deal = liveDealById.get(rows[0].deal_id!)!
@@ -174,7 +175,9 @@ export async function priceBasket(input: {
   )
   const rawDealsDiscountValue = loose?.totalDiscount ?? [...boxes.values()].reduce((sum, box) => sum + box.saving, 0)
   const appliedDeals: PricedBasket['appliedDeals'] = loose?.applied
-    ?? [...boxes.values()].map(({ deal }) => ({ deal_id: deal.id, name: deal.name, type: 'bundle', savings: 0 }))
+    ?? [...boxes.values()].map(({ deal, price, boxes: sold }) => ({
+      deal_id: deal.id, name: deal.name, type: 'bundle', savings: 0, boxes: sold, paid: Math.round(price * sold * 100) / 100,
+    }))
 
   // Cap deals savings at subtotal, same as the promo discount below — deals
   // and other discounts stack, so each individual source must be bounded

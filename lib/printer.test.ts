@@ -115,6 +115,14 @@ describe('generateReceiptBuffer', () => {
   })
 })
 
+describe('generateReceiptBuffer charges', () => {
+  it('prints the delivery fee that was paid and the discount beside it', () => {
+    const text = render([{ ...custom, extras: [], additions: [], removals: [] }], { total_amount: 18, delivery_fee: 3 })
+    expect(text).toMatch(/Delivery +£3\.00/)
+    expect(text).toMatch(/Discount +-£5\.00/)
+  })
+})
+
 describe('generateReceiptBuffer store details', () => {
   const print = (store?: Parameters<typeof generateReceiptBuffer>[2]) =>
     generateReceiptBuffer({ ...baseOrder, order_items: [] }, 'Dave', store).toString('latin1')

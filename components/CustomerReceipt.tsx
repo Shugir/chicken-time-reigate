@@ -7,7 +7,7 @@ import type { VatDisplay } from '@/lib/vat'
 import {
   formatTime, formatDateMedium,
 } from '@/lib/utils/format-date'
-import { buildTicket, dealPricesOf, type TicketItem, type AppliedDeal } from '@/lib/orders/ticket-model'
+import { buildTicket, dealPricesOf, receiptCharges, type TicketItem, type AppliedDeal } from '@/lib/orders/ticket-model'
 
 export interface ReceiptOrder {
   id: string
@@ -19,6 +19,8 @@ export interface ReceiptOrder {
   delivery_postcode: string | null
   customer_notes: string | null
   total_amount: number
+  /** What delivery cost. Missing on older orders. */
+  delivery_fee?: number | string | null
   order_items?: TicketItem[]
   /** The deals the server matched, so the receipt can name each box and its saving. */
   applied_deals?: AppliedDeal[] | null
@@ -53,9 +55,13 @@ export function CustomerReceipt({ order, vat, phone }: {
     customerNotes: order.customer_notes,
     dealNames: Object.fromEntries(appliedDeals.map((d) => [d.deal_id, d.name])),
     dealPrices: dealPricesOf(items),
+    appliedDeals,
   })
   const totalSaving = ticket.saving
   const itemsValue = ticket.itemsValue
+  const charges = receiptCharges({
+    itemsTotal: itemsValue - totalSaving, total: order.total_amount, deliveryFee: order.delivery_fee, pickup: isPickup,
+  })
 
   return (
     <div className="receipt-print hidden print:block w-[80mm] text-black bg-white font-mono text-xs p-3">
@@ -175,9 +181,15 @@ export function CustomerReceipt({ order, vat, phone }: {
           </div>
         </>
       )}
+      {charges.discount > 0 && (
+        <div className="flex justify-between mb-0.5">
+          <span>Discount</span>
+          <span>-£{charges.discount.toFixed(2)}</span>
+        </div>
+      )}
       <div className="flex justify-between mb-1">
         <span>{isPickup ? 'Collection' : 'Delivery'}</span>
-        <span>{isPickup ? 'FREE' : `£${Math.max(0, order.total_amount - (itemsValue - totalSaving)).toFixed(2)}`}</span>
+        <span>{isPickup ? 'FREE' : `£${charges.delivery.toFixed(2)}`}</span>
       </div>
       <div className="flex justify-between font-black text-sm border-t border-black pt-1 mt-1">
         <span>TOTAL</span>

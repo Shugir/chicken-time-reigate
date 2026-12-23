@@ -26,6 +26,8 @@ export interface AdminReceiptOrder {
   delivery_address: string | null
   delivery_postcode: string | null
   total_amount: number
+  /** What delivery cost. Null on orders placed before it was stored. */
+  delivery_fee?: number | null
   status: string
   delivery_status: string | null
   promo_code_used: string | null
@@ -66,6 +68,7 @@ export interface ReceiptsApiResponse {
   total: number
   page: number
   pages: number
+  /** Money taken for the matching orders, less their refunds. */
   summary: { revenue: number }
 }
 

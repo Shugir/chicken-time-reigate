@@ -3,7 +3,6 @@
 
 import { earlierRefunds, isPaidSale } from '@/lib/admin/pipeline'
 import { includedVatPence } from '@/lib/vat'
-import { dealPricesOf } from '@/lib/orders/ticket-model'
 import { categoryLabel } from './expenses'
 import { formatCell, pct, type Column, type ReportDoc, type ReportId, type Section } from './doc'
 import { bucketKeys, bucketLabel, bucketOf, londonDayStartIso, londonTime, londonYmd, ukDate, type Bucket, type DateRange } from './periods'
@@ -35,7 +34,8 @@ export interface ReportOrder {
   driver_id: string | null
   refused_by_driver_id: string | null
   delivery_status: string | null
-  applied_deals: { deal_id?: string; name?: string; savings?: number }[] | null
+  /** `boxes` and `paid` (pounds, for all the boxes) are missing on orders placed before they were recorded. */
+  applied_deals: { deal_id?: string; name?: string; savings?: number; boxes?: number; paid?: number }[] | null
   order_items?: ReportOrderItem[] | null
 }
 export interface ReportRefund {
@@ -89,7 +89,7 @@ export function orderMoney(o: ReportOrder) {
 }
 
 const isSale = (o: ReportOrder) => isPaidSale(o)
-const isCollection = (o: ReportOrder) => o.order_type === 'collection'
+const isCollection = (o: ReportOrder) => o.order_type === 'pickup'
 const vatOf = (pence: number, rate: number | null) => (rate ? includedVatPence(pence, rate) : 0)
 
 // ---- Sales totals (shared by Sales, P&L, Day End) ------------------------------------
@@ -468,27 +468,40 @@ export function dealStats(input: ReportInput) {
   const deals = new Map<string, D>()
   const trend = new Map(bucketKeys(input.range, input.bucket).map((k) => [k, { redemptions: 0, discount: 0, net: 0 }]))
   for (const o of sales) {
-    const items = o.order_items ?? []
-    const prices = dealPricesOf(items.map((i) => ({ deal_id: i.deal_id, deal_unit_price: i.deal_unit_price == null ? null : Number(i.deal_unit_price) })))
-    const byDeal = new Map<string, { boxes: Set<number>; gross: number }>()
-    for (const i of items) {
+    const byDeal = new Map<string, { boxes: Map<number, number | null>; gross: number }>()
+    for (const i of o.order_items ?? []) {
       if (!i.deal_id) continue
-      const e = byDeal.get(i.deal_id) ?? { boxes: new Set<number>(), gross: 0 }
-      e.boxes.add(i.deal_instance ?? 1)
+      const e = byDeal.get(i.deal_id) ?? { boxes: new Map<number, number | null>(), gross: 0 }
+      const box = i.deal_instance ?? 1
+      // The price is on the first row of each box only.
+      e.boxes.set(box, e.boxes.get(box) ?? (toPence(i.deal_unit_price) || null))
       e.gross += toPence(i.unit_price) * (i.quantity || 0)
       byDeal.set(i.deal_id, e)
     }
-    // Older orders recorded the deal only in applied_deals, with its saving.
-    for (const a of o.applied_deals ?? []) {
-      if (!a.deal_id || byDeal.has(a.deal_id)) continue
-      byDeal.set(a.deal_id, { boxes: new Set([1]), gross: toPence(a.savings) })
-    }
+    // Deals matched from loose items are only in applied_deals: no item row names them.
+    for (const a of o.applied_deals ?? []) if (a.deal_id && !byDeal.has(a.deal_id)) byDeal.set(a.deal_id, { boxes: new Map(), gross: 0 })
     const t = trend.get(bucketOf(londonYmd(o.created_at), input.bucket))
     for (const [id, e] of byDeal) {
-      const applied = o.applied_deals?.find((a) => a.deal_id === id)
-      const boxes = e.boxes.size
-      const boxPrice = prices[id] !== undefined ? Math.round(prices[id] * 100) : null
-      const net = boxPrice !== null ? boxPrice * boxes : Math.max(0, e.gross - toPence(applied?.savings))
+      const lines = (o.applied_deals ?? []).filter((a) => a.deal_id === id)
+      const applied = lines[0]
+      const saved = lines.reduce((s, a) => s + toPence(a.savings), 0)
+      let boxes: number
+      let net: number
+      if (lines.length > 0 && lines.every((a) => a.boxes && a.paid != null)) {
+        boxes = lines.reduce((s, a) => s + a.boxes!, 0)
+        net = lines.reduce((s, a) => s + toPence(a.paid), 0)
+        if (e.boxes.size === 0) e.gross = net + saved
+      } else if (e.boxes.size === 0) {
+        // An older order: only the saving was recorded, so its revenue is unknown.
+        boxes = lines.length
+        net = 0
+        e.gross = saved
+      } else {
+        const prices = [...e.boxes.values()]
+        const known = prices.find((p) => p !== null)
+        boxes = prices.length
+        net = known == null ? Math.max(0, e.gross - saved) : prices.reduce<number>((s, p) => s + (p ?? known), 0)
+      }
       const gross = Math.max(e.gross, net)
       const d = deals.get(id) ?? { name: input.dealNames[id] ?? applied?.name ?? 'Unknown deal', redemptions: 0, gross: 0, net: 0, orders: new Set(), orderValue: 0 }
       d.redemptions += boxes

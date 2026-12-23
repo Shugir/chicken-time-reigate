@@ -87,7 +87,7 @@ const body = (over: Row = {}) => ({
   items: [line()], postcode: 'SW1A 1AA', order_type: 'delivery', customer_phone: '07700 900123', voucher_code: CODE, ...over,
 })
 const request = (over: Row) => new NextRequest('http://x/', { method: 'POST', body: JSON.stringify(body(over)) })
-const voucherOps = () => ops.filter((o) => !o.endsWith('_voucher_attempt') && o !== 'adjust_loyalty')
+const voucherOps = () => ops.filter((o) => !o.endsWith('_voucher_attempt'))
 
 beforeEach(() => {
   campaign = {
@@ -385,9 +385,9 @@ describe('POST /api/checkout on a meal-deal basket', () => {
 
     it('charges an untouched box, and two of it, at the database price', async () => {
       expect((await send([box()], [named()])).status).toBe(200)
-      expect(order).toMatchObject({ total_amount: 13, applied_deals: [{ deal_id: LIVE, name: 'Deal 01' }] })
+      expect(order).toMatchObject({ total_amount: 13, applied_deals: [{ deal_id: LIVE, name: 'Deal 01', boxes: 1, paid: 10 }] })
       expect((await send([box({ quantity: 4, totalPrice: 40 })], [named({ qty: 2 })])).status).toBe(200)
-      expect(order).toMatchObject({ total_amount: 23 })
+      expect(order).toMatchObject({ total_amount: 23, applied_deals: [{ savings: 0, boxes: 2, paid: 20 }] })
     })
 
     it('refuses a made-up deal, however it is sent', async () => {

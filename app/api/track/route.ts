@@ -44,5 +44,10 @@ export async function GET(request: NextRequest) {
   // The customer's email is not part of the tracked order payload.
   const safeOrder = { ...order }
   delete (safeOrder as { customer_email?: string }).customer_email
+  // The box counts and takings recorded for reports are not part of it either.
+  if (Array.isArray(safeOrder.applied_deals)) {
+    safeOrder.applied_deals = safeOrder.applied_deals.map((d: { deal_id: string; name: string; type: string; savings: number }) =>
+      ({ deal_id: d.deal_id, name: d.name, type: d.type, savings: d.savings }))
+  }
   return NextResponse.json({ ...safeOrder, driver_name })
 }

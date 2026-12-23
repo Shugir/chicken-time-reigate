@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildPackingView } from './packing-view'
-import { buildTicket, type TicketItem } from './ticket-model'
+import { buildTicket, type TicketItem, receiptCharges } from './ticket-model'
 
 const item = (over: Partial<TicketItem> & { id: string }): TicketItem => ({
   item_name: 'Chicken Meal',
@@ -107,7 +107,35 @@ describe('buildTicket — deal orders', () => {
     expect(ticket.packs.every((p) => Number.isFinite(p.saving) && p.saving >= 0)).toBe(true)
   })
 
+  it('takes each pack at what it sold for, when the order recorded it', () => {
+    const rows: TicketItem[] = [
+      item({ id: 'a', quantity: 4, unit_price: 14, deal_id: 'variety', deal_instance: 1, deal_unit_price: 20 }),
+      item({ id: 'b', quantity: 1, unit_price: 30, deal_id: 'variety', deal_instance: 2, deal_unit_price: 25 }),
+    ]
+    const sold = { deal_id: 'variety', name: 'V', type: 'bundle', savings: 0 }
+    const ticket = buildTicket(rows, { dealPrices: { variety: 20 }, appliedDeals: [{ ...sold, boxes: 2, paid: 40 }, { ...sold, boxes: 1, paid: 25 }] })
+    // 56 of contents for two boxes at 20, then 30 of contents for one at 25.
+    expect(ticket.packs.map((p) => p.saving)).toEqual([16, 5])
+  })
+
   it('carries the order-level note once, not on every line', () => {
     expect(buildTicket(legacy, { customerNotes: 'ring the bell' }).customerNotes).toBe('ring the bell')
+  })
+})
+
+describe('receiptCharges', () => {
+  it('shows the fee that was charged and leaves the rest as a discount', () => {
+    // 20 of food, a 5 voucher, 3 delivery.
+    expect(receiptCharges({ itemsTotal: 20, total: 18, deliveryFee: 3, pickup: false })).toEqual({ delivery: 3, discount: 5 })
+  })
+  it('shows a waived fee as zero', () => {
+    expect(receiptCharges({ itemsTotal: 20, total: 20, deliveryFee: 0, pickup: false })).toEqual({ delivery: 0, discount: 0 })
+  })
+  it('works the fee out for an old order that never stored it', () => {
+    expect(receiptCharges({ itemsTotal: 20, total: 23, deliveryFee: null, pickup: false })).toEqual({ delivery: 3, discount: 0 })
+    expect(receiptCharges({ itemsTotal: 20, total: 18, deliveryFee: undefined, pickup: false })).toEqual({ delivery: 0, discount: 0 })
+  })
+  it('never charges delivery on a collection', () => {
+    expect(receiptCharges({ itemsTotal: 20, total: 15, deliveryFee: null, pickup: true })).toEqual({ delivery: 0, discount: 5 })
   })
 })

@@ -25,6 +25,9 @@ export interface AppliedDeal {
   name: string
   type: DealType
   savings: number
+  /** How many times the deal was sold here, and what its items came to in all, after the saving. */
+  boxes: number
+  paid: number
 }
 
 interface Ref {
@@ -141,7 +144,9 @@ function priceAfterDiscount(price: number, discount: 'free' | { percent: number 
   return discount === 'free' ? price : price * (discount.percent / 100)
 }
 
-function evaluateItemDeal(deal: Deal, available: Unit[]): { savings: number; consume: Unit[]; lock: Unit[] } | null {
+interface ItemDealMatch { savings: number; consume: Unit[]; lock: Unit[]; boxes: number }
+
+function evaluateItemDeal(deal: Deal, available: Unit[]): ItemDealMatch | null {
   if (deal.type === 'bogo') {
     const cfg = deal.config as BogoConfig
     const buyPool = available.filter((u) => matchesRef(u, cfg.buy))
@@ -155,7 +160,7 @@ function evaluateItemDeal(deal: Deal, available: Unit[]): { savings: number; con
       const getUnits = sorted.slice(0, applications * cfg.get.qty)
       const buyUnits = sorted.slice(applications * cfg.get.qty, applications * groupSize)
       const savings = getUnits.reduce((s, u) => s + priceAfterDiscount(u.price, cfg.get.discount), 0)
-      return savings > 0 ? { savings, consume: getUnits, lock: buyUnits } : null
+      return savings > 0 ? { savings, consume: getUnits, lock: buyUnits, boxes: applications } : null
     }
 
     // Buy and get item lists can partly overlap (e.g. buy [A,B], get [B,C]), so a
@@ -170,7 +175,7 @@ function evaluateItemDeal(deal: Deal, available: Unit[]): { savings: number; con
         .slice(0, applications * cfg.buy.qty)
       if (buyUnits.length < applications * cfg.buy.qty) continue
       const savings = getUnits.reduce((s, u) => s + priceAfterDiscount(u.price, cfg.get.discount), 0)
-      return savings > 0 ? { savings, consume: [...getUnits, ...buyUnits], lock: [] } : null
+      return savings > 0 ? { savings, consume: [...getUnits, ...buyUnits], lock: [], boxes: applications } : null
     }
     return null
   }
@@ -190,7 +195,7 @@ function evaluateItemDeal(deal: Deal, available: Unit[]): { savings: number; con
       picked.forEach((u) => { consume.push(u); sum += u.price })
     }
     const savings = sum - bundleTotal(cfg, sum)
-    return savings > 0 ? { savings, consume, lock: [] } : null
+    return savings > 0 ? { savings, consume, lock: [], boxes: 1 } : null
   }
 
   return null
@@ -309,10 +314,10 @@ export function matchDeals(
 
   for (;;) {
     const available = units.filter((u) => !u.consumed && !u.lockedFromItemDeals)
-    let best: { deal: Deal; savings: number; consume: Unit[]; lock: Unit[] } | null = null
+    let best: (ItemDealMatch & { deal: Deal }) | null = null
 
     for (const deal of itemDeals) {
-      let result: { savings: number; consume: Unit[]; lock: Unit[] } | null = null
+      let result: ItemDealMatch | null = null
       try {
         result = evaluateItemDeal(deal, available)
       } catch (err) {
@@ -322,19 +327,23 @@ export function matchDeals(
         continue
       }
       if (result && result.savings > 0 && (!best || result.savings > best.savings)) {
-        best = { deal, savings: result.savings, consume: result.consume, lock: result.lock }
+        best = { deal, ...result }
       }
     }
 
     if (!best) break
     best.consume.forEach((u) => { u.consumed = true })
     best.lock.forEach((u) => { u.lockedFromItemDeals = true })
-    applied.push({ deal_id: best.deal.id, name: best.deal.name, type: best.deal.type, savings: round2(best.savings) })
+    const worth = [...best.consume, ...best.lock].reduce((s, u) => s + u.price, 0)
+    applied.push({
+      deal_id: best.deal.id, name: best.deal.name, type: best.deal.type, savings: round2(best.savings),
+      boxes: best.boxes, paid: round2(worth - best.savings),
+    })
     totalDiscount += best.savings
   }
 
   const remaining = units.filter((u) => !u.consumed)
-  let bestOrderDeal: { deal: Deal; savings: number } | null = null
+  let bestOrderDeal: { deal: Deal; savings: number; poolSum: number } | null = null
   for (const deal of orderDeals) {
     const cfg = deal.config as OrderDiscountConfig
     if (cfg.min_subtotal && originalSubtotal < cfg.min_subtotal) continue
@@ -347,7 +356,7 @@ export function matchDeals(
       ? poolSum * (cfg.discount.value / 100)
       : Math.min(cfg.discount.value, poolSum)
     if (savings > 0 && (!bestOrderDeal || savings > bestOrderDeal.savings)) {
-      bestOrderDeal = { deal, savings }
+      bestOrderDeal = { deal, savings, poolSum }
     }
   }
   if (bestOrderDeal) {
@@ -356,6 +365,8 @@ export function matchDeals(
       name: bestOrderDeal.deal.name,
       type: 'order_discount',
       savings: round2(bestOrderDeal.savings),
+      boxes: 1,
+      paid: round2(bestOrderDeal.poolSum - bestOrderDeal.savings),
     })
     totalDiscount += bestOrderDeal.savings
   }

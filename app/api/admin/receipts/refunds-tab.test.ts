@@ -19,7 +19,7 @@ function query(table: string) {
     select: (s: string) => { call.select = s; return q },
     eq: (...a: unknown[]) => { call.eq.push(a); return q },
     or: (...a: unknown[]) => { call.or.push(a); return q },
-    order: () => q, gte: () => q, lte: () => q, range: () => q, in: () => q, limit: () => q,
+    order: () => q, gte: () => q, lte: () => q, lt: () => q, neq: () => q, range: () => q, in: () => q, limit: () => q,
     then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: REFUNDS, error: null }).then(resolve),
   }
   return q

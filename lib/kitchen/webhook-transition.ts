@@ -71,7 +71,7 @@ export function paymentIntentIdOf(session: PaidSession): string | null {
 /** The caller owns the query; this only needs the update to have been issued. */
 export type StatusUpdater = (
   orderId: string,
-  update: { status: string; stripe_payment_intent_id?: string },
+  update: { status: string; accepted_at?: string; stripe_payment_intent_id?: string },
 ) => PromiseLike<unknown> | unknown
 
 /**
@@ -87,8 +87,12 @@ export async function applyPaidTransition(
   const orderId = shouldApplyPaidTransition(session, options.fallback, options.authorised)
   if (!orderId) return null
   const paymentIntentId = paymentIntentIdOf(session)
+  const status = statusForPaidOrder(session.payment_status ?? 'unpaid')
   await update(orderId, {
-    status: statusForPaidOrder(session.payment_status ?? 'unpaid'),
+    status,
+    // Auto-accept: accepted the moment it was paid. Without this, a paid order cancelled
+    // later reads as a released card hold and drops out of sales (lib/admin/pipeline.ts).
+    ...(status === ACCEPTED_STATUS && { accepted_at: new Date().toISOString() }),
     ...(paymentIntentId && { stripe_payment_intent_id: paymentIntentId }),
   })
   return orderId

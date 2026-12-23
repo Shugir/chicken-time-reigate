@@ -249,7 +249,7 @@ describe('POST /api/checkout — reward redemption', () => {
 
     expect(res.status).toBe(200)
     expect(insertedOrder!.total_amount).toBe(20)  // subtotal 20, delivery 3 waived
-    expect(balance).toBe(700)  // 1000 - 500 reward cost + 200 earned
+    expect(balance).toBe(500)  // 1000 - 500 reward cost; earned points wait for payment
     expect(stripeSessionCreated).toBe(true)
   })
 
@@ -452,14 +452,12 @@ describe('POST /api/checkout — orders without a reward', () => {
     expect(orderUpdates).toContainEqual({ points_earned: 200, points_redeemed: 0 })
   })
 
-  it('credits the balance and writes an earn transaction', async () => {
+  it('records the points but credits nothing until the order is paid', async () => {
     const res = await POST(checkoutRequest({}))
 
     expect(res.status).toBe(200)
-    expect(balance).toBe(1200)
-    expect(loyaltyTxns).toContainEqual(
-      expect.objectContaining({ user_id: USER_ID, points: 200, type: 'earn' }),
-    )
+    expect(balance).toBe(1000)
+    expect(loyaltyTxns).toEqual([])
   })
 })
 
@@ -546,7 +544,6 @@ describe('POST /api/checkout — tier earn multiplier', () => {
 
     expect(res.status).toBe(200)
     expect(orderUpdates).toContainEqual({ points_earned: 200, points_redeemed: 0 })
-    expect(balance).toBe(1200)
   })
 
   it('multiplies the earn on a higher tier', async () => {
@@ -556,7 +553,6 @@ describe('POST /api/checkout — tier earn multiplier', () => {
 
     expect(res.status).toBe(200)
     expect(orderUpdates).toContainEqual({ points_earned: 300, points_redeemed: 0 })
-    expect(loyaltyTxns).toContainEqual(expect.objectContaining({ points: 300, type: 'earn' }))
   })
 
   it('floors a fractional multiplied earn', async () => {
@@ -612,7 +608,7 @@ describe('POST /api/checkout — concurrent reward redemption', () => {
     const errors = (await Promise.all([first.json(), second.json()])).map((b) => b.error)
     expect(errors).toContain('Not enough points for this reward')
     expect(redeemedRewardIds.size).toBe(1)
-    expect(balance).toBe(200)   // one 500 debit, one 200 earn — not two debits clamped at 0
+    expect(balance).toBe(0)
     expect(orderRows.size).toBe(1)  // the rejected request's order row is deleted
   })
 
@@ -627,7 +623,7 @@ describe('POST /api/checkout — concurrent reward redemption', () => {
     expect([first.status, second.status].sort()).toEqual([200, 400])
     const errors = (await Promise.all([first.json(), second.json()])).map((b) => b.error)
     expect(errors).toContain('Reward already redeemed')
-    expect(balance).toBe(4700)  // 5000 - 500 + 200
+    expect(balance).toBe(4500)  // 5000 - 500
     expect(orderRows.size).toBe(1)
   })
 })

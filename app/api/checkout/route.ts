@@ -453,12 +453,12 @@ export async function POST(request: NextRequest) {
       rewardPointsSpent = (redeemed as { points_spent: number }).points_spent
     }
 
-    // Loyalty: earn only. A catalog reward's point debit and its
+    // Loyalty: the points this order will earn, credited by awardOrderPoints once it is
+    // paid for. A catalog reward's point debit and its
     // loyalty_transactions row are written inside the redeem_reward RPC above,
     // so the spend is only echoed onto the order row here for receipts.
     if (userId) {
-      // Read the tier before adjust_loyalty, which recomputes current_tier_id —
-      // otherwise this order's own earn could pay itself the higher rate.
+      // The rate is the customer's tier now, so this order cannot earn itself a higher one.
       const { data: profile } = await supabaseAdmin
         .from('profiles')
         .select('current_tier_id')
@@ -476,12 +476,6 @@ export async function POST(request: NextRequest) {
       }
 
       const pointsEarned = Math.floor(subtotal * 10 * multiplier)
-      if (pointsEarned > 0) {
-        await supabaseAdmin.rpc('adjust_loyalty', { uid: userId, delta: pointsEarned })
-        await supabaseAdmin.from('loyalty_transactions').insert({
-          user_id: userId, order_id: order.id, points: pointsEarned, type: 'earn', note: 'Earned from order',
-        })
-      }
       if (pointsEarned > 0 || rewardPointsSpent > 0) {
         await supabaseAdmin.from('orders').update({
           points_earned: pointsEarned, points_redeemed: rewardPointsSpent,

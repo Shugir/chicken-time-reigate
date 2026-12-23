@@ -7,6 +7,7 @@ import { X, Printer, Link2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import { PrintPortal } from './PrintPortal'
+import { receiptCharges } from '@/lib/orders/ticket-model'
 import { formatExtra } from '@/lib/order-modifiers'
 import { formatDateMedium, formatTime } from '@/lib/utils/format-date'
 import { STATUS_BADGE as STATUS_STYLES } from './utils'
@@ -31,6 +32,13 @@ export function ReceiptDrawer({ order, onClose, onPrint, printing }: Props) {
   if (!order) return null
 
   const subtotal = order.order_items.reduce((s, i) => s + i.unit_price * i.quantity, 0)
+
+  const deals = order.applied_deals ?? []
+  // What is left after the recorded discounts is a deal box's or a reward's saving.
+  const charges = receiptCharges({
+    itemsTotal: subtotal - order.discount_applied - deals.reduce((s, d) => s + d.savings, 0),
+    total: order.total_amount, deliveryFee: order.delivery_fee, pickup: order.order_type === 'pickup',
+  })
 
   function handleCopyLink() {
     const url = `${window.location.origin}/track?id=${order!.id}`
@@ -164,13 +172,14 @@ export function ReceiptDrawer({ order, onClose, onPrint, printing }: Props) {
                 green
               />
             )}
-            {(order.applied_deals ?? []).map((d, i) => (
-              <TotalRow key={`${d.deal_id}-${i}`} k={`🎉 ${d.name}`} v={`−£${d.savings.toFixed(2)}`} green />
+            {deals.map((d, i) => (
+              <TotalRow key={`${d.deal_id}-${i}`} k={`🎉 ${d.name}`} v={d.savings > 0 ? `−£${d.savings.toFixed(2)}` : 'Applied'} green />
             ))}
+            {charges.discount > 0 && <TotalRow k="Deal or reward saving" v={`−£${charges.discount.toFixed(2)}`} green />}
             {order.order_type === 'pickup' ? (
               <TotalRow k="Collection" v="FREE" />
             ) : (
-              <TotalRow k="Delivery fee" v={`£${Math.max(0, order.total_amount - subtotal + order.discount_applied + (order.applied_deals ?? []).reduce((s, d) => s + d.savings, 0)).toFixed(2)}`} />
+              <TotalRow k="Delivery fee" v={`£${charges.delivery.toFixed(2)}`} />
             )}
             <TotalRow k="Total" v={`£${order.total_amount.toFixed(2)}`} grand />
           </Section>

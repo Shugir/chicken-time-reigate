@@ -3,9 +3,24 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import type { AdminReceiptOrder, AdminReceiptRefund } from '@/components/admin/receipts/types'
+import { isPaidSale, type PaidOrderFields } from '@/lib/admin/pipeline'
+import { fetchAll } from '@/lib/reports/load'
+import { isYmd, londonDayStartIso, nextYmd } from '@/lib/reports/periods'
 import { toCsv } from './csv'
 
 export const dynamic = 'force-dynamic'
+
+/** The money columns the totals need. */
+const MONEY = 'status, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at'
+type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+type MoneyRow = PaidOrderFields & { total_amount: number | string }
+
+/** Whole London days, like Reports. */
+function dayBounds(sp: URLSearchParams): { start: string | null; end: string | null } {
+  const from = sp.get('date_from')?.trim()
+  const to = sp.get('date_to')?.trim()
+  return { start: isYmd(from) ? londonDayStartIso(from) : null, end: isYmd(to) ? londonDayStartIso(nextYmd(to)) : null }
+}
 
 /** The search text, without a leading # or the characters that mean something in a filter. */
 const searchText = (sp: URLSearchParams) =>
@@ -16,8 +31,7 @@ function buildQuery(sp: URLSearchParams) {
   const safeQ      = searchText(sp)
   const driverId   = sp.get('driver_id')?.trim() ?? ''
   const statuses   = sp.get('status')?.trim() ?? ''
-  const dateFrom   = sp.get('date_from')?.trim() ?? ''
-  const dateTo     = sp.get('date_to')?.trim() ?? ''
+  const { start, end } = dayBounds(sp)
   const amountMin  = sp.get('amount_min')?.trim() ?? ''
   const amountMax  = sp.get('amount_max')?.trim() ?? ''
 
@@ -27,10 +41,12 @@ function buildQuery(sp: URLSearchParams) {
       id, created_at, order_type, customer_name, customer_email, customer_phone, customer_notes,
       delivery_address, delivery_postcode, total_amount, status, delivery_status,
       promo_code_used, discount_applied, applied_deals, driver_id, stripe_session_id, refunded_amount, refund_status,
+      delivery_fee, stripe_payment_intent_id, accepted_at,
       drivers!orders_driver_id_fkey ( name ),
       order_items ( id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance, deal_unit_price )
     `)
     .order('created_at', { ascending: false })
+    .order('id')
 
   if (safeQ) {
     query = query.or(
@@ -40,9 +56,10 @@ function buildQuery(sp: URLSearchParams) {
     )
   }
   if (driverId) query = query.eq('driver_id', driverId)
-  if (statuses) query = query.in('status', statuses.split(','))
-  if (dateFrom) query = query.gte('created_at', `${dateFrom}T00:00:00`)
-  if (dateTo)   query = query.lte('created_at', `${dateTo}T23:59:59`)
+  // An unpaid checkout is not an order: listed only when asked for.
+  query = statuses ? query.in('status', statuses.split(',')) : query.neq('status', 'pending')
+  if (start) query = query.gte('created_at', start)
+  if (end)   query = query.lt('created_at', end)
   const minVal = Number(amountMin)
   const maxVal = Number(amountMax)
   if (amountMin && !isNaN(minVal)) query = query.gte('total_amount', minVal)
@@ -63,6 +80,7 @@ function normalise(raw: Record<string, unknown>[]): AdminReceiptOrder[] {
     delivery_address:  (o.delivery_address as string | null) ?? null,
     delivery_postcode: (o.delivery_postcode as string | null) ?? null,
     total_amount:      Number(o.total_amount),
+    delivery_fee:      o.delivery_fee == null ? null : Number(o.delivery_fee),
     status:            o.status as string,
     delivery_status:   (o.delivery_status as string | null) ?? null,
     promo_code_used:   (o.promo_code_used as string | null) ?? null,
@@ -80,8 +98,7 @@ function normalise(raw: Record<string, unknown>[]): AdminReceiptOrder[] {
 /** Completed refunds matching the search (order ref / customer) and date range. */
 function buildRefundQuery(sp: URLSearchParams, fields: string) {
   const safeQ    = searchText(sp)
-  const dateFrom = sp.get('date_from')?.trim() ?? ''
-  const dateTo   = sp.get('date_to')?.trim() ?? ''
+  const { start, end } = dayBounds(sp)
   let query = supabaseAdmin.from('refunds').select(fields).eq('status', 'succeeded')
   if (safeQ) {
     query = query.or(
@@ -90,8 +107,8 @@ function buildRefundQuery(sp: URLSearchParams, fields: string) {
       { referencedTable: 'orders' },
     )
   }
-  if (dateFrom) query = query.gte('created_at', `${dateFrom}T00:00:00`)
-  if (dateTo)   query = query.lte('created_at', `${dateTo}T23:59:59`)
+  if (start) query = query.gte('created_at', start)
+  if (end)   query = query.lt('created_at', end)
   return query
 }
 
@@ -117,6 +134,14 @@ function normaliseRefunds(raw: RawRefund[]): AdminReceiptRefund[] {
 }
 
 export async function GET(req: NextRequest) {
+  try {
+    return await receipts(req)
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not load receipts' }, { status: 500 })
+  }
+}
+
+async function receipts(req: NextRequest) {
   const userPerms = await getUserPermissions()
   if (!userPerms || !hasPermission(userPerms, 'Receipts')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -129,14 +154,14 @@ export async function GET(req: NextRequest) {
 
   if (sp.get('kind') === 'refunds') {
     const join = 'orders!inner ( id, short_ref, customer_name, customer_phone, customer_email )'
-    const [{ data, error }, { data: all }] = await Promise.all([
+    const [{ data, error }, rows] = await Promise.all([
       buildRefundQuery(sp, `id, order_id, created_at, amount_pence, refund_type, reason, stripe_refund_id, ${join}`)
         .order('created_at', { ascending: false })
         .range((page - 1) * perPage, page * perPage - 1),
-      buildRefundQuery(sp, `amount_pence, ${join}`),
+      fetchAll<{ amount_pence: number }>((from, to) =>
+        buildRefundQuery(sp, `amount_pence, ${join}`).order('created_at').order('id').range(from, to) as unknown as Page<{ amount_pence: number }>),
     ])
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    const rows  = (all ?? []) as unknown as { amount_pence: number }[]
     const total = rows.length
     return NextResponse.json({
       refunds: normaliseRefunds((data ?? []) as unknown as RawRefund[]),
@@ -149,9 +174,9 @@ export async function GET(req: NextRequest) {
 
   // For CSV: fetch all matching rows (no pagination)
   if (format === 'csv') {
-    const { data, error } = await buildQuery(sp).limit(5000)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    const csv      = toCsv(normalise((data ?? []) as Record<string, unknown>[]))
+    const rows = await fetchAll<Record<string, unknown>>((from, to) => buildQuery(sp).range(from, to))
+    // Only orders money was taken for, so the Total column adds up to sales.
+    const csv      = toCsv(normalise(rows.filter((o) => isPaidSale(o as unknown as PaidOrderFields))))
     const today    = new Date().toISOString().slice(0, 10)
     return new NextResponse(csv, {
       headers: {
@@ -162,15 +187,16 @@ export async function GET(req: NextRequest) {
   }
 
   // JSON: paginated + summary
-  const [{ data, error }, { data: summaryData }] = await Promise.all([
+  const [{ data, error }, all] = await Promise.all([
     buildQuery(sp).range((page - 1) * perPage, page * perPage - 1),
-    buildQuery(sp).select('total_amount'),
+    fetchAll<MoneyRow>((from, to) => buildQuery(sp).range(from, to).select(MONEY) as unknown as Page<MoneyRow>),
   ])
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const total   = summaryData?.length ?? 0
-  const revenue = (summaryData ?? []).reduce((s: number, o: { total_amount: number }) => s + Number(o.total_amount), 0)
+  const total   = all.length
+  const revenue = all.filter(isPaidSale)
+    .reduce((s, o) => s + Math.round((Number(o.total_amount) - Number(o.refunded_amount ?? 0)) * 100), 0) / 100
   const orders  = normalise((data ?? []) as Record<string, unknown>[])
 
   return NextResponse.json({

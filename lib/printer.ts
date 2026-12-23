@@ -1,6 +1,6 @@
 import net from 'node:net'
 import { vatBreakdownGbp, type VatDisplay } from './vat'
-import { buildTicket, dealPricesOf, type TicketItem } from '@/lib/orders/ticket-model'
+import { buildTicket, dealPricesOf, receiptCharges, type AppliedDeal, type TicketItem } from '@/lib/orders/ticket-model'
 import { formatCell, type ReportDoc, type ReportMeta, type StoreHeader } from '@/lib/reports/doc'
 
 const WIDTH = 48
@@ -44,13 +44,14 @@ export interface PrintableOrder {
   created_at: string
   order_type?: string | null
   total_amount: number
+  delivery_fee?: number | string | null
   customer_name?: string | null
   customer_phone?: string | null
   customer_notes?: string | null
   delivery_address?: string | null
   delivery_postcode?: string | null
   order_items?: TicketItem[]
-  applied_deals?: { deal_id: string; name: string; type: string; savings: number }[] | null
+  applied_deals?: AppliedDeal[] | null
 }
 
 /**
@@ -148,11 +149,14 @@ export function generateReceiptBuffer(order: PrintableOrder, driverName?: string
   if (ticket.saving > 0) {
     chunks.push(formatRow('Deal saving', '-' + GBP(ticket.saving)))
   }
+  const charges = receiptCharges({
+    itemsTotal: subtotal - ticket.saving, total: Number(order.total_amount), deliveryFee: order.delivery_fee, pickup: isPickup,
+  })
+  if (charges.discount > 0) chunks.push(formatRow('Discount', '-' + GBP(charges.discount)))
   if (isPickup) {
     chunks.push(formatRow('Collection', 'FREE'))
   } else {
-    const delivery = Math.max(0, Number(order.total_amount) - subtotal + ticket.saving)
-    chunks.push(formatRow('Delivery', GBP(delivery)))
+    chunks.push(formatRow('Delivery', GBP(charges.delivery)))
   }
   chunks.push(ESC + 'E\x01') // Bold On
   chunks.push(formatRow('TOTAL', GBP(order.total_amount)))

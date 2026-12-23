@@ -221,7 +221,7 @@ export default function ReceiptsPage() {
             <p className="text-sm text-zinc-500 mt-0.5">
               {loading ? 'Loading…' : onRefundsTab
                 ? `${total.toLocaleString()} refunds · £${refunded.toFixed(2)} refunded`
-                : `${total.toLocaleString()} orders · £${revenue.toFixed(2)} total`}
+                : `${total.toLocaleString()} orders · £${revenue.toFixed(2)} after refunds`}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -386,7 +386,7 @@ export default function ReceiptsPage() {
           <span className="text-xs text-zinc-500">
             {onRefundsTab
               ? <>Refunded: <span className="text-red-300 font-medium tabular-nums">£{refunded.toFixed(2)}</span></>
-              : <>Total: <span className="text-zinc-300 font-medium tabular-nums">£{revenue.toFixed(2)}</span></>}
+              : <>Total after refunds: <span className="text-zinc-300 font-medium tabular-nums">£{revenue.toFixed(2)}</span></>}
           </span>
         </div>
 

@@ -483,3 +483,17 @@ describe('isDealLive', () => {
     }, now)).toBe(false)
   })
 })
+
+describe('matchDeals: what each match sold for', () => {
+  const items = new Map([['w', { id: 'w', price: 5, category: 'wings', is_available: true }]])
+  const sold = (qty: number, deal: Deal) => matchDeals([{ menu_item_id: 'w', quantity: qty }], [deal], items).applied
+  it('counts each buy-one-get-one and the money paid for its items', () => {
+    const bogo: Deal = { id: 'd', type: 'bogo', name: 'BOGO', is_active: true, config: { buy: { item_ids: ['w'], qty: 1 }, get: { item_ids: ['w'], qty: 1, discount: 'free' } } }
+    // Five wings: two pairs, and one at full price that is not part of the deal.
+    expect(sold(5, bogo)).toEqual([expect.objectContaining({ savings: 10, boxes: 2, paid: 10 })])
+  })
+  it('records a bundle at its own price', () => {
+    const bundle: Deal = { id: 'd', type: 'bundle', name: 'Two', is_active: true, config: { price: 8, groups: [{ label: 'a', min_qty: 2, max_qty: 2, item_ids: ['w'] }] } }
+    expect(sold(2, bundle)).toEqual([expect.objectContaining({ savings: 2, boxes: 1, paid: 8 })])
+  })
+})

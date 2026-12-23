@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendOrderConfirmedEmail, type EmailOrderData } from '@/lib/email'
 import { applyPaidTransition, type LocalDevFallback, type PaidSession } from '@/lib/kitchen/webhook-transition'
 import { ACCEPTED_STATUS } from '@/lib/kitchen/accept'
+import { awardOrderPoints } from '@/lib/loyalty/award'
 import { recordStripeFee } from '@/lib/reports/stripe-fees'
 import { notifyStaffNewOrder, schedulePush } from '@/lib/pwa/web-push'
 
@@ -111,6 +112,7 @@ export async function markPaid(
     after(() => sendOrderConfirmation(moved.id, moved.user_id))
     // Auto-capture took the money at checkout: record the real Stripe fee, never blocking.
     after(() => recordStripeFee(moved.id, moved.stripe_payment_intent_id))
+    after(() => awardOrderPoints(moved.id))
   }
   return saved
 }

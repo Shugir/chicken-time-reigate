@@ -64,7 +64,7 @@ export const samePrice = (a: unknown, b: number) => Math.abs(Number(a) - b) <= 0
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
- * One cart line of a deal: the price of one box, and what the line saves on the menu prices.
+ * One cart line of a deal: the price of one box, how many boxes, and what the line saves on the menu prices.
  * The line can hold several identical boxes, so the count is the one whose boxes are whole and,
  * where the cart says what a box cost, cost that. Null when there is none: the items do not make
  * this deal, or its price is not what the customer was shown.
@@ -74,7 +74,7 @@ export function priceDealLine(
   rows: { menu_item_id?: string; quantity: number; totalPrice: number }[],
   menuItemsById: Map<string, MenuItemLite>,
   shownPrices: unknown[],
-): { price: number; saving: number } | null {
+): { price: number; saving: number; boxes: number } | null {
   if (deal.type !== 'bundle' && deal.type !== 'bogo') return null
   const lines = rows.map((r) => ({ ...r, item: menuItemsById.get(r.menu_item_id ?? '') }))
   const fewest = Math.min(...rows.map((r) => r.quantity))
@@ -89,7 +89,7 @@ export function priceDealLine(
     }
     const saving = matchDeals(units.map((u) => ({ menu_item_id: u.id, quantity: 1 })), [deal], menuItemsById).totalDiscount
     const price = round2(rows.reduce((sum, r) => sum + r.totalPrice, 0) / boxes - saving)
-    if (shownPrices.every((shown) => samePrice(shown, price))) return { price, saving: round2(saving * boxes) }
+    if (shownPrices.every((shown) => samePrice(shown, price))) return { price, saving: round2(saving * boxes), boxes }
   }
   return null
 }

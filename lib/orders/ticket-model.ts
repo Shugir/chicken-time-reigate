@@ -33,6 +33,9 @@ export interface AppliedDeal {
   name: string
   type: string
   savings: number
+  /** How many boxes this deal line sold, and what they cost together. Missing on older orders. */
+  boxes?: number
+  paid?: number
 }
 
 export interface TicketPack extends PackingPack {
@@ -59,7 +62,7 @@ export interface TicketOptions {
   /** deal_id -> what each box cost, carried from the cart line at checkout. */
   dealPrices?: Record<string, number>
   /**
-   * Names only. `applied_deals.savings` is deliberately not used: the engine matches
+   * Names, and what each deal line sold for. `applied_deals.savings` is deliberately not used: the engine matches
    * whichever deals it likes across the whole flat unit list (a 57-wing cart earns
    * deals the customer never built), so its figure is not the saving on the boxes
    * being printed. The saving here is what the order paid against the contents.
@@ -84,7 +87,11 @@ export function buildTicket(items: TicketItem[], options: TicketOptions = {}): T
     const boxes = Math.max(1, pack.quantity)
     const boxValue = pack.linesValue / boxes
     // paid === null means the order never recorded a price: no saving can be claimed.
-    const boxSaving = pack.paid === null ? 0 : round2(Math.max(0, boxValue - pack.paid / boxes))
+    // Checkout records one entry per deal line, in the order the boxes are numbered, so a
+    // line of several boxes is taken at what they cost together.
+    const paid = applied.filter((d) => d.deal_id === pack.dealId)[(pack.instance ?? 1) - 1]?.paid
+    const boxSaving = paid != null ? round2(Math.max(0, pack.linesValue - paid))
+      : pack.paid === null ? 0 : round2(Math.max(0, boxValue - pack.paid / boxes))
     return {
       ...pack,
       name: options.dealNames?.[pack.dealId] ?? applied.find((d) => d.deal_id === pack.dealId)?.name ?? 'Deal',
@@ -101,6 +108,23 @@ export function buildTicket(items: TicketItem[], options: TicketOptions = {}): T
     saving,
     itemsValue: round2(view.individuals.linesValue + packs.reduce((s, p) => s + p.linesValue, 0)),
   }
+}
+
+/**
+ * The delivery and discount lines that take the items on a receipt to the total charged.
+ * Orders placed before the fee was stored have it worked out from the total instead, which
+ * cannot tell a discount from a free delivery, so they show no discount.
+ */
+export function receiptCharges({ itemsTotal, total, deliveryFee, pickup }: {
+  /** The items after their deal savings. */
+  itemsTotal: number
+  total: number
+  deliveryFee: number | string | null | undefined
+  pickup: boolean
+}): { delivery: number; discount: number } {
+  if (!pickup && deliveryFee == null) return { delivery: round2(Math.max(0, total - itemsTotal)), discount: 0 }
+  const delivery = pickup ? 0 : Number(deliveryFee)
+  return { delivery, discount: round2(Math.max(0, itemsTotal + delivery - total)) }
 }
 
 /** Every line on a slip, packs first, for a renderer that wants one flat walk. */

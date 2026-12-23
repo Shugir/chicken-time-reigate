@@ -11,6 +11,7 @@ const ROWS = [
     drivers: { name: 'Shugir' }, order_items: [],
   },
 ]
+let rows: Record<string, unknown>[] = ROWS
 let calls: unknown[][] = []
 
 /**
@@ -19,15 +20,21 @@ let calls: unknown[][] = []
  */
 function query() {
   let selected = ''
+  let window = [0, 1000]
   const q = {
     select: (cols: string) => { selected = cols; return q },
-    order: () => q, or: (...a: unknown[]) => { calls.push(['or', ...a]); return q }, eq: () => q, in: () => q, gte: () => q, lte: () => q,
-    range: () => q, limit: () => q,
+    order: () => q, or: (...a: unknown[]) => { calls.push(['or', ...a]); return q }, eq: () => q, lte: () => q, limit: () => q,
+    in: (...a: unknown[]) => { calls.push(['in', ...a]); return q },
+    neq: (...a: unknown[]) => { calls.push(['neq', ...a]); return q },
+    gte: (...a: unknown[]) => { calls.push(['gte', ...a]); return q },
+    lt: (...a: unknown[]) => { calls.push(['lt', ...a]); return q },
+    // Like PostgREST: never more than 1000 rows in one answer.
+    range: (from: number, to: number) => { window = [from, Math.min(to + 1, from + 1000)]; return q },
     then: (resolve: (v: unknown) => unknown) => {
       const ambiguous = /\bdrivers\s*\(/.test(selected)
       return Promise.resolve(ambiguous
         ? { data: null, error: { code: 'PGRST201', message: "Could not embed because more than one relationship was found for 'orders' and 'drivers'" } }
-        : { data: ROWS, error: null }).then(resolve)
+        : { data: rows.slice(window[0], window[1]), error: null }).then(resolve)
     },
   }
   return q
@@ -42,7 +49,7 @@ vi.mock('@/lib/get-user-permissions', async (orig) => ({
 
 import { GET } from './route'
 
-beforeEach(() => { perms = { email: 'm@x', role: 'staff', permissions: ['Receipts'], isOwner: false } })
+beforeEach(() => { rows = ROWS; calls = []; perms = { email: 'm@x', role: 'staff', permissions: ['Receipts'], isOwner: false } })
 
 describe('GET /api/admin/receipts', () => {
   it('lists orders with the driver name and refund badge fields', async () => {
@@ -58,6 +65,43 @@ describe('GET /api/admin/receipts', () => {
     const res = await GET(new NextRequest('http://x/api/admin/receipts?format=csv'))
     expect(res.status).toBe(200)
     expect(await res.text()).toContain('#E470A1')
+  })
+
+  const row = (over: Record<string, unknown>) => ({ ...ROWS[0], refunded_amount: 0, stripe_payment_intent_id: 'pi', accepted_at: null, ...over })
+
+  it('totals only money taken, less refunds', async () => {
+    rows = [
+      row({ total_amount: '16.00', refunded_amount: '2.50' }),
+      row({ total_amount: '30.00', status: 'cancelled' }),            // hold released
+      row({ total_amount: '40.00', status: 'pending_approval' }),
+      row({ total_amount: '20.00', status: 'cancelled', accepted_at: '2026-12-10T12:01:00Z' }), // charged, not refunded
+    ]
+    const body = await (await GET(new NextRequest('http://x/api/admin/receipts'))).json()
+    expect(body.summary.revenue).toBe(33.5)
+    expect(body.total).toBe(4)
+  })
+
+  it('leaves unpaid checkouts out, and orders no money was taken for out of the CSV', async () => {
+    rows = [row({}), row({ customer_name: 'Released', status: 'cancelled' })]
+    const csv = await (await GET(new NextRequest('http://x/api/admin/receipts?format=csv'))).text()
+    expect(csv).toContain('Sam')
+    expect(csv).not.toContain('Released')
+    expect(calls).toContainEqual(['neq', 'status', 'pending'])
+  })
+
+  it('lists unpaid checkouts when asked for them, and counts no money', async () => {
+    rows = [row({ status: 'pending' })]
+    const body = await (await GET(new NextRequest('http://x/api/admin/receipts?status=pending'))).json()
+    expect(calls).not.toContainEqual(['neq', 'status', 'pending'])
+    expect(body).toMatchObject({ total: 1, summary: { revenue: 0 } })
+  })
+
+  it('counts and exports past 1000 orders', async () => {
+    rows = Array.from({ length: 1500 }, () => row({ total_amount: '1.00' }))
+    const body = await (await GET(new NextRequest('http://x/api/admin/receipts'))).json()
+    expect(body).toMatchObject({ total: 1500, pages: 30, summary: { revenue: 1500 } })
+    const csv = await (await GET(new NextRequest('http://x/api/admin/receipts?format=csv'))).text()
+    expect(csv.split('\n')).toHaveLength(1501)
   })
 
   const searched = async (q: string) => {
@@ -79,6 +123,12 @@ describe('GET /api/admin/receipts', () => {
   it('finds an order by its full id', async () => {
     const id = '1a98c70f-96ec-4c94-a2af-bff5b84abaa5'
     expect(await searched(id)).toContain(`,id.eq.${id}`)
+  })
+
+  it('filters by London days, not UTC ones', async () => {
+    await GET(new NextRequest('http://x/api/admin/receipts?date_from=2026-07-14&date_to=2026-07-14'))
+    expect(calls).toContainEqual(['gte', 'created_at', '2026-07-13T23:00:00.000Z'])
+    expect(calls).toContainEqual(['lt', 'created_at', '2026-07-14T23:00:00.000Z'])
   })
 
   it('needs the Receipts permission', async () => {

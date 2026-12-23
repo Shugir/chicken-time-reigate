@@ -35,7 +35,7 @@ describe('orderMoney', () => {
 
 describe('sales and HMRC VAT', () => {
   it('counts only money taken, like lib/admin/pipeline (no pending holds, no cancelled)', () => {
-    const t = salesTotals(input({ orders: [order(), order({ status: 'pending_approval' }), order({ status: 'cancelled' }), order({ status: 'preparing', order_type: 'collection', delivery_fee: 0, total_amount: 10 })] }))
+    const t = salesTotals(input({ orders: [order(), order({ status: 'pending_approval' }), order({ status: 'cancelled' }), order({ status: 'preparing', order_type: 'pickup', delivery_fee: 0, total_amount: 10 })] }))
     expect(t).toMatchObject({ orders: 2, collection: 1, delivery: 1, takings: 2200, deliveryFees: 200, grossSales: 2200, discounts: 0 })
   })
 
@@ -171,6 +171,23 @@ describe('deals', () => {
     expect(s.deals[0]).toMatchObject({ name: 'Bucket for 2', redemptions: 2, gross: 4000, net: 3000 })
     expect([...s.trend.values()][0]).toEqual({ redemptions: 2, discount: 1000, net: 3000 })
   })
+  it('uses each box’s own price when boxes of one deal cost different amounts', () => {
+    const s = dealStats(input({
+      orders: [order({ total_amount: 45, delivery_fee: 0, order_items: [dealLine({ unit_price: 30, deal_unit_price: 20 }), dealLine({ unit_price: 30, deal_instance: 2, deal_unit_price: 25 })] })],
+    }))
+    expect(s.deals[0]).toMatchObject({ redemptions: 2, gross: 6000, net: 4500 })
+  })
+  it('counts every box when one cart line held several', () => {
+    const s = dealStats(input({
+      orders: [order({ total_amount: 40, delivery_fee: 0, applied_deals: [{ deal_id: 'deal1', name: 'B', savings: 0, boxes: 2, paid: 40 }], order_items: [dealLine({ quantity: 4, unit_price: 14, deal_unit_price: 20 })] })],
+    }))
+    expect(s.deals[0]).toMatchObject({ redemptions: 2, gross: 5600, net: 4000 })
+  })
+  it('gives a deal matched from loose items its revenue, every time it matched', () => {
+    const matched = { deal_id: 'deal1', name: 'B', savings: 5, boxes: 1, paid: 25 }
+    const s = dealStats(input({ orders: [order({ total_amount: 50, delivery_fee: 0, applied_deals: [matched, matched] })] }))
+    expect(s.deals[0]).toMatchObject({ redemptions: 2, gross: 6000, net: 5000 })
+  })
   it('report: discount = value − net, share of orders and average order value', () => {
     const doc = dealsReport(input({
       orders: [
@@ -201,7 +218,7 @@ describe('drivers', () => {
 describe('day end', () => {
   it('closes out one day: first/last order, counts, settlement, expenses and profit', () => {
     const doc = dayEndReport(input({
-      orders: [order({ created_at: '2026-12-01T11:05:00Z' }), order({ created_at: '2026-12-01T21:45:00Z', order_type: 'collection', delivery_fee: 0, total_amount: 10 }), order({ status: 'cancelled' })],
+      orders: [order({ created_at: '2026-12-01T11:05:00Z' }), order({ created_at: '2026-12-01T21:45:00Z', order_type: 'pickup', delivery_fee: 0, total_amount: 10 }), order({ status: 'cancelled' })],
       refunds: [refund({ amount_pence: 200 })],
       expenses: [{ expense_date: '2026-12-01', category: 'packaging', amount_pence: 1200, vat_pence: 200 }],
     }))

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 type Row = Record<string, unknown> & { id: string; status: string }
 let order: Row
 let voucher: { state: string; uses: number }
+let ledger: Record<string, unknown>[]
 let updateError: { message: string } | null
 let stripeDown: boolean
 let payment: { payment_status: string; intentStatus: string }
@@ -24,6 +25,7 @@ vi.mock('@/lib/supabase-admin', () => ({
       const filters: Array<[string, unknown]> = []
       let patch: Record<string, unknown> | null = null
       const run = () => {
+        if (table === 'loyalty_transactions') return { data: ledger, error: null }
         if (table === 'store_settings') return { data: [{ auto_accept_orders: false }], error: null }
         if (patch && updateError) return { data: null, error: updateError }
         const hit = filters.every(([k, v]) => order[k] === v)
@@ -32,6 +34,8 @@ vi.mock('@/lib/supabase-admin', () => ({
       }
       const q = {
         select: () => q,
+        insert: async (row: Record<string, unknown>) => { ledger.push(row); return { error: null } },
+        limit: () => q,
         update: (p: Record<string, unknown>) => { patch = p; return q },
         eq: (k: string, v: unknown) => { filters.push([k, v]); return q },
         maybeSingle: async () => { const r = run(); return { data: r.data?.[0] ?? null, error: r.error } },
@@ -93,9 +97,10 @@ const automatic = { payment_status: 'paid', intentStatus: 'succeeded' }
 beforeEach(() => {
   order = {
     id: 'o1', status: 'pending', stripe_session_id: 'cs_1', stripe_payment_intent_id: null, user_id: 'u1',
-    customer_name: 'Sam', customer_email: 'sam@b.test', total_amount: 12, delivery_address: null, order_items: [],
+    customer_name: 'Sam', customer_email: 'sam@b.test', total_amount: 12, points_earned: 120, delivery_address: null, order_items: [],
   }
   voucher = { state: 'reserved', uses: 0 }
+  ledger = []
   updateError = null
   stripeDown = false
   payment = manual
@@ -128,8 +133,10 @@ describe.each([
     expect(staffPush).toHaveBeenCalledTimes(1)
     expect(email).toHaveBeenCalledTimes(emails)
     expect(fee).toHaveBeenCalledTimes(emails)
-    // Points are given when the order is created, so neither path may touch them.
-    expect(rpc.mock.calls.every(([name]) => name === 'commit_voucher')).toBe(true)
+    // Points follow the money: once when it is taken, none while the card is only held.
+    expect(rpc.mock.calls.filter(([name]) => name === 'adjust_loyalty')).toEqual(
+      emails ? [['adjust_loyalty', { uid: 'u1', delta: 120 }]] : [])
+    expect(ledger).toEqual(emails ? [expect.objectContaining({ user_id: 'u1', order_id: 'o1', points: 120, type: 'earn' })] : [])
   })
 })
 

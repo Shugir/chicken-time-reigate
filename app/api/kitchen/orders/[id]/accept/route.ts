@@ -5,6 +5,7 @@ import { sendOrderConfirmation } from '@/lib/checkout/confirmation-email'
 import { canAccept, buildAcceptUpdate, type AcceptableOrder } from '@/lib/kitchen/accept'
 import { settlePayment } from '@/lib/kitchen/stripe-capture'
 import { livePaymentApi } from '@/lib/kitchen/stripe-adapter'
+import { awardOrderPoints } from '@/lib/loyalty/award'
 import { recordStripeFee } from '@/lib/reports/stripe-fees'
 import { notifyCustomerOrderStatus, schedulePush } from '@/lib/pwa/web-push'
 
@@ -90,6 +91,8 @@ export async function POST(
   after(() => sendOrderConfirmation(order.id, order.user_id))
   // The real Stripe fee, for Reports. Runs after the response and never fails the accept.
   after(() => recordStripeFee(order.id, acceptable.stripe_payment_intent_id))
+  // The card has been charged, so the customer's points are earned.
+  after(() => awardOrderPoints(order.id))
   // Customer push: confirmed and being prepared. Never blocks or fails the accept.
   schedulePush(() => notifyCustomerOrderStatus(order.id, 'preparing'))
 

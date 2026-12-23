@@ -147,6 +147,14 @@ describe('CustomerReceipt', () => {
   })
 })
 
+describe('CustomerReceipt charges', () => {
+  it('prints the delivery fee that was paid and the discount beside it', () => {
+    const html = render([item({ id: 'a', unit_price: 20 })], { total_amount: 18, delivery_fee: 3 })
+    expect(html).toMatch(/Delivery<\/span><span>£3\.00/)
+    expect(html).toMatch(/Discount<\/span><span>-£5\.00/)
+  })
+})
+
 describe('CustomerReceipt header contact', () => {
   it('prints the store phone from settings, and no line or placeholder when blank', () => {
     const withPhone = renderToStaticMarkup(createElement(CustomerReceipt, { order: { ...baseOrder, order_items: [] }, phone: '01737 555123', vat: null }))

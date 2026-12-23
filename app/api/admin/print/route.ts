@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 
 const ORDER_FIELDS = `
   id, order_type, customer_name, customer_phone, customer_notes,
-  delivery_address, delivery_postcode, total_amount, created_at, driver_id, applied_deals,
+  delivery_address, delivery_postcode, total_amount, delivery_fee, created_at, driver_id, applied_deals,
   order_items(id, item_name, quantity, unit_price, extras, removals, spicy_level, additions, notes, deal_id, deal_instance, deal_unit_price)
 `
 

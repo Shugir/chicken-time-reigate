@@ -1,5 +1,18 @@
 STATUS: IN PROGRESS
 
+## Reports and receipts: six wrong numbers fixed (2026-12-23), committed locally, not pushed
+- No migration. Older orders keep what they recorded; nothing was backfilled.
+- Collections: reports looked for `order_type = 'collection'`, which the database never holds. It is `'pickup'`.
+- Deals: checkout now adds `boxes` and `paid` to each `orders.applied_deals` entry, and Reports reads them. `/api/track` strips both, so its response is unchanged. The checkout `items[]` shape is unchanged.
+- Receipts: the total is money taken less refunds, by London days, with no 1,000-row cap. Unpaid checkouts are listed only under the "pending" filter. The CSV holds paid orders only.
+- Delivery fee: slips and the receipt drawer show the stored `orders.delivery_fee`. Orders without one still have it worked out from the total.
+- Auto-accepted orders now get `accepted_at` when paid, so one that is cancelled without a refund stays in sales.
+- Loyalty points are credited by `lib/loyalty/award.ts` when the money is taken (payment, or kitchen Accept), not when checkout opens.
+- Checks: tsc 0, vitest 2864/2864 (without `.claude/worktrees`), next build 0. eslint 0 except three errors in `app/admin/receipts/page.tsx` that were there before. Playwright at 1440, 768 and 375: checkout, vouchers, track, driver, checkout-confirm, kitchen and admin-responsive pass, with a temporary local owner that was removed. Five of those tests failed when too many ran at once and local sign-in ran out of connections; they passed on a rerun.
+- Receipts search returned a 500 on every search (`id.ilike` on a uuid column). It now matches `short_ref`, with or without the #, or a full order id. Checked on the local database.
+- Known, not fixed: points are not taken back on a refund, and reward points spent on an abandoned checkout are not returned.
+- Not started: recording each discount type separately (needs a migration), and the missing CSV, opt-in and GA4 columns.
+
 ## Vouchers: delete for owners and admins (2026-12-23), committed locally, not pushed
 - Rules: "Deleting" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
 - New migration `supabase/migrations/20270103000000_voucher_deletes.sql`, applied to local only. Prod now needs eight migrations, in filename order, before this code is deployed.

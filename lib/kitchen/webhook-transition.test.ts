@@ -98,7 +98,7 @@ describe('applyPaidTransition', () => {
 
     expect(applied).toBe('order-1')
     expect(calls).toEqual([
-      { id: 'order-1', update: { status: 'preparing', stripe_payment_intent_id: 'pi_test_123' } },
+      { id: 'order-1', update: { status: 'preparing', accepted_at: expect.any(String), stripe_payment_intent_id: 'pi_test_123' } },
     ])
   })
 
@@ -125,6 +125,6 @@ describe('applyPaidTransition', () => {
       session({ payment_status: 'no_payment_required', payment_intent: null }),
       async (_id, update) => { written = update },
     )
-    expect(written).toEqual({ status: 'preparing' })
+    expect(written).toEqual({ status: 'preparing', accepted_at: expect.any(String) })
   })
 })
