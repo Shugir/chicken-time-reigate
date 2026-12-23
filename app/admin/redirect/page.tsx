@@ -10,6 +10,16 @@ const PAGES = [
   { permission: 'Fleet',              href: '/admin/drivers'    },
   { permission: 'UserControl',        href: '/admin/staff'      },
   { permission: 'Kitchen',            href: '/kitchen'          },
+  { permission: 'Deals',              href: '/admin/deals'      },
+  { permission: 'Categories',         href: '/admin/categories' },
+  { permission: 'Vouchers',           href: '/admin/vouchers'   },
+  { permission: 'Receipts',           href: '/admin/receipts'   },
+  { permission: 'Refunds',            href: '/admin/refunds'    },
+  { permission: 'Reports',            href: '/admin/reports'    },
+  { permission: 'Analytics',          href: '/admin/analytics'  },
+  { permission: 'Loyalty',            href: '/admin/loyalty'    },
+  { permission: 'Marketing',          href: '/admin/marketing'  },
+  { permission: 'PriceBooster',       href: '/admin/price-booster' },
 ]
 
 export default async function AdminRedirectPage() {

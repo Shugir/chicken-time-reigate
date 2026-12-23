@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { adminEntryDecision } from '@/lib/admin/entry-access'
 
@@ -37,9 +37,28 @@ describe('adminEntryDecision', () => {
 
 describe('admin / driver route wiring', () => {
   // The guard has to run above the page so the crashing client page never mounts.
-  it('gates /admin itself in the admin layout', () => {
-    const layout = read('app/admin/layout.tsx')
-    expect(layout).toContain('AdminRootGuard')
+  it('gates /admin itself, and no other page, on the menu permission', () => {
+    expect(read('app/admin/page.tsx')).toContain('<AdminRootGuard><MenuManager /></AdminRootGuard>')
+    // In the shared layout it locked staff without MenuManager out of every admin page.
+    expect(read('app/admin/layout.tsx')).not.toMatch(/AdminRootGuard|AccessDenied/)
+  })
+
+  // The shared layout checks nothing, so a page without its own check is open to any customer.
+  const pages = readdirSync(path.join(root, 'app/admin'), { recursive: true, encoding: 'utf8' })
+    .map((p) => p.replaceAll('\\', '/')).filter((p) => p.endsWith('page.tsx'))
+  it.each(pages)('checks permission for app/admin/%s', (page) => {
+    const files = [`app/admin/${page}`]
+    for (let dir = path.posix.dirname(page); dir !== '.'; dir = path.posix.dirname(dir)) files.push(`app/admin/${dir}/layout.tsx`)
+    const source = files.filter((f) => existsSync(path.join(root, f))).map(read).join('\n')
+    // /admin/redirect shows nothing: it only sends people on.
+    expect(source).toMatch(page === 'redirect/page.tsx' ? /if \(!perms\) redirect\(/ : /!hasPermission\(perms, |<AdminRootGuard>/)
+  })
+
+  it('sends staff with any one page permission somewhere they may open, not back to sign-in', () => {
+    const inSidebar = [...read('components/admin/admin-sidebar.tsx').matchAll(/permission: '(\w+)'/g)].map((m) => m[1])
+    expect(inSidebar.length).toBeGreaterThan(10)
+    const redirect = read('app/admin/redirect/page.tsx')
+    expect(inSidebar.filter((p) => !redirect.includes(`permission: '${p}'`))).toEqual([])
   })
 
   it('does not fetch the menu list before the permission check has decided', () => {
