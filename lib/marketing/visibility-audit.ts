@@ -49,7 +49,10 @@ export interface AuditInput {
 export interface MerchantFeedStatus {
   url:      string
   products: number
+  /** Deals listed as products because they cannot be a Google promotion. */
   deals:    number
+  /** Deals in the separate promotions feed. */
+  promotions: number
   skipped:  FeedSkip[]
   missingDescription: string[]
 }
@@ -153,7 +156,7 @@ export function runVisibilityAudit(input: AuditInput, now: Date = new Date()): A
       status: included === 0 ? 'action' : gaps === 0 ? 'pass' : 'warning',
       detail: (included === 0
         ? 'The product feed is live but empty: no published item has both a price and a photo.'
-        : `${feed.products} menu items and ${feed.deals} deals in the feed.`)
+        : `${feed.products} menu items and ${feed.deals} deals in the product feed, ${feed.promotions} deals in the promotions feed.`)
         + (noPhoto.length ? ` Left out, no photo (${noPhoto.length}): ${nameList(noPhoto)}.` : '')
         + (noPrice.length ? ` Left out, no fixed price (${noPrice.length}): ${nameList(noPrice)}.` : '')
         + (feed.missingDescription.length

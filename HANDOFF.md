@@ -88,6 +88,12 @@ STATUS: IN PROGRESS
 - Checks: `supabase/tests/vouchers.sql` passes; 12 parallel reserves on a 3-use code gave exactly 3 holds; tsc 0, eslint 0 on `lib/vouchers`, vitest 2476/2476, next build 0. Playwright not run (no UI or route change).
 - Next: Phase 2 [code], checkout wiring. Stacking and time-window decisions are approved, at the end of the spec.
 
+## Google promotions feed (2026-12-23), pushed
+- `/feeds/google-promotions.xml` lists live bundle deals as Google promotions on their main menu item, because checkout takes the deal saving off when the items are added separately. The saving comes from `matchDeals`.
+- The product feed now holds the menu plus only the deals that cannot be a promotion: items not sold on the menu, a saving under 5% (and under £4), or a title over 60 characters.
+- Promotion ids change with the saving and every 180 days, because Google does not allow an approved id to be reused.
+- Code: `lib/seo/promotions-feed.ts`, `lib/seo/merchant-feed-server.ts`.
+
 ## Installable PWAs, live verification (2026-12-15) — `f20f30f6` pushed to master
 - Polish commit `f20f30f6` (on top of Phase 2 `5dccfef4`):
   - Audio is created/resumed only during *transient* activation (`navigator.userActivation.isActive`, or inside our own click/key handler). Sticky activation no longer counts.

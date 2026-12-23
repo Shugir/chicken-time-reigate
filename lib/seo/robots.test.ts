@@ -25,7 +25,7 @@ describe('buildRobots', () => {
     expect(rules[0].allow).toContain('/feeds/google-merchant.xml')
     const shut = buildRobots({ siteUrl: 'https://x.test', extraDisallow: [], allowAiSearch: false })
     const google = (shut.rules as typeof rules).find((r) => Array.isArray(r.userAgent) && r.userAgent.includes('Googlebot'))
-    expect(google?.allow).toEqual(['/feeds/google-merchant.xml'])
+    expect(google?.allow).toEqual(['/feeds/google-merchant.xml', '/feeds/google-promotions.xml'])
   })
 
   it('allows the refund policy page', () => {
