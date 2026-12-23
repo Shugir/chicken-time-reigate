@@ -181,7 +181,7 @@ export default function CheckoutPage() {
               autoDiscount={s.autoDiscount}
               activeReward={s.activeReward}
               rewardDiscount={s.rewardDiscount}
-              voucher={s.voucher.quote && { title: s.voucher.quote.title, discount: s.voucherDiscount }}
+              vouchers={s.voucherLines}
               dealSaving={s.displayedDealSaving}
               looseDeals={s.looseDeals}
               total={s.total}

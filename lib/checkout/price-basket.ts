@@ -42,9 +42,9 @@ export interface PricedBasket {
   dealsDiscountValue: number
   /** One entry per deal line in the cart, or per match found in loose items. */
   appliedDeals: AppliedDeal[]
-  /** One entry per live deal in the cart and per loose item, in pence, for vouchers. */
-  voucherDeals: { dealId: string; pence: number }[]
-  voucherItems: { menuItemId: string; unitPence: number }[]
+  /** One entry per deal line in the cart and per loose item line, in pence each, for vouchers. */
+  voucherDeals: { dealId: string; pence: number; quantity: number }[]
+  voucherItems: { menuItemId: string; unitPence: number; quantity: number }[]
 }
 
 /** The deals on now, at today's prices. Checkout charges from these and the page shows them. */
@@ -184,10 +184,10 @@ export async function priceBasket(input: {
   // to avoid an unbounded combined discount driving the order total negative.
   const dealsDiscountValue = Math.min(rawDealsDiscountValue, subtotal)
 
-  // What a deal voucher is taken off: the price of one box of each deal line.
-  const voucherDeals = [...boxes.values()].map(({ deal, price }) => ({ dealId: deal.id, pence: Math.round(price * 100) }))
+  // What a voucher for chosen deals or items is taken off.
+  const voucherDeals = [...boxes.values()].map(({ deal, price, boxes: sold }) => ({ dealId: deal.id, pence: Math.round(price * 100), quantity: sold }))
   const voucherItems = items.flatMap((i) =>
-    i.deal_id || !i.menu_item_id ? [] : [{ menuItemId: i.menu_item_id, unitPence: Math.round(i.price * 100) }])
+    i.deal_id || !i.menu_item_id ? [] : [{ menuItemId: i.menu_item_id, unitPence: Math.round(i.price * 100), quantity: i.quantity }])
 
   return {
     ok: true, items, subtotal, delivery: serverDeliveryFee, dealsDiscountValue, appliedDeals, voucherDeals, voucherItems,

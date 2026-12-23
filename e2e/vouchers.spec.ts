@@ -35,7 +35,8 @@ async function expectNoOverflow(page: Page) {
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(extra, 'no horizontal page scroll').toBeLessThanOrEqual(1)
 }
-const storedVoucher = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('checkoutVoucher') ?? 'null'))
+/** The vouchers kept for checkout, or null when there are none. */
+const storedVouchers = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('checkoutVoucher') ?? 'null'))
 
 test.describe('Voucher wallet', () => {
   // proxy.ts checks the session with the auth server, so this needs a real local account.
@@ -112,7 +113,7 @@ test.describe('Voucher wallet', () => {
     await page.goto('/account/vouchers')
     await page.getByRole('listitem').filter({ hasText: 'Your welcome treat' }).filter({ hasText: '£5 OFF' }).getByRole('button', { name: /Apply/ }).click()
     await page.waitForURL('**/order')
-    expect(await storedVoucher(page)).toEqual({ code: CODE, source: 'dashboard_click' })
+    expect(await storedVouchers(page)).toEqual([{ code: CODE, source: 'dashboard_click' }])
 
     await page.goto('/account/vouchers')
     await page.getByRole('listitem').filter({ hasText: 'Family Bucket' }).getByRole('button', { name: /Apply/ }).click()
@@ -125,26 +126,26 @@ test.describe('Scanned voucher link', () => {
     await page.goto(`/?utm_source=flyer&voucher=${SHOWN}`)
     await expect(page.getByText(`Voucher ${SHOWN} loaded`, { exact: false })).toBeVisible()
     await expect(page).toHaveURL(/\/\?utm_source=flyer$/)
-    expect(await storedVoucher(page)).toEqual({ code: CODE, source: 'qr_scan' })
+    expect(await storedVouchers(page)).toEqual([{ code: CODE, source: 'qr_scan' }])
   })
 
   test('works on any storefront page, and says so when the code is wrong', async ({ page }) => {
     await page.goto('/order?voucher=123')
     await expect(page.getByText('That voucher link does not look right', { exact: false })).toBeVisible()
-    expect(await storedVoucher(page)).toBeNull()
+    expect(await storedVouchers(page)).toBeNull()
   })
 })
 
 const QUOTE = { valid: true, code: CODE, title: '£5 OFF', subtitle: null, expiresAt: at(DAY), discountPence: 500, appliesTo: 'food' }
 
-/** A £20 basket, an open shop, and whatever the test wants the voucher check to say. */
-async function openCheckout(page: Page, validate: (body: Record<string, unknown>) => { body: unknown; status?: number }) {
+/** A £20 basket, an open shop, and whatever the test wants the check of each voucher to say. */
+async function openCheckout(page: Page, validate: (body: Record<string, unknown>, code: string) => { body: unknown }) {
   const checks: Record<string, unknown>[] = []
   await page.route('**/api/vouchers/validate', async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>
     checks.push(body)
-    const answer = validate(body)
-    await route.fulfill(json(answer.body, answer.status))
+    const asked = (body.vouchers as { code: string }[]).map(({ code }) => code)
+    await route.fulfill(json({ vouchers: asked.map((code) => ({ ...(validate(body, code).body as object), code })) }))
   })
   await page.route('**/api/delivery-zones**', (route) =>
     route.fulfill(json({ zone: { id: 'z1', postcode_prefix: 'RH', delivery_fee: 3, min_order_amount: 0, free_delivery_threshold: null, is_active: true } })))
@@ -157,13 +158,14 @@ async function openCheckout(page: Page, validate: (body: Record<string, unknown>
   await page.goto('/checkout')
   return checks
 }
-async function typeVoucher(page: Page) {
+async function typeVoucher(page: Page, code = CODE) {
   const input = page.getByLabel('12-digit voucher code')
-  await input.pressSequentially(CODE)
-  await expect(input).toHaveValue(SHOWN)
+  await input.pressSequentially(code)
+  await expect(input).toHaveValue(code.replace(/(\d{4})(?=\d)/g, '$1-'))
   await page.locator('section', { has: page.locator('#voucher-heading') }).getByRole('button', { name: 'Apply', exact: true }).click()
 }
-const refusal = (reason: string, error: string, extra = {}) => ({ status: 422, body: { valid: false, reason, error, ...extra } })
+const problem = (page: Page, code = CODE) => page.locator(`[data-voucher-error="${code}"]`)
+const refusal = (reason: string, error: string, extra = {}) => ({ body: { valid: false, reason, error, ...extra } })
 
 test.describe('Voucher at checkout', () => {
   test('applies a typed code, shows the saving and sends it with the order', async ({ page }) => {
@@ -190,33 +192,94 @@ test.describe('Voucher at checkout', () => {
     let order: Record<string, unknown> = {}
     await page.route('**/api/checkout', async (route) => {
       order = route.request().postDataJSON()
-      await route.fulfill(json({ valid: false, reason: 'used_up', error: 'This voucher has already been used.' }, 422))
+      await route.fulfill(json({ valid: false, voucher_code: CODE, reason: 'used_up', error: 'This voucher has already been used.' }, 422))
     })
     await expect(page.getByText('Checking your voucher')).toHaveCount(0)
     await expect(async () => {
       await page.getByRole('button', { name: /^Pay/ }).click()
-      expect(order).toMatchObject({ voucher_code: CODE, voucher_source: 'manual', order_type: 'pickup' })
+      expect(order).toMatchObject({ vouchers: [{ code: CODE, source: 'manual' }], order_type: 'pickup' })
     }).toPass({ timeout: 10_000 })
-    await expect(page.locator('#voucher-error')).toHaveText('This voucher has already been used.')
+    await expect(problem(page)).toHaveText('This voucher has already been used.')
     await expect(page.getByRole('button', { name: 'Pay £20.00' })).toBeVisible()
   })
 
   test('a scanned code is checked on arrival, and can be removed', async ({ page }) => {
     await page.goto(`/?voucher=${CODE}`)
-    await expect.poll(() => storedVoucher(page)).not.toBeNull()
+    await expect.poll(() => storedVouchers(page)).not.toBeNull()
     await openCheckout(page, () => ({ body: QUOTE }))
     await expect(page.getByText('£5 OFF applied')).toBeVisible()
     await page.getByRole('button', { name: 'Remove voucher' }).click()
     await expect(page.getByText('Voucher: £5 OFF')).toHaveCount(0)
-    expect(await storedVoucher(page)).toBeNull()
+    expect(await storedVouchers(page)).toBeNull()
   })
 
   test('says exactly how much more to spend', async ({ page }) => {
     await openCheckout(page, () => refusal('min_spend', 'Add £3.50 more to unlock £5 off.', { shortfallPence: 350, benefit: '£5 off' }))
     await typeVoucher(page)
-    await expect(page.locator('#voucher-error')).toHaveText('Add £3.50 more to unlock £5 off.')
+    await expect(problem(page)).toHaveText('Add £3.50 more to unlock £5 off.')
     await expect(page.getByRole('link', { name: 'Add more items' })).toHaveAttribute('href', '/order')
     await expect(page.getByText('Voucher: £5 OFF')).toHaveCount(0)
+  })
+
+  test('stacks vouchers, shows what each saves, and removes them one at a time', async ({ page }) => {
+    const [ALSO, THIRD] = ['000000000026', '000000000034']
+    const quotes: Record<string, object> = {
+      [CODE]: QUOTE,
+      [ALSO]: { ...QUOTE, title: '10% OFF', discountPence: 150 },
+      [THIRD]: { ...QUOTE, title: 'Free delivery', discountPence: 300, appliesTo: 'delivery' },
+    }
+    const checks = await openCheckout(page, (_body, code) => ({ body: quotes[code] }))
+    await page.locator('#postcode').fill('RH2 9AE')
+    await page.getByRole('button', { name: /check|find|look/i }).first().click()
+    for (const code of [CODE, ALSO, THIRD]) await typeVoucher(page, code)
+
+    const list = page.getByRole('list', { name: 'Vouchers on this order' })
+    await expect(list.getByRole('listitem')).toHaveCount(3)
+    await expect(list).toContainText('10% OFF applied')
+    await expect(list).toContainText('saves £1.50')
+    for (const [title, saving] of [['£5 OFF', '−£5.00'], ['10% OFF', '−£1.50'], ['Free delivery', '−£3.00']]) {
+      await expect(page.getByText(`Voucher: ${title}`).locator('..')).toContainText(saving)
+    }
+    // £20 of food and £3 delivery.
+    await expect(page.getByRole('button', { name: 'Pay £13.50' })).toBeVisible()
+    // Three is the most, so there is nowhere to type a fourth.
+    await expect(page.getByLabel('12-digit voucher code')).toHaveCount(0)
+    await expect(page.getByText('You can use up to 3 vouchers on one order.')).toBeVisible()
+    await expectNoOverflow(page)
+    await page.screenshot({ path: `e2e/__screenshots__/vouchers-stacked-${page.viewportSize()!.width}.png`, fullPage: true })
+
+    await page.getByRole('button', { name: 'Remove voucher 10% OFF' }).click()
+    await expect(page.getByRole('button', { name: 'Pay £15.00' })).toBeVisible()
+    await expect(page.getByText('Voucher: 10% OFF')).toHaveCount(0)
+    await expect(page.getByLabel('12-digit voucher code')).toBeVisible()
+    expect((await storedVouchers(page)).map((v: { code: string }) => v.code)).toEqual([CODE, THIRD])
+    await expect.poll(() => (checks.at(-1)!.vouchers as { code: string }[]).map((v) => v.code)).toEqual([CODE, THIRD])
+  })
+
+  test('explains a voucher that has to be the only one, and swaps to it in one tap', async ({ page }) => {
+    const ALONE = '000000000026'
+    await openCheckout(page, (body, code) => (code === ALONE && (body.vouchers as unknown[]).length > 1
+      ? refusal('not_stackable', 'This voucher cannot be combined with the other vouchers on this order.', { conflictsWith: 'voucher' })
+      : { body: code === ALONE ? { ...QUOTE, title: '£8 OFF', discountPence: 800 } : QUOTE }))
+    await page.getByRole('radio', { name: 'Collection' }).click()
+    await typeVoucher(page)
+    await typeVoucher(page, ALONE)
+    await expect(problem(page, ALONE)).toHaveText('This voucher cannot be combined with the other vouchers on this order.')
+    await expect(page.getByText('£5 OFF applied')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pay £15.00' })).toBeVisible()
+    await page.getByRole('button', { name: 'Use this one instead' }).click()
+    await expect(page.getByText('£8 OFF applied')).toBeVisible()
+    await expect(page.getByText('£5 OFF applied')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Pay £12.00' })).toBeVisible()
+  })
+
+  test('names the items an offer is for, with a link to add each', async ({ page }) => {
+    await openCheckout(page, () => refusal('missing_choice', 'Add Family Bucket or Fries to use this voucher.', {
+      deals: [{ id: 'deal-1', name: 'Family Bucket' }], items: [{ id: 'item-9', name: 'Fries' }],
+    }))
+    await typeVoucher(page)
+    await expect(page.getByRole('link', { name: 'View Family Bucket' })).toHaveAttribute('href', '/deals/deal-1')
+    await expect(page.getByRole('link', { name: 'Add Fries' })).toHaveAttribute('href', '/order/customize/item-9')
   })
 
   test('switches to collection in one tap and applies', async ({ page }) => {
@@ -237,14 +300,14 @@ test.describe('Voucher at checkout', () => {
     await expect(page.getByRole('link', { name: 'View Family Bucket' })).toHaveAttribute('href', '/deals/deal-1')
     answer = refusal('outside_window', 'This voucher is valid Mon, Tue, 12:00–17:00 (UK time).', { days: [1, 2], startTime: '12:00', endTime: '17:00' })
     await typeVoucher(page)
-    await expect(page.locator('#voucher-error')).toContainText('12:00–17:00 (UK time)')
+    await expect(problem(page)).toContainText('12:00–17:00 (UK time)')
     await expect(page.getByRole('button', { name: 'Choose a later time' })).toBeVisible()
   })
 
   test('does not spend attempts re-checking an unknown code', async ({ page }) => {
     const checks = await openCheckout(page, () => refusal('not_found', 'We could not find that voucher.'))
     await typeVoucher(page)
-    await expect(page.locator('#voucher-error')).toHaveText('We could not find that voucher.')
+    await expect(problem(page)).toHaveText('We could not find that voucher.')
     await page.getByRole('radio', { name: 'Collection' }).click()
     await page.waitForTimeout(1000)
     expect(checks).toHaveLength(1)
@@ -277,7 +340,7 @@ test.describe('Voucher at checkout', () => {
     await rows.nth(0).getByRole('button', { name: 'Use £5 OFF' }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByText('£5 OFF applied')).toBeVisible()
-    expect((await storedVoucher(page)).source).toBe('dashboard_click')
+    expect((await storedVouchers(page))[0].source).toBe('dashboard_click')
   })
 })
 

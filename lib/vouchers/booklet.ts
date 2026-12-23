@@ -138,4 +138,4 @@ export const validityText = (s: Pick<Strip, 'validFrom' | 'expiresAt'>) => {
   return from === until ? `Valid ${from} only` : `Valid ${from} – ${until}`
 }
 
-export const STANDARD_TERMS = 'One voucher per order. Vouchers have no cash value.'
+export const STANDARD_TERMS = 'Each voucher can be used once per order. Some cannot be combined with other vouchers. Vouchers have no cash value.'

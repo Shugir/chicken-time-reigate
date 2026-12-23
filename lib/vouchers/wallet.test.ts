@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { benefitLabel, groupWallet, isExpiringSoon, orderPathFor, type WalletRow } from './wallet'
+import { benefitLabel, targetLabel, groupWallet, isExpiringSoon, orderPathFor, type WalletRow } from './wallet'
 
 const NOW = Date.parse('2026-12-22T12:00:00Z')
 const campaign: WalletRow['voucher_campaigns'] = {
   customer_title: '£5 OFF', customer_subtitle: null, offer_type: 'fixed_cart', discount_pence: 500, discount_percent: null,
-  min_order_pence: 1500, applicable_deal_ids: [], order_channel: 'all',
+  min_order_pence: 1500, applicable_deal_ids: [], applicable_item_ids: [], order_channel: 'all',
 }
 const row = (id: string, over: Partial<WalletRow> = {}): WalletRow => ({
   id, code: '000000000018', status: 'active', valid_from: '2026-12-01T00:00:00Z', expires_at: '2027-01-31T00:00:00Z',
@@ -57,14 +57,23 @@ describe('ticket details', () => {
     expect(label({ offer_type: 'free_delivery' })).toBe('free delivery')
   })
 
+  it('says what it is limited to', () => {
+    const label = (over: Partial<typeof campaign>) => targetLabel({ ...campaign, ...over })
+    expect(label({})).toBe('')
+    expect(label({ applicable_deal_ids: ['d'] })).toBe('Selected deals only')
+    expect(label({ applicable_item_ids: ['i'] })).toBe('Selected items only')
+    expect(label({ offer_type: 'free_item', applicable_item_ids: ['i'] })).toBe('')
+    expect(label({ offer_type: 'free_item', applicable_deal_ids: ['d'], applicable_item_ids: ['i'] })).toBe('With selected deals')
+  })
+
   it('warns from 48 hours out', () => {
     expect(isExpiringSoon({ expiresAt: '2026-12-24T12:00:00Z' }, NOW)).toBe(true)
     expect(isExpiringSoon({ expiresAt: '2026-12-24T12:00:01Z' }, NOW)).toBe(false)
   })
 
   it('sends a deal voucher to its deal and the rest to the menu', () => {
-    expect(orderPathFor({ offerType: 'deal_fixed', dealIds: ['d1'] })).toBe('/deals/d1')
-    expect(orderPathFor({ offerType: 'deal_percent', dealIds: ['d1', 'd2'] })).toBe('/deals')
-    expect(orderPathFor({ offerType: 'fixed_cart', dealIds: [] })).toBe('/order')
+    expect(orderPathFor({ dealIds: ['d1'] })).toBe('/deals/d1')
+    expect(orderPathFor({ dealIds: ['d1', 'd2'] })).toBe('/deals')
+    expect(orderPathFor({ dealIds: [] })).toBe('/order')
   })
 })

@@ -67,7 +67,7 @@ export function OrderSummary({
   autoDiscount,
   activeReward,
   rewardDiscount,
-  voucher,
+  vouchers,
   dealSaving,
   looseDeals,
   total,
@@ -94,7 +94,7 @@ export function OrderSummary({
   autoDiscount: number
   activeReward: { title: string; points_cost: number; benefit: string } | null
   rewardDiscount: number
-  voucher: { title: string; discount: number } | null
+  vouchers: { code: string; title: string; discount: number }[]
   /** The one canonical saving, the same figure the cart drawer shows. */
   dealSaving: number
   /** Deals the loose items complete. The subtotal is before these, so they are deducted. */
@@ -193,12 +193,12 @@ export function OrderSummary({
           </div>
         )}
 
-        {voucher && voucher.discount > 0 && (
-          <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+        {vouchers.filter((v) => v.discount > 0).map((voucher) => (
+          <div key={voucher.code} className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
             <span className="truncate pr-2">Voucher: {voucher.title}</span>
             <span className="shrink-0 tabular-nums">−{money(voucher.discount)}</span>
           </div>
-        )}
+        ))}
 
         {dealSaving > 0 && (
           // Already reflected in the deal card's own price above, so this is a note,

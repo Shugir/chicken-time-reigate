@@ -9,8 +9,8 @@ const slot = { campaign_id: ID, label: ' WEEK 1 ', start_offset_days: 0, duratio
 const booklet = { title: 'Winter', subtitle: '', headline_savings_text: 'WORTH £18', theme_key: 'brand_red', footer_terms: '', is_active: true, slots: [slot, { ...slot, label: '', start_offset_days: 7 }] }
 const campaign: CampaignInput = {
   name: 'Staff name', customer_title: 'Any order', customer_subtitle: null, offer_type: 'fixed_cart', discount_pence: 500, discount_percent: null, max_discount_pence: null,
-  min_order_pence: 2000, applicable_deal_ids: [], free_item_id: null, order_channel: 'pickup', valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null,
-  valid_time_end: null, first_order_only: false, stackable: false, default_max_uses: 5,
+  min_order_pence: 2000, applicable_deal_ids: [], applicable_item_ids: [], free_item_id: null, order_channel: 'pickup', valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null,
+  valid_time_end: null, first_order_only: false, stackable: true, combines_with_codes: false, default_max_uses: 5,
 }
 const window = validityWindow('2026-12-22', '2026-12-28')
 const strip = (over: Partial<CampaignInput> = {}) => toStrip({ ...campaign, ...over }, { code: '000000000018', label: 'WEEK 1', ...window })

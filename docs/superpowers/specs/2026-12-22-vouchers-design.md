@@ -32,7 +32,7 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 | Sweep every 5 minutes | `reserve_voucher` frees lapsed holds on its own code first; `release_expired_voucher_reservations()` sweeps everything on demand | `pg_cron` is not installed, and capacity is correct without a scheduler. |
 | `collection` | `pickup` | Matches `orders.order_type`. |
 | Unique index on `is_signup_offer` | Same, limited to `is_active` campaigns | Past signup offers keep their flag for reporting. |
-| `applicable_item_ids` / `applicable_deal_ids` | `applicable_deal_ids` | The two drafts disagreed. Only deals are targeted; the free item has its own column. |
+| `applicable_item_ids` / `applicable_deal_ids` | `applicable_deal_ids` | The two drafts disagreed. Only deals were targeted at first; `applicable_item_ids` was added on 2026-12-23, see below. |
 | Address "hash" | Normalised postcode plus house number | A hash of so small an input is reversible, so it would add no privacy. The table is closed to the API roles. |
 | - | A payment reported after its hold lapsed is still recorded as redeemed, raising `max_uses` if needed | The customer has already paid the discounted price. |
 
@@ -89,8 +89,8 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 
 ## Decisions (approved 2026-12-22)
 
-- **Stacking**: vouchers always combine with meal deals. They do not combine with promo codes or loyalty rewards unless the campaign is `stackable`.
-- **Flash deals** (`AUTO_APPLY` promotions, decided 2026-12-22): combine with promo codes and with vouchers, whether or not the campaign is `stackable`. A loyalty reward stays the only discount on an order, so it replaces the flash deal. The promo code comes off first, then the flash deal, then the voucher, and together they never exceed the food total. Checkout, the voucher preview and `/api/auto-apply` share one server-side lookup in `lib/checkout/flash-deal.ts`.
+- **Stacking**: vouchers always combine with meal deals. They do not combine with promo codes or loyalty rewards unless the campaign has `combines_with_codes` (called `stackable` until 2026-12-23).
+- **Flash deals** (`AUTO_APPLY` promotions, decided 2026-12-22): combine with promo codes and with vouchers, whatever the campaign's settings. A loyalty reward stays the only discount on an order, so it replaces the flash deal. The promo code comes off first, then the flash deal, then the voucher, and together they never exceed the food total. Checkout, the voucher preview and `/api/auto-apply` share one server-side lookup in `lib/checkout/flash-deal.ts`.
 - **Promo codes and flash deals on meal deals** (decided 2026-12-22): percentages and minimum orders use the deal price the cart shows, not the menu prices inside the box. A deal that loose items complete counts too: checkout shows it as its own line, and codes, flash deals and vouchers are worked out on what is left.
 - **Day/time window**: tested against the fulfilment time (`scheduled_for`, or now for ASAP orders) in Europe/London, so a 10:00 pre-order for 14:00 qualifies for a 12:00-17:00 offer and a 16:45 order for 19:00 does not.
 - **Function access**: all six voucher functions, `claim_voucher` included, run only as `service_role`. The claim route passes the user id from the verified session, never from the request body.
@@ -105,11 +105,21 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - **Deleting a campaign** also takes it out of its booklets. A booklet left with fewer than two vouchers is switched off until another is added.
 - **Archived rows** are left out of every admin list, count, export and print sheet, and cannot be edited, issued or used. Analytics still counts what they cost and earned. Removed unused codes no longer count as issued.
 
+## Several vouchers and targeting (2026-12-23)
+
+- **Migration:** `supabase/migrations/20270107000000_voucher_stacking_targeting.sql`.
+- **How many:** up to 3 on one order (`MAX_VOUCHERS_PER_ORDER`, and the same number in `reserve_voucher`). A campaign with `stackable` off must be the only voucher. The voucher chosen first stays; the other is refused with the reason.
+- **Order of discounts:** free item, amount off a deal, percentage off a deal, targeted amount, targeted percentage, amount off the order, percentage off the order, delivery. The order they were entered in makes no difference to the price. Each works on what the ones before it left, so the food never goes below zero and no box, item or delivery fee is discounted twice.
+- **Holds:** `reserve_vouchers` holds all of them or none. Commit, release and reinstate act on every voucher of the order.
+- **Targeting:** any offer type can name deals (`applicable_deal_ids`) and menu items (`applicable_item_ids`). A free item can be a list, and the cheapest one in the basket is free. Menu items count when bought on their own, not inside a deal. A category in the builder only filters the list: what is saved is the items, so items added later are not included.
+- **Checked on the server** in the preview, at checkout and before the hold.
+- **Analytics** splits an order's revenue between its vouchers, so it is counted once.
+
 ## Pre-Go-Live Checklist & Separate Hardening Items
 
 ### Checklist, in this order
 
-1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`, then `20261230000000_marketing_consent.sql`, then `20261231000000_profiles_column_grants.sql`, then `20270101000000_customer_order_reward_writes.sql`, then `20270102000000_voucher_booklets.sql`, then `20270103000000_voucher_deletes.sql`.
+1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`, then `20261230000000_marketing_consent.sql`, then `20261231000000_profiles_column_grants.sql`, then `20270101000000_customer_order_reward_writes.sql`, then `20270102000000_voucher_booklets.sql`, then `20270103000000_voucher_deletes.sql`, `20270104000000_voucher_targeted_email.sql`, `20270105000000_store_order_mode.sql`, `20270106000000_loyalty_rates.sql` and `20270107000000_voucher_stacking_targeting.sql`. Deploy the code soon after the last one: the old code reads `stackable` with its old meaning.
 2. Subscribe the production Stripe webhook endpoint to `checkout.session.expired`, alongside `checkout.session.completed`. Without it, an abandoned voucher stays held until its 35 minutes lapse.
 3. Deploy the code.
 4. Pay for one voucher order and abandon another in Stripe test mode, with webhooks delivered to the app. Real webhook delivery has not been tested yet.

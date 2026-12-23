@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { Gift, Loader2, Pencil, Plus, Send } from 'lucide-react'
 import { inputClass, StatusBadge, Switch } from '@/components/admin/settings/settings-ui'
 import { OFFER_TYPES, pounds, ruleSummary, type Campaign } from '@/lib/vouchers/campaign'
+import { freeItemIds } from '@/lib/vouchers/evaluate'
 import { CampaignEditor } from './CampaignEditor'
 import { DeleteButton, DeleteDialog, type Deleting } from './DeleteDialog'
 import { Alert, api, Empty, messageOf, plural, primaryButton, quietButton, Skeleton } from './shared'
@@ -16,14 +17,18 @@ export interface Catalogue {
 
 function offerText(c: Campaign, { deals, items }: Catalogue): string {
   const value = c.discount_pence ? `${pounds(c.discount_pence)} off` : `${Number(c.discount_percent)}% off`
-  const missing = 'an item no longer on the menu'
+  const names = (ids: string[], from: { id: string; name: string }[], gone: string) => ids.map((id) => from.find((x) => x.id === id)?.name ?? gone)
+  const some = (all: string[]) => (all.length > 3 ? `${all.slice(0, 2).join(', ')} or ${all.length - 2} more` : all.join(' or '))
+  const dealNames = names(c.applicable_deal_ids, deals, 'a removed deal')
+  const itemNames = names(c.offer_type === 'free_item' ? freeItemIds(c) : c.applicable_item_ids, items, 'an item no longer on the menu')
+  const targets = some([...dealNames, ...itemNames])
   switch (c.offer_type) {
     case 'fixed_cart':
-    case 'percent_cart': return `${value} the order`
+    case 'percent_cart': return `${value} ${targets || 'the order'}`
     case 'deal_fixed':
-    case 'deal_percent': return `${value} ${c.applicable_deal_ids.map((id) => deals.find((d) => d.id === id)?.name ?? 'a removed deal').join(' or ')}`
-    case 'free_item': return `Free ${items.find((i) => i.id === c.free_item_id)?.name ?? missing}`
-    case 'free_delivery': return 'Free delivery'
+    case 'deal_percent': return `${value} ${targets}`
+    case 'free_item': return `Free ${some(itemNames)}${dealNames.length > 0 ? ` with ${some(dealNames)}` : ''}`
+    case 'free_delivery': return `Free delivery${targets && ` with ${targets}`}`
   }
 }
 

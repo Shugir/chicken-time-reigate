@@ -11,7 +11,7 @@ import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/
 import { CART_CHANGED_EVENT, PENDING_DEALS_KEY, PROMO_PREFILL_KEY, loadCart, saveCart } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
 import { capFoodDiscounts, checkoutTotal } from '@/components/checkout/checkout-total'
-import { useVoucher } from '@/components/checkout/use-voucher'
+import { useVouchers } from '@/components/checkout/use-vouchers'
 import { autofillFields, selectAddressContact } from '@/components/checkout/autofill'
 import type { FlashDeal } from '@/lib/checkout/flash-deal'
 import type { DealProblem } from '@/lib/checkout/deal-box'
@@ -101,8 +101,7 @@ export interface CheckoutSubmission {
   customer_notes: string | null
   order_type: 'delivery' | 'pickup'
   scheduled_for: string | null
-  voucher_code?: string
-  voucher_source?: string
+  vouchers?: { code: string; source: string }[]
 }
 
 const UK_PHONE_RE = /^(\+44|0044|0)(7\d{9}|[1-9]\d{8,9})$/
@@ -358,19 +357,26 @@ export function useCheckoutState() {
     reward_promotion_id: activeReward?.id,
     scheduled_for: scheduleMode === 'scheduled' && scheduledFor ? scheduledFor : undefined,
   }) : null
-  const voucher = useVoucher(voucherBasket)
-  const voucherWorth = voucher.quote ? voucher.quote.discountPence / 100 : 0
-  const voucherOnFee = voucher.quote?.appliesTo === 'delivery'
+  const voucher = useVouchers(voucherBasket)
+  const quotes = voucher.vouchers.flatMap((v) => (v.quote ? [v.quote] : []))
+  const foodVoucherPence = quotes.reduce((sum, q) => sum + (q.appliesTo === 'food' ? q.discountPence : 0), 0)
   const capped = capFoodDiscounts({
     food,
     promo: promoDiscount,
     // A reward replaces the flash deal, as it does in /api/checkout.
     flash: autoPromo && !activeReward ? autoPromo.discount_amount : 0,
     reward: rewardDiscount,
-    voucher: voucherOnFee ? 0 : voucherWorth,
+    voucher: foodVoucherPence / 100,
   })
   const autoDiscount = capped.flash
-  const voucherDiscount = voucherOnFee ? Math.min(voucherWorth, deliveryFee) : capped.voucher
+  // The server already caps these. While it re-checks a smaller basket, the old savings are cut to fit.
+  const left = { food: Math.round(capped.voucher * 100), delivery: Math.round(deliveryFee * 100) }
+  const voucherLines = quotes.map((q) => {
+    const pence = Math.min(q.discountPence, left[q.appliesTo])
+    left[q.appliesTo] -= pence
+    return { code: q.code, title: q.title, discount: pence / 100 }
+  })
+  const voucherDiscount = Math.round(voucherLines.reduce((sum, l) => sum + l.discount, 0) * 100) / 100
 
   const total = checkoutTotal({
     displaySubtotal: food,
@@ -595,7 +601,7 @@ export function useCheckoutState() {
     }
 
     if (!quotedDeals) { setSubmitError(DEALS_PENDING); return null }
-    if (voucher.checking) { setSubmitError('Checking your voucher. Please try again in a moment.'); return null }
+    if (voucher.checking) { setSubmitError('Checking your vouchers. Please try again in a moment.'); return null }
 
     const fullAddress = isPickup
       ? null
@@ -619,7 +625,7 @@ export function useCheckoutState() {
       customer_notes: customerNotes.trim() || null,
       order_type: fulfillmentMode,
       scheduled_for: scheduleMode === 'scheduled' ? scheduledFor : null,
-      ...(voucher.quote && voucher.chosen ? { voucher_code: voucher.chosen.code, voucher_source: voucher.chosen.source } : {}),
+      ...(quotes.length > 0 ? { vouchers: voucher.vouchers.filter((v) => v.quote).map(({ code, source }) => ({ code, source })) } : {}),
       // Additive: only ever sent false, and only when a signed-in customer unticked it.
       ...(signedIn && !saveAddress ? { saveAddress: false } : {}),
     }
@@ -658,7 +664,7 @@ export function useCheckoutState() {
     promoCode, setPromoCode, promoError, setPromoError, promoLoading,
     handleApplyPromo, handleSelectReward, removePromo,
     // voucher
-    voucher, voucherBasket, voucherDiscount,
+    voucher, voucherBasket, voucherLines,
     // confirm + submit
     confirmDetails, setConfirmDetails, confirmDetailsError, setConfirmDetailsError,
     submitting, setSubmitting, submitError, setSubmitError,

@@ -3,14 +3,17 @@ import { NextRequest } from 'next/server'
 
 // The voucher through the real POST /api/checkout and /api/vouchers/validate handlers.
 type Row = Record<string, unknown>
-const CODE = '000000000018'
+const CODE = '000000000018', ALSO = '000000000026', THIRD = '000000000034', FOURTH = '000000000042'
 let campaign: Row
+/** The rules of the other codes, where a test gives them some. */
+let others: Record<string, Row>
+let held: Row | null
 let deals: Row[]
 let flashDeals: Row[]
 let promoRow: Row
 let order: Row | null
 let ops: string[]
-let reserveError: string | null
+let reserveError: { code: string; details?: string } | null
 let rewardError: string | null
 let sessionFails: boolean
 let session: Row | null
@@ -37,14 +40,15 @@ vi.mock('@/lib/supabase-admin', () => ({
   supabaseAdmin: {
     from(table: string) {
       let op = 'select'
+      let code = CODE
       const one = () => ({
         store_settings: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: false, order_mode: orderMode },
         orders: { id: 'o1' },
         promotions: promoRow,
         profiles: { loyalty_points: 1000, current_tier_id: null },
         vouchers: {
-          id: 'v1', code: CODE, status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z', max_uses: 1, uses_count: 0,
-          reserved_count: 0, assigned_user_id: null, skip_first_order_check: false, voucher_campaigns: campaign,
+          id: `v-${code}`, code, status: 'active', valid_from: '2020-01-01T00:00:00Z', expires_at: '2999-01-01T00:00:00Z', max_uses: 1, uses_count: 0,
+          reserved_count: 0, assigned_user_id: null, skip_first_order_check: false, voucher_campaigns: { ...campaign, ...others[code] },
         },
       } as Record<string, Row>)[table] ?? null
       const many = () => ({
@@ -54,7 +58,8 @@ vi.mock('@/lib/supabase-admin', () => ({
         promotions: flashDeals,
       } as Record<string, Row[]>)[table] ?? []
       const q: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'in', 'not', 'gte', 'is', 'order', 'limit']) q[m] = () => q
+      q.eq = (k: string, v: string) => { if (k === 'code') code = v; return q }
+      for (const m of ['select', 'in', 'not', 'gte', 'is', 'order', 'limit']) q[m] = () => q
       for (const m of ['insert', 'update', 'delete']) {
         q[m] = (row: Row) => {
           op = m
@@ -67,10 +72,11 @@ vi.mock('@/lib/supabase-admin', () => ({
       q.then = (resolve: (r: unknown) => unknown) => resolve({ data: op === 'select' ? many() : null, count: 0, error: null })
       return q
     },
-    async rpc(fn: string) {
+    async rpc(fn: string, args: Row) {
       ops.push(fn)
+      if (fn === 'reserve_vouchers') { held = args; return { data: null, error: reserveError } }
       if (fn === 'begin_voucher_attempt') return { data: blocked ? null : 'attempt', error: null }
-      const code = fn === 'reserve_voucher' ? reserveError : fn === 'redeem_reward' ? rewardError : null
+      const code = fn === 'redeem_reward' ? rewardError : null
       return { data: null, error: code ? { code } : null }
     },
   },
@@ -93,11 +99,12 @@ const voucherOps = () => ops.filter((o) => !o.endsWith('_voucher_attempt'))
 beforeEach(() => {
   campaign = {
     offer_type: 'fixed_cart', customer_title: '£5 OFF', customer_subtitle: null, discount_pence: 500, discount_percent: null,
-    max_discount_pence: null, min_order_pence: 0, applicable_deal_ids: [], free_item_id: null, order_channel: 'all',
-    valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: false,
+    max_discount_pence: null, min_order_pence: 0, applicable_deal_ids: [], applicable_item_ids: [], free_item_id: null, order_channel: 'all',
+    valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: true, combines_with_codes: false,
   }
   promoRow = { id: 'r1', discount_type: 'flat', discount_value: 5, min_order_amount: 0, points_cost: 1, reward_config: {} }
   orderMode = 'both'
+  others = {}; held = null
   deals = []; flashDeals = []; order = null; ops = []; reserveError = rewardError = null; sessionFails = blocked = false; session = coupon = null
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -107,7 +114,7 @@ describe('POST /api/checkout with a voucher', () => {
     expect((await checkout(request({}))).status).toBe(200)
     expect(order).toMatchObject({ total_amount: 18, discount_applied: 5, delivery_fee: 3, promo_code_used: '0000-0000-0018' })
     expect(coupon).toMatchObject({ amount_off: 500 })
-    expect(voucherOps()).toEqual(['reserve_voucher'])
+    expect(voucherOps()).toEqual(['reserve_vouchers'])
     expect(session!.metadata).toMatchObject({ orderId: 'o1', voucher: CODE })
     const minutes = (session!.expires_at as number) / 60 - Date.now() / 60_000
     expect(minutes).toBeGreaterThan(30)
@@ -143,7 +150,7 @@ describe('POST /api/checkout with a voucher', () => {
   })
 
   it('removes the order when someone else takes the voucher first', async () => {
-    reserveError = 'VC006'
+    reserveError = { code: 'VC006' }
     const res = await checkout(request({}))
     expect(res.status).toBe(422)
     expect(await res.json()).toMatchObject({ valid: false, reason: 'in_use' })
@@ -154,13 +161,103 @@ describe('POST /api/checkout with a voucher', () => {
   it('frees the voucher when the payment page cannot be created', async () => {
     sessionFails = true
     expect((await checkout(request({}))).status).toBe(500)
-    expect(voucherOps()).toEqual(['reserve_voucher', 'release_voucher'])
+    expect(voucherOps()).toEqual(['reserve_vouchers', 'release_voucher'])
   })
 
   it('frees the voucher before removing an order whose reward failed', async () => {
-    campaign.stackable = true; rewardError = 'LY006'
+    campaign.combines_with_codes = true; rewardError = 'LY006'
     expect((await checkout(request({ reward_promotion_id: 'r1' }))).status).toBeGreaterThanOrEqual(400)
-    expect(voucherOps()).toEqual(['reserve_voucher', 'redeem_reward', 'release_voucher', 'delete order'])
+    expect(voucherOps()).toEqual(['reserve_vouchers', 'redeem_reward', 'release_voucher', 'delete order'])
+  })
+})
+
+describe('POST /api/checkout with several vouchers', () => {
+  const several = (codes = [CODE, ALSO, THIRD], over: Row = {}) => ({ voucher_code: undefined, vouchers: codes.map((code) => ({ code, source: 'qr_scan' })), ...over })
+  beforeEach(() => {
+    others = { [ALSO]: { customer_title: '10% OFF', offer_type: 'percent_cart', discount_percent: 10 }, [THIRD]: { customer_title: 'Free delivery', offer_type: 'free_delivery' } }
+  })
+
+  it('previews each one, then charges and holds exactly that', async () => {
+    const { vouchers } = await (await validate(request(several()))).json()
+    expect(vouchers.map((v: Row) => [v.code, v.valid, v.discountPence, v.appliesTo])).toEqual([
+      [CODE, true, 500, 'food'], [ALSO, true, 150, 'food'], [THIRD, true, 300, 'delivery'],
+    ])
+    expect((await checkout(request(several()))).status).toBe(200)
+    // £20 of food less £5, less 10% of the £15 left, and £3 of delivery waived.
+    expect(order).toMatchObject({ total_amount: 13.5, discount_applied: 6.5, delivery_fee: 0, promo_code_used: '0000-0000-0018, 0000-0000-0026, 0000-0000-0034' })
+    expect(coupon).toMatchObject({ amount_off: 650 })
+    expect(session!.metadata).toMatchObject({ voucher: `${CODE},${ALSO},${THIRD}` })
+    expect(voucherOps()).toEqual(['reserve_vouchers'])
+    expect(held!.p_vouchers).toEqual([[CODE, 500], [ALSO, 150], [THIRD, 300]].map(([code, discount_pence]) => ({ code, discount_pence, source: 'qr_scan' })))
+  })
+
+  it('never charges less than the delivery fee, however much they add up to', async () => {
+    others = { [ALSO]: { discount_pence: 1500 } }; campaign.discount_pence = 1500
+    expect((await checkout(request(several([CODE, ALSO])))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 3, discount_applied: 20 })
+  })
+
+  it('refuses the order, naming the voucher, when any of them cannot be used', async () => {
+    others[ALSO].stackable = false
+    const res = await checkout(request(several()))
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ reason: 'not_stackable', conflictsWith: 'voucher', voucher_code: ALSO, error: 'This voucher cannot be combined with the other vouchers on this order.' })
+    others = {}
+    expect(await (await checkout(request(several([CODE, ALSO, THIRD, FOURTH])))).json()).toMatchObject({ reason: 'too_many_vouchers', voucher_code: FOURTH })
+    expect([order, voucherOps()]).toEqual([null, []])
+  })
+
+  it('removes the order when one is taken in the meantime, and frees them all when Stripe fails', async () => {
+    reserveError = { code: 'VC006', details: ALSO }
+    expect(await (await checkout(request(several()))).json()).toMatchObject({ reason: 'in_use', voucher_code: ALSO })
+    expect([ops.includes('delete order'), session]).toEqual([true, null])
+    reserveError = null; sessionFails = true; ops = []
+    expect((await checkout(request(several()))).status).toBe(500)
+    expect(voucherOps()).toEqual(['reserve_vouchers', 'release_voucher'])
+  })
+
+  it('answers a preview code by code, so one refusal does not hide the rest', async () => {
+    others[ALSO].min_order_pence = 9000
+    const res = await validate(request(several([ALSO, CODE])))
+    expect(res.status).toBe(200)
+    expect((await res.json()).vouchers).toMatchObject([{ code: ALSO, valid: false, reason: 'min_spend' }, { code: CODE, valid: true, discountPence: 500 }])
+  })
+})
+
+describe('chosen deals and items at checkout', () => {
+  // Two £10 Wings sold as one £15 box, next to two £10 Wings bought on their own.
+  const box = line({ deal_id: 'd1', deal_line: 'l1', deal_instance: 1 })
+  const basket = { items: [box, line()], deals: [{ deal_id: 'd1', name: 'Deal 01', price: 15, qty: 1 }] }
+  const looseOnly = { items: [line()], deals: [] }
+  beforeEach(() => {
+    deals = [{
+      id: 'd1', type: 'bundle', name: 'Deal 01', is_active: true, available_from: null, available_until: null,
+      config: { groups: [{ label: 'Wings', min_qty: 2, max_qty: 2, item_ids: ['item-1'] }], price: 15, price_type: 'fixed' },
+    }]
+  })
+
+  it.each([
+    ['20% off selected deals', { offer_type: 'percent_cart', discount_percent: 20, applicable_deal_ids: ['d1'] }, 3, 3],
+    ['£3 off selected items', { discount_pence: 300, applicable_item_ids: ['item-1'] }, 3, 3],
+    ['£ off one deal', { offer_type: 'deal_fixed', discount_pence: 400, applicable_deal_ids: ['d1'] }, 4, 3],
+    ['% off one item', { offer_type: 'deal_percent', discount_percent: 50, applicable_item_ids: ['item-1'] }, 5, 3],
+    ['a free item from a list', { offer_type: 'free_item', free_item_id: 'item-9', applicable_item_ids: ['item-9', 'item-1'] }, 10, 3],
+    ['free delivery on selected deals', { offer_type: 'free_delivery', applicable_deal_ids: ['d1'] }, 0, 0],
+  ])('%s: previewed, charged, and refused without them', async (_name, rules, off, fee) => {
+    Object.assign(campaign, rules)
+    expect((await validate(request(basket))).status).toBe(200)
+    expect((await checkout(request(basket))).status).toBe(200)
+    expect(order).toMatchObject({ total_amount: 35 - off + fee, delivery_fee: fee })
+
+    // The same offer aimed at things this basket does not have.
+    order = null
+    Object.assign(campaign, { applicable_deal_ids: campaign.applicable_deal_ids && (campaign.applicable_deal_ids as string[]).map(() => 'd9'), applicable_item_ids: (campaign.applicable_item_ids as string[]).map(() => 'item-9') })
+    for (const route of [validate, checkout]) {
+      const res = await route(request(looseOnly))
+      expect(res.status).toBe(422)
+      expect((await res.json()).reason).toMatch(/^missing_/)
+    }
+    expect(order).toBeNull()
   })
 })
 
@@ -269,7 +366,7 @@ describe('POST /api/checkout with a flash deal', () => {
   })
 
   it('combines with a promo code and with a voucher, previewed and shown as charged', async () => {
-    campaign.stackable = true
+    campaign.combines_with_codes = true
     for (const [flashPercent, promo, voucher, total] of [
       [10, 5, 0, 16],
       [10, 0, 5, 16],

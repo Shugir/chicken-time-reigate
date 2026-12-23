@@ -14,6 +14,8 @@ export interface WalletVoucher {
   minOrderPence: number
   channel: 'all' | 'delivery' | 'pickup'
   dealIds: string[]
+  /** "Selected deals only", or empty when it is for the whole order. */
+  limits?: string
   usesRemaining: number
   maxUses: number
   validFrom: string
@@ -37,7 +39,7 @@ export interface WalletRow {
   max_uses: number
   uses_count: number
   voucher_campaigns: Pick<VoucherRules,
-    'offer_type' | 'discount_pence' | 'discount_percent' | 'min_order_pence' | 'applicable_deal_ids' | 'order_channel'
+    'offer_type' | 'discount_pence' | 'discount_percent' | 'min_order_pence' | 'applicable_deal_ids' | 'applicable_item_ids' | 'order_channel'
   > & { customer_title: string; customer_subtitle: string | null }
 }
 
@@ -55,12 +57,21 @@ export function benefitLabel(rules: Pick<VoucherRules, 'offer_type' | 'discount_
   }
 }
 
+/** What the offer is limited to, in a few words. The ticket's own title says what is free or on offer. */
+export function targetLabel(rules: Pick<VoucherRules, 'offer_type' | 'applicable_deal_ids' | 'applicable_item_ids'>): string {
+  const deals = rules.applicable_deal_ids.length > 0
+  if (rules.offer_type === 'free_item') return deals ? 'With selected deals' : ''
+  const items = rules.applicable_item_ids.length > 0
+  const what = deals && items ? 'deals and items' : deals ? 'deals' : items ? 'items' : ''
+  return what && `Selected ${what} only`
+}
+
 function toWalletVoucher(row: WalletRow): WalletVoucher {
   const campaign = row.voucher_campaigns
   return {
     id: row.id, code: row.code, title: campaign.customer_title, subtitle: campaign.customer_subtitle,
     offerType: campaign.offer_type, benefit: benefitLabel(campaign), minOrderPence: campaign.min_order_pence,
-    channel: campaign.order_channel, dealIds: campaign.applicable_deal_ids,
+    channel: campaign.order_channel, dealIds: campaign.applicable_deal_ids, limits: targetLabel(campaign),
     usesRemaining: Math.max(0, row.max_uses - row.uses_count), maxUses: row.max_uses,
     validFrom: row.valid_from, expiresAt: row.expires_at,
   }
@@ -88,8 +99,8 @@ const EXPIRING_MS = 48 * 60 * 60 * 1000
 export const isExpiringSoon = (voucher: Pick<WalletVoucher, 'expiresAt'>, now: number) =>
   Date.parse(voucher.expiresAt) - now <= EXPIRING_MS
 
-/** Where "Apply & Order" goes: the deal the voucher is for, or the menu. */
-export function orderPathFor(voucher: Pick<WalletVoucher, 'offerType' | 'dealIds'>): string {
-  if (voucher.offerType !== 'deal_fixed' && voucher.offerType !== 'deal_percent') return '/order'
+/** Where "Apply & Order" goes: the deals the voucher is for, or the menu. */
+export function orderPathFor(voucher: Pick<WalletVoucher, 'dealIds'>): string {
+  if (voucher.dealIds.length === 0) return '/order'
   return voucher.dealIds.length === 1 ? `/deals/${voucher.dealIds[0]}` : '/deals'
 }

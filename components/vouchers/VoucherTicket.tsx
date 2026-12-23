@@ -22,6 +22,7 @@ function railColour(voucher: WalletVoucher, state: TicketState, expiring: boolea
 function terms(voucher: WalletVoucher): string {
   return [
     voucher.minOrderPence > 0 ? `Min spend £${(voucher.minOrderPence / 100).toFixed(2)}` : 'No minimum spend',
+    voucher.limits ?? '',
     voucher.channel === 'pickup' ? 'Collection only' : voucher.channel === 'delivery' ? 'Delivery only' : '',
   ].filter(Boolean).join(' · ')
 }

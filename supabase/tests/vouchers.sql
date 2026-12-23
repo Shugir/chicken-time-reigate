@@ -80,8 +80,10 @@ begin
   assert n >= 1 and pg_temp.counts(v) = '0/0/3', 'sweep';
   assert commit_voucher(gen_random_uuid()) is null, 'order without a voucher';
 
-  -- One voucher per order.
-  o1 := pg_temp.new_order(); perform pg_temp.new_voucher('000000000003', c);
+  -- A voucher that is not stackable has the order to itself. Stacking: voucher_stacking.sql.
+  insert into voucher_campaigns (name, customer_title, offer_type, discount_pence, stackable)
+    values ('alone', '£5 off', 'fixed_cart', 500, false) returning id into v;
+  o1 := pg_temp.new_order(); perform pg_temp.new_voucher('000000000003', v);
   perform pg_temp.hold('000000000002', o1);
   perform pg_temp.expect_error(format('select pg_temp.hold(%L, %L)', '000000000003', o1), 'VC008');
 

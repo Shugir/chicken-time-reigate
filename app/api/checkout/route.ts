@@ -18,7 +18,7 @@ import { releaseVoucher, VOUCHER_METADATA_KEY } from '@/lib/vouchers/lifecycle'
 import { returnReward } from '@/lib/loyalty/award'
 import { DEFAULT_LOYALTY_RATES, pointsEarnedFor } from '@/lib/loyalty/rates'
 import { loadLoyaltyRates } from '@/lib/loyalty/rates-server'
-import { holdVoucher, quoteVoucher, voucherSourceOf, VOUCHER_SESSION_MINUTES, type VoucherQuote } from '@/lib/vouchers/checkout'
+import { chosenVouchersOf, holdVouchers, quoteVouchers, VOUCHER_SESSION_MINUTES, type VoucherQuote } from '@/lib/vouchers/checkout'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2026-05-27.dahlia',
@@ -31,7 +31,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
 const FREE_ITEM_NOTE = 'Free reward item'
 
 export async function POST(request: NextRequest) {
-  // The order whose voucher is on hold, until a payment page exists to settle it.
+  // The order whose vouchers are on hold, until a payment page exists to settle it.
   let heldOrderId: string | null = null
   let rewardOrderId: string | null = null
   try {
@@ -57,7 +57,9 @@ export async function POST(request: NextRequest) {
         postcode?: string
         promo_code?: string | null
         reward_promotion_id?: string | null
-        /** Additive: a 12-digit voucher, and how the customer came by it. */
+        /** Additive: 12-digit vouchers, and how the customer came by each. */
+        vouchers?: { code: string; source?: string }[]
+        /** The same for one voucher, from pages loaded before an order could take several. */
         voucher_code?: string | null
         voucher_source?: string | null
         customer_name?: string
@@ -247,17 +249,19 @@ export async function POST(request: NextRequest) {
     const flashDiscount = flash?.discount_amount ?? 0
 
     // Vouchers stack with meal deals, whose savings are already off the food total here, and
-    // with flash deals, but not with promo codes or rewards unless the campaign allows it.
+    // with flash deals, with each other unless a campaign
+    // says otherwise, and with promo codes or rewards only when the campaign allows it.
     const phoneKey = voucherPhoneKey(customer_phone)
     const foodPence = Math.round((subtotal - dealsDiscountValue) * 100)
-    let voucher: VoucherQuote | null = null
-    if (bodyRaw.voucher_code) {
+    const chosenVouchers = chosenVouchersOf(bodyRaw)
+    const vouchers: VoucherQuote[] = []
+    if (chosenVouchers.length > 0) {
       // The page already insists on one; without it the first-order check could be skipped.
       if (!phoneKey) {
         return NextResponse.json({ error: 'Please enter a valid UK phone number to use a voucher.' }, { status: 400 })
       }
-      const quoted = await quoteVoucher({
-        code: bodyRaw.voucher_code, userId, phoneKey, headers: request.headers,
+      const quoted = await quoteVouchers(chosenVouchers.map((v) => v.code), {
+        userId, phoneKey, headers: request.headers,
         basket: {
           subtotalPence: foodPence, deliveryFeePence: Math.round(effectiveDeliveryFee * 100),
           orderType: order_type === 'pickup' ? 'pickup' : 'delivery',
@@ -267,17 +271,20 @@ export async function POST(request: NextRequest) {
         promoCode: promo_code, rewardId: reward_promotion_id,
         otherDiscountPence: Math.round((discountAmount + rewardDiscountValue + flashDiscount) * 100),
       })
-      if (!quoted.ok) {
-        const { body, init } = refusalResponse(quoted.refusal)
-        return NextResponse.json(body, init)
+      // All or nothing: the customer agreed to a total with every one of them in it.
+      for (const result of quoted) {
+        if (!result.ok) {
+          const { body, init } = refusalResponse(result.refusal)
+          return NextResponse.json({ ...body, voucher_code: result.code }, init)
+        }
+        vouchers.push(result.quote)
       }
-      voucher = quoted.quote
     }
+    const voucherPence = (kind: VoucherQuote['appliesTo']) =>
+      vouchers.reduce((sum, v) => sum + (v.appliesTo === kind ? v.discountPence : 0), 0)
     // A delivery voucher lowers the fee itself, so receipts and refunds see what was paid.
-    if (voucher?.appliesTo === 'delivery') {
-      effectiveDeliveryFee = (Math.round(effectiveDeliveryFee * 100) - voucher.discountPence) / 100
-    }
-    const voucherDiscount = voucher?.appliesTo === 'food' ? voucher.discountPence / 100 : 0
+    effectiveDeliveryFee = (Math.round(effectiveDeliveryFee * 100) - voucherPence('delivery')) / 100
+    const voucherDiscount = voucherPence('food') / 100
 
     const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue + voucherDiscount + flashDiscount
     let stripeCouponId: string | undefined
@@ -286,7 +293,7 @@ export async function POST(request: NextRequest) {
         amount_off: Math.round(totalDiscountForStripe * 100),
         currency:   'gbp',
         duration:   'once',
-        name:       promo_code?.trim().toUpperCase() || voucher?.title.slice(0, 40) || (flashDiscount > 0 ? 'Flash deal' : 'Discount'),
+        name:       promo_code?.trim().toUpperCase() || vouchers.map((v) => v.title).join(' + ').slice(0, 40) || (flashDiscount > 0 ? 'Flash deal' : 'Discount'),
       })
       stripeCouponId = coupon.id
     }
@@ -316,7 +323,7 @@ export async function POST(request: NextRequest) {
         customer_email:      customer_email      ?? authUser?.email ?? null,
         promo_code_used:     discountAmount > 0
           ? (promo_code?.trim().toUpperCase() ?? null)
-          : voucher ? formatVoucherCode(voucher.code)
+          : vouchers.length > 0 ? vouchers.map((v) => formatVoucherCode(v.code)).join(', ')
           : flashDiscount > 0 ? (flash?.code || 'Flash deal') : null,
         discount_applied:    Math.round((discountAmount + voucherDiscount + flashDiscount) * 100) / 100,
         scheduled_for:       scheduled_for ?? null,
@@ -406,21 +413,23 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Hold the voucher once the order exists and before any points are spent. A refusal here
-    // means it was taken since the quote above; nothing is spent yet, so the order can go.
-    if (voucher) {
-      const refusal = await holdVoucher({
-        code: voucher.code, orderId: order.id, userId, phoneKey,
+    // Hold the vouchers once the order exists and before any points are spent. A refusal here
+    // means one was taken since the quote above; nothing is spent yet, so the order can go.
+    if (vouchers.length > 0) {
+      const refused = await holdVouchers({
+        vouchers: vouchers.map((v) => ({
+          code: v.code, discountPence: v.discountPence, source: chosenVouchers.find((c) => c.code === v.code)?.source ?? 'manual',
+        })),
+        orderId: order.id, userId, phoneKey,
         // The household is only known for deliveries.
         addressKey: order_type === 'pickup' ? null : voucherAddressKey(delivery_address, delivery_postcode ?? postcode),
-        discountPence: voucher.discountPence, subtotalPence: foodPence,
-        source: voucherSourceOf(bodyRaw.voucher_source),
+        subtotalPence: foodPence,
         expireSession: (id) => stripe.checkout.sessions.expire(id),
       })
-      if (refusal) {
+      if (refused) {
         await supabaseAdmin.from('orders').delete().eq('id', order.id)
-        const { body, init } = refusalResponse(refusal)
-        return NextResponse.json(body, init)
+        const { body, init } = refusalResponse(refused.refusal)
+        return NextResponse.json({ ...body, voucher_code: refused.code }, init)
       }
       heldOrderId = order.id
     }
@@ -534,10 +543,10 @@ export async function POST(request: NextRequest) {
       line_items: lineItems,
       ...(stripeCouponId && { discounts: [{ coupon: stripeCouponId }] }),
       ...(manualCapture && { payment_intent_data: { capture_method: 'manual' as const } }),
-      metadata: { orderId: order.id, ...(postcode && { postcode }), ...(promo_code && { promo_code }), ...(voucher && { [VOUCHER_METADATA_KEY]: voucher.code }) },
+      metadata: { orderId: order.id, ...(postcode && { postcode }), ...(promo_code && { promo_code }), ...(vouchers.length > 0 && { [VOUCHER_METADATA_KEY]: vouchers.map((v) => v.code).join(',') }) },
       // Sessions last 24 hours by default. This one must close before its voucher hold does,
       // and a reward spent on an unpaid order only comes back once the page has closed.
-      ...((voucher || rewardOrderId) && { expires_at: Math.floor(Date.now() / 1000) + VOUCHER_SESSION_MINUTES * 60 }),
+      ...((vouchers.length > 0 || rewardOrderId) && { expires_at: Math.floor(Date.now() / 1000) + VOUCHER_SESSION_MINUTES * 60 }),
       success_url: `${origin}/track/${order.id}?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${origin}/order?canceled=true`,
     })

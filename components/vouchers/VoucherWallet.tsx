@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 import { EmptyState, inputClass, Skeleton, surface } from '@/components/account/ui'
 import { formatVoucherCode, parseVoucherCode } from '@/lib/vouchers/code'
 import { refusalMessage } from '@/lib/vouchers/refusals'
-import { chooseVoucher } from '@/lib/vouchers/session'
+import { addVoucher, MAX_VOUCHERS_PER_ORDER } from '@/lib/vouchers/session'
 import { orderPathFor, type VoucherWallet as Wallet, type WalletVoucher } from '@/lib/vouchers/wallet'
 import { VoucherTicket } from './VoucherTicket'
 
@@ -101,7 +101,10 @@ export function VoucherWallet() {
   }, [load])
 
   function apply(voucher: WalletVoucher) {
-    chooseVoucher({ code: voucher.code, source: 'dashboard_click' })
+    if (!addVoucher({ code: voucher.code, source: 'dashboard_click' })) {
+      toast.error(`You already have ${MAX_VOUCHERS_PER_ORDER} vouchers ready. Remove one at checkout to use this one.`)
+      return
+    }
     toast.success(`${voucher.title} will be applied at checkout.`)
     router.push(orderPathFor(voucher))
   }

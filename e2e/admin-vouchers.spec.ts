@@ -18,8 +18,8 @@ const uuid = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`
 type Body = Record<string, unknown>
 const campaign = (over: Body = {}) => ({
   id: uuid(1), name: 'Autumn £5', customer_title: '£5 OFF', customer_subtitle: 'Thanks for being a regular', offer_type: 'fixed_cart', discount_pence: 500,
-  discount_percent: null, max_discount_pence: null, min_order_pence: 2000, applicable_deal_ids: [], free_item_id: null, order_channel: 'pickup',
-  valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: false, default_max_uses: 1,
+  discount_percent: null, max_discount_pence: null, min_order_pence: 2000, applicable_deal_ids: [], applicable_item_ids: [], free_item_id: null, order_channel: 'pickup',
+  valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: true, combines_with_codes: false, default_max_uses: 1,
   is_active: true, is_signup_offer: false, created_at: at(-DAY), issued: 0, ...over,
 })
 const batch = (over: Body = {}) => ({
@@ -61,7 +61,10 @@ const analytics = (over: Body = {}) => ({
   aov: { voucher: 2250, regular: 1800, voucherOrders: 163, regularOrders: 900, upliftPercent: 25 }, ...over,
 })
 const DEALS = [{ id: uuid(3), name: 'Family Bucket', price: 22.99, is_active: true }, { id: uuid(4), name: 'Single Platter', price: 20.99, is_active: true }]
-const ITEMS = [{ id: uuid(6), name: 'Fries', category: 'sides', price: 2.5, is_available: true }]
+const ITEMS = [
+  { id: uuid(6), name: 'Fries', category: 'sides', price: 2.5, is_available: true }, { id: uuid(7), name: 'Coleslaw', category: 'sides', price: 1.5, is_available: true },
+  { id: uuid(9), name: 'Cola', category: 'drinks', price: 1.2, is_available: true },
+]
 
 const NOTHING_USED = { archived: false, deleted_codes: 0, archived_codes: 0, deleted_batches: 0, archived_batches: 0, booklets: 0, booklets_switched_off: 0 }
 
@@ -124,10 +127,15 @@ async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[
 
 async function signIn(page: Page, email: string) {
   await page.goto('/sign-in', { waitUntil: 'domcontentloaded' })
-  await page.getByLabel(/email/i).first().fill(email)
-  await page.getByLabel(/password/i).first().fill(PASSWORD!)
-  await page.getByRole('button', { name: /sign in|log in/i }).first().click()
-  await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'), { timeout: 30_000 })
+  // A slow page can still be starting up, and clears what was typed before it was ready: try again.
+  await expect(async () => {
+    if (new URL(page.url()).pathname.startsWith('/sign-in')) {
+      await page.getByLabel(/email/i).first().fill(email, { timeout: 2000 })
+      await page.getByLabel(/password/i).first().fill(PASSWORD!, { timeout: 2000 })
+      await page.getByRole('button', { name: /sign in|log in/i }).first().click({ timeout: 2000 })
+    }
+    await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'), { timeout: 8000 })
+  }).toPass({ timeout: 45_000 })
 }
 async function expectNoOverflow(page: Page) {
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -184,7 +192,7 @@ test.describe('Voucher admin', () => {
     await form.getByLabel('Minimum spend (£)').fill('15')
     await form.getByRole('checkbox', { name: /Family Bucket/ }).check()
     await form.getByLabel('Works on').selectOption({ label: 'Collection only' })
-    await expect(preview).toContainText('Min spend £15.00 · Collection only')
+    await expect(preview).toContainText('Min spend £15.00 · Selected deals only · Collection only')
     await expect(preview).toContainText('Up to £4.50')
     await shot(page, 'editor')
 
@@ -194,6 +202,85 @@ test.describe('Voucher admin', () => {
     expect(api.calls.find((c) => c.key === 'POST campaigns')?.body).toMatchObject({
       offer_type: 'deal_percent', discount_percent: 20, discount_pence: null, max_discount_pence: 450, min_order_pence: 1500, applicable_deal_ids: [DEALS[0].id], order_channel: 'pickup',
     })
+  })
+
+  test('aims every kind of offer at chosen deals and items, with Select All and Clear All', async ({ page }) => {
+    const api = await stubApi(page)
+    await page.goto('/admin/vouchers')
+    const saved = () => api.calls.filter((c) => c.key === 'POST campaigns').at(-1)?.body
+    const [bucket, platter] = DEALS.map((d) => d.id)
+    const [fries, slaw, cola] = ITEMS.map((i) => i.id)
+    const open = async (offer: string) => {
+      await page.getByRole('button', { name: 'New campaign' }).click()
+      const form = page.getByRole('form', { name: 'New campaign' })
+      await form.getByLabel('Campaign name').fill(offer)
+      await form.getByLabel('Ticket title').fill(offer)
+      await form.getByRole('radio', { name: offer, exact: true }).check()
+      return { form, deals: form.getByRole('group', { name: /deals/ }).last(), items: form.getByRole('group', { name: /items/ }).last() }
+    }
+    const save = async () => {
+      await page.getByRole('button', { name: 'Create campaign' }).click()
+      await expect(page.getByRole('button', { name: 'New campaign' })).toBeVisible()
+    }
+
+    // 20% off selected deals: choosing none is a mistake, not an offer for everything.
+    let { form, deals, items } = await open('% off the order')
+    await form.getByLabel('Percentage off (%)').fill('20')
+    await expect(form.getByRole('searchbox')).toHaveCount(0)
+    await form.getByRole('radio', { name: /Selected deals and items/ }).check()
+    await page.getByRole('button', { name: 'Create campaign' }).click()
+    await expect(form.getByText('Choose at least one deal or item')).toBeVisible()
+    await deals.getByRole('button', { name: 'Select All' }).click()
+    await expect(deals.getByText('2 deals chosen')).toBeVisible()
+    await deals.getByRole('button', { name: 'Clear All' }).click()
+    await expect(deals.getByText('0 deals chosen')).toBeVisible()
+    await deals.getByRole('button', { name: 'Select All' }).click()
+    await expect(page.getByRole('complementary', { name: 'Live preview' })).toContainText('Selected deals only')
+    await shot(page, 'targeting')
+    await save()
+    expect(saved()).toMatchObject({ offer_type: 'percent_cart', applicable_deal_ids: [bucket, platter], applicable_item_ids: [], stackable: true, combines_with_codes: false })
+    await expect(page.getByText('20% off Family Bucket or Single Platter')).toBeVisible()
+
+    // £3 off selected items: a category, then Select All takes only what is shown.
+    ;({ form, deals, items } = await open('£ off the order'))
+    await form.getByLabel('Amount off (£)').fill('3')
+    await form.getByRole('radio', { name: /Selected deals and items/ }).check()
+    await items.getByLabel('Category').selectOption('sides')
+    await items.getByRole('button', { name: 'Select all shown' }).click()
+    await items.getByLabel('Category').selectOption('')
+    await items.getByLabel('Search items').fill('col')
+    await expect(items.getByRole('checkbox')).toHaveCount(2)
+    await items.getByRole('button', { name: 'Clear all shown' }).click()
+    await items.getByLabel('Search items').fill('')
+    await expect(items.getByText('1 item chosen')).toBeVisible()
+    await items.getByRole('checkbox', { name: /Cola/ }).check()
+    await form.getByRole('checkbox', { name: /Combines with other vouchers/ }).uncheck()
+    await save()
+    expect(saved()).toMatchObject({ offer_type: 'fixed_cart', applicable_deal_ids: [], applicable_item_ids: [fries, cola], stackable: false })
+
+    // £ off a deal can name a menu item too.
+    ;({ form, deals, items } = await open('£ off a deal'))
+    await form.getByLabel('Amount off (£)').fill('2')
+    await deals.getByRole('checkbox', { name: /Single Platter/ }).check()
+    await items.getByRole('checkbox', { name: /Coleslaw/ }).check()
+    await save()
+    expect(saved()).toMatchObject({ offer_type: 'deal_fixed', applicable_deal_ids: [platter], applicable_item_ids: [slaw] })
+
+    // A choice of free items, needing none of the deals.
+    ;({ form, deals, items } = await open('Free item'))
+    await page.getByRole('button', { name: 'Create campaign' }).click()
+    await expect(form.getByText('Choose at least one free item.')).toBeVisible()
+    await items.getByRole('button', { name: 'Select All' }).click()
+    await save()
+    expect(saved()).toMatchObject({ offer_type: 'free_item', free_item_id: fries, applicable_item_ids: [fries, slaw, cola], applicable_deal_ids: [] })
+
+    // Free delivery on selected deals, and back to everything when that is chosen again.
+    ;({ form, deals, items } = await open('Free delivery'))
+    await form.getByRole('radio', { name: /Selected deals and items/ }).check()
+    await deals.getByRole('checkbox', { name: /Family Bucket/ }).check()
+    await save()
+    expect(saved()).toMatchObject({ offer_type: 'free_delivery', applicable_deal_ids: [bucket] })
+    await expect(page.getByText('Free delivery with Family Bucket')).toBeVisible()
   })
 
   test('keeps one welcome offer, and swaps it', async ({ page }) => {

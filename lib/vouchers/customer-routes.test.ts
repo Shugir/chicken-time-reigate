@@ -33,6 +33,8 @@ vi.mock('@/lib/supabase-admin', () => ({
       const q: Record<string, unknown> = {}
       q.select = q.order = () => q
       q.eq = (k: string, v: unknown) => { filters.push((r) => r[k] === v); return q }
+      // A column these rows leave out is null.
+      q.is = (k: string, v: null) => { filters.push((r) => (r[k] ?? null) === v); return q }
       q.lte = (k: string, v: string) => { filters.push((r) => String(r[k]) <= v); return q }
       q.gt = (k: string, v: string) => { filters.push((r) => String(r[k]) > v); return q }
       q.insert = (row: Row) => {
@@ -74,7 +76,7 @@ beforeEach(() => {
     voucher_campaigns: [{
       id: 'c1', name: 'Internal name', is_signup_offer: true, is_active: true, default_max_uses: 1, created_at: ago(30 * DAY),
       customer_title: '£5 OFF', customer_subtitle: null, offer_type: 'fixed_cart', discount_pence: 500, discount_percent: null,
-      min_order_pence: 1500, applicable_deal_ids: [], order_channel: 'all',
+      min_order_pence: 1500, applicable_deal_ids: [], applicable_item_ids: [], order_channel: 'all',
     }],
   }
   claimError = brokenTable = null; codeClashes = 0; blocked = false; rpcs = []
@@ -148,14 +150,14 @@ describe('GET /api/vouchers/my', () => {
     const v = (id: string, over: Row = {}) => ({
       id, code: CODE, campaign_id: 'c1', assigned_user_id: 'u1', status: 'active', valid_from: ago(DAY), expires_at: ago(-9 * DAY), max_uses: 1, uses_count: 0, ...over,
     })
-    tables.vouchers = [v('a'), v('b', { valid_from: ago(-DAY) }), v('c', { uses_count: 1 }), v('d', { expires_at: ago(1) }), v('other', { assigned_user_id: 'u2' })]
+    tables.vouchers = [v('a'), v('b', { valid_from: ago(-DAY) }), v('c', { uses_count: 1 }), v('d', { expires_at: ago(1) }), v('other', { assigned_user_id: 'u2' }), v('archived', { uses_count: 1, status: 'revoked', deleted_at: ago(1) })]
     tables.voucher_redemptions = [
       { user_id: 'u1', state: 'redeemed', discount_pence: 500 }, { user_id: 'u1', state: 'redeemed', discount_pence: 250 },
       { user_id: 'u1', state: 'refunded', discount_pence: 900 }, { user_id: 'u2', state: 'redeemed', discount_pence: 900 },
     ]
     const wallet = await (await get()).json()
     expect(wallet).toMatchObject({ available: [{ id: 'a' }], upcoming: [{ id: 'b' }], used: [{ id: 'c' }], expired: [{ id: 'd' }], totalSavedPence: 750 })
-    expect(wallet.available).toHaveLength(1)
+    expect([wallet.available.length, wallet.used.length]).toEqual([1, 1])
     expect(JSON.stringify(wallet)).not.toContain('Internal name')
   })
 

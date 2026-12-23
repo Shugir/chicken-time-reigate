@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 import { Skeleton } from '@/components/account/ui'
 import type { PickerVoucher } from '@/lib/vouchers/wallet-server'
 
-/** The customer's own vouchers judged against this basket. Mounted only while it is open. */
+/** The customer's own vouchers judged against this basket and the ones already on it. Mounted only while it is open. */
 export function VoucherPicker({ basket, onPick, onClose }: { basket: string; onPick: (code: string) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [vouchers, setVouchers] = useState<PickerVoucher[] | null>(null)
@@ -52,7 +52,7 @@ export function VoucherPicker({ basket, onPick, onClose }: { basket: string; onP
       <div className="max-h-[60vh] overflow-y-auto p-4">
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
         {!error && !vouchers && <div className="space-y-2"><Skeleton className="h-16" /><Skeleton className="h-16" /></div>}
-        {vouchers?.length === 0 && <p className="text-sm text-zinc-500 dark:text-zinc-400">You have no vouchers to use right now.</p>}
+        {vouchers?.length === 0 && <p className="text-sm text-zinc-500 dark:text-zinc-400">You have no more vouchers to use right now.</p>}
         <ul className="space-y-2">
           {vouchers?.map((v) => (
             <li key={v.code} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 p-3 dark:border-white/10">

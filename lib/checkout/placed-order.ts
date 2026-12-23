@@ -1,5 +1,5 @@
 import { CART_KEY, CART_SPENT_EVENT, PENDING_DEALS_KEY, PENDING_KEY, type StorageLike } from '@/lib/use-cart'
-import { forgetStoredVoucher } from '@/lib/vouchers/session'
+import { forgetStoredVouchers } from '@/lib/vouchers/session'
 
 /** The order this tab last sent to Stripe, until it is known whether it was paid for. */
 export const PLACED_ORDER_KEY = 'placedOrder'
@@ -18,7 +18,7 @@ export function rememberPlacedOrder(storage: StorageLike, orderId: unknown): voi
 /** Empties everything the paid order was built from, and tells the page and the header badge. */
 export function spendCart(storage: StorageLike): void {
   for (const key of SPENT_KEYS) storage.removeItem(key)
-  forgetStoredVoucher()
+  forgetStoredVouchers()
   window.dispatchEvent(new Event(CART_SPENT_EVENT))
 }
 

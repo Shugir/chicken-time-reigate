@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase-browser'
 import { formatVoucherCode, parseVoucherCode } from '@/lib/vouchers/code'
-import { chooseVoucher } from '@/lib/vouchers/session'
+import { addVoucher, MAX_VOUCHERS_PER_ORDER } from '@/lib/vouchers/session'
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -27,7 +27,10 @@ export function VoucherBootstrap() {
       toast.error('That voucher link does not look right. Please check the code.', { id: 'voucher' })
       return
     }
-    chooseVoucher({ code, source: 'qr_scan' })
+    if (!addVoucher({ code, source: 'qr_scan' })) {
+      toast.error(`You already have ${MAX_VOUCHERS_PER_ORDER} vouchers ready. Remove one at checkout to use this one.`, { id: 'voucher' })
+      return
+    }
     toast.success(`Voucher ${formatVoucherCode(code)} loaded. We will apply it at checkout.`, { id: 'voucher' })
   }, [pathname])
 

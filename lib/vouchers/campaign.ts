@@ -2,7 +2,7 @@
 // Pure and shared by the admin form and its API, so both give the same answer.
 
 import type { VoucherOfferType, VoucherRules } from './evaluate'
-import { benefitLabel, type WalletVoucher } from './wallet'
+import { benefitLabel, targetLabel, type WalletVoucher } from './wallet'
 
 export const OFFER_TYPES: { id: VoucherOfferType; label: string }[] = [
   { id: 'fixed_cart', label: '£ off the order' },
@@ -15,7 +15,8 @@ export const OFFER_TYPES: { id: VoucherOfferType; label: string }[] = [
 export const offerUses = (type: VoucherOfferType) => ({
   pounds: type === 'fixed_cart' || type === 'deal_fixed',
   percent: type === 'percent_cart' || type === 'deal_percent',
-  deals: type === 'deal_fixed' || type === 'deal_percent',
+  /** Taken off one box or item, so it has to say which ones count. */
+  one: type === 'deal_fixed' || type === 'deal_percent',
   item: type === 'free_item',
   // A fixed amount is its own cap.
   cap: type !== 'fixed_cart' && type !== 'deal_fixed',
@@ -27,7 +28,10 @@ export interface CampaignInput extends VoucherRules {
   customer_title: string
   customer_subtitle: string | null
   first_order_only: boolean
+  /** Works alongside other vouchers. */
   stackable: boolean
+  /** Works alongside promo codes and loyalty rewards. */
+  combines_with_codes: boolean
   default_max_uses: number
 }
 
@@ -50,6 +54,13 @@ const MAX_PENCE = 100_000
 const isPence = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) <= MAX_PENCE
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
+const MAX_TARGETS = 2000
+/** The distinct ids in a list, or null when it holds anything else. */
+function idList(value: unknown): string[] | null {
+  const ids = Array.isArray(value) ? [...new Set(value)] : []
+  return ids.length <= MAX_TARGETS && ids.every(isUuid) ? ids : null
+}
+
 export function checkCampaign(body: Record<string, unknown>): CampaignCheck {
   const no = (field: CampaignField, error: string): CampaignCheck => ({ ok: false, field, error })
 
@@ -67,9 +78,13 @@ export function checkCampaign(body: Record<string, unknown>): CampaignCheck {
   if (uses.pounds && !isPence(body.discount_pence)) return no('discount_pence', 'Enter an amount off between £0.01 and £1,000.')
   const percent = Number(body.discount_percent)
   if (uses.percent && !(percent > 0 && percent <= 100)) return no('discount_percent', 'Enter a percentage above 0, up to 100.')
-  const dealIds = Array.isArray(body.applicable_deal_ids) ? [...new Set(body.applicable_deal_ids)] : []
-  if (uses.deals && (dealIds.length === 0 || !dealIds.every(isUuid))) return no('applicable_deal_ids', 'Choose at least one deal.')
-  if (uses.item && !isUuid(body.free_item_id)) return no('free_item_id', 'Choose the free item.')
+  const dealIds = idList(body.applicable_deal_ids)
+  if (!dealIds) return no('applicable_deal_ids', 'Choose the deals again.')
+  // A form opened before there could be several free items sends the one.
+  const itemIds = idList(uses.item && !Array.isArray(body.applicable_item_ids) ? [body.free_item_id] : body.applicable_item_ids)
+  if (uses.item && !itemIds?.length) return no('free_item_id', 'Choose at least one free item.')
+  if (!itemIds) return no('applicable_item_ids', 'Choose the items again.')
+  if (uses.one && dealIds.length + itemIds.length === 0) return no('applicable_deal_ids', 'Choose at least one deal or item.')
   const cap = body.max_discount_pence ?? null
   if (uses.cap && cap !== null && !isPence(cap)) return no('max_discount_pence', 'Enter a cap between £0.01 and £1,000, or leave it empty.')
   const minimum = body.min_order_pence ?? 0
@@ -99,10 +114,11 @@ export function checkCampaign(body: Record<string, unknown>): CampaignCheck {
       discount_percent: uses.percent ? Math.round(percent * 100) / 100 : null,
       max_discount_pence: uses.cap ? (cap as number | null) : null,
       min_order_pence: minimum as number,
-      applicable_deal_ids: uses.deals ? (dealIds as string[]) : [],
-      free_item_id: uses.item ? (body.free_item_id as string) : null,
+      applicable_deal_ids: dealIds, applicable_item_ids: itemIds,
+      free_item_id: uses.item ? itemIds[0] : null,
       order_channel: channel, valid_days_of_week: days as number[], valid_time_start: start, valid_time_end: end,
-      first_order_only: body.first_order_only === true, stackable: body.stackable === true,
+      first_order_only: body.first_order_only === true, stackable: body.stackable !== false,
+      combines_with_codes: body.combines_with_codes === true,
       default_max_uses: maxUses as number,
     },
   }
@@ -113,7 +129,7 @@ export function previewTicket(c: CampaignInput, expiresAt: string): WalletVouche
   return {
     id: 'preview', code: '000000000018', title: c.customer_title || 'Ticket title', subtitle: c.customer_subtitle || null,
     offerType: c.offer_type, benefit: benefitLabel(c), minOrderPence: c.min_order_pence, channel: c.order_channel,
-    dealIds: c.applicable_deal_ids, usesRemaining: c.default_max_uses, maxUses: c.default_max_uses,
+    dealIds: c.applicable_deal_ids, limits: targetLabel(c), usesRemaining: c.default_max_uses, maxUses: c.default_max_uses,
     validFrom: new Date(0).toISOString(), expiresAt,
   }
 }
@@ -130,10 +146,12 @@ export function ruleSummary(c: CampaignInput): string {
   return [
     c.min_order_pence > 0 ? `Min ${pounds(c.min_order_pence)}` : 'No minimum',
     c.max_discount_pence ? `Up to ${pounds(c.max_discount_pence)}` : '',
+    targetLabel(c),
     c.order_channel === 'pickup' ? 'Collection only' : c.order_channel === 'delivery' ? 'Delivery only' : '',
     [days, window].filter(Boolean).join(' '),
     c.first_order_only ? 'First order only' : '',
-    c.stackable ? 'Combines with promo codes' : '',
+    c.stackable ? '' : 'Not with other vouchers',
+    c.combines_with_codes ? 'Combines with promo codes' : '',
     c.default_max_uses > 1 ? `${c.default_max_uses} uses per code` : '',
   ].filter(Boolean).join(' · ')
 }

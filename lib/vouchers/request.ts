@@ -7,7 +7,8 @@ import { orderModeRefusal } from '@/lib/order-mode'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { priceBasket, type CartItem, type PendingDeal } from '@/lib/checkout/price-basket'
 import { loadPromotions } from '@/lib/checkout/flash-deal'
-import type { VoucherQuoteInput } from './checkout'
+import { chosenVouchersOf, type VoucherQuoteInput } from './checkout'
+import type { ChosenVoucher } from './session'
 import { voucherPhoneKey } from './identity'
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value : undefined)
@@ -26,7 +27,7 @@ export async function voucherUser(request: NextRequest): Promise<User | null> {
 /** The same fields as POST /api/checkout, repriced from the database. */
 export async function readVoucherBasket(
   request: NextRequest,
-): Promise<{ ok: true; input: VoucherQuoteInput } | { ok: false; response: NextResponse }> {
+): Promise<{ ok: true; input: VoucherQuoteInput; vouchers: ChosenVoucher[]; several: boolean } | { ok: false; response: NextResponse }> {
   const bad = (error: string) => ({ ok: false as const, response: NextResponse.json({ error }, { status: 400 }) })
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== 'object') return bad('Invalid request')
@@ -61,8 +62,11 @@ export async function readVoucherBasket(
 
   return {
     ok: true,
+    vouchers: chosenVouchersOf(body),
+    /** Sent as a list, so answered as one. */
+    several: Array.isArray(body.vouchers),
     input: {
-      code: text(body.voucher_code), userId: user?.id ?? null,
+      userId: user?.id ?? null,
       phoneKey: voucherPhoneKey(text(body.customer_phone)), headers: request.headers,
       basket: {
         subtotalPence: Math.round(food * 100),

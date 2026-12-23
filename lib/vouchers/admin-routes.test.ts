@@ -358,7 +358,7 @@ describe('printing', () => {
   it('lays a print batch out, and refuses what cannot be printed', async () => {
     rpcAnswers.voucher_batch_summaries = () => ({ data: [{ ...batch, issuance_mode: 'anonymous_print', revoked: 0 }] })
     rpcAnswers.voucher_batch_print = () => ({ data: { batch_name: 'Winter', issuance_mode: 'anonymous_print', booklet: null, left_out: 2, vouchers: [
-      { code: CODE, group_id: null, slot_label: null, valid_from: '2026-12-22', expires_at: '2027-01-31', customer_name: null, campaign: rules }] } })
+      { code: CODE, group_id: null, slot_label: null, valid_from: '2026-12-22', expires_at: '2027-01-31', customer_name: null, campaign: { ...rules, applicable_deal_ids: [], applicable_item_ids: [], stackable: true } }] } })
     const res = await call(printRoute.GET, { params: { id: ID } })
     expect(await res.json()).toMatchObject({ name: 'Winter', leftOut: 2, sheets: [{ strips: [{ code: CODE }] }], shop: { address: '1 High St' } })
 

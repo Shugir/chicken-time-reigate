@@ -5,9 +5,12 @@ import toast from 'react-hot-toast'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { Field, inputClass } from '@/components/admin/settings/settings-ui'
 import { VoucherTicket } from '@/components/vouchers/VoucherTicket'
+import { freeItemIds } from '@/lib/vouchers/evaluate'
 import { CAMPAIGN_DAYS, checkCampaign, offerUses, OFFER_TYPES, previewTicket, ruleSummary, type Campaign, type CampaignField, type CampaignInput } from '@/lib/vouchers/campaign'
+import { MAX_VOUCHERS_PER_ORDER } from '@/lib/vouchers/session'
 import type { Catalogue } from './CampaignsTab'
 import { Alert, api, ApiError, Choice, messageOf, Notice, plural, primaryButton, quietButton } from './shared'
+import { TargetPicker } from './TargetPicker'
 
 const toPounds = (pence: number | null) => (pence ? (pence / 100).toFixed(2) : '')
 /** Pence from what was typed. NaN when it is not an amount of money, which the check refuses. */
@@ -16,9 +19,13 @@ const price = (value: number | string) => `£${Number(value).toFixed(2)}`
 
 const BLANK: CampaignInput = {
   name: '', customer_title: '', customer_subtitle: null, offer_type: 'fixed_cart', discount_pence: null, discount_percent: null,
-  max_discount_pence: null, min_order_pence: 0, applicable_deal_ids: [], free_item_id: null, order_channel: 'all',
-  valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: false, default_max_uses: 1,
+  max_discount_pence: null, min_order_pence: 0, applicable_deal_ids: [], applicable_item_ids: [], free_item_id: null, order_channel: 'all',
+  valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: true,
+  combines_with_codes: false, default_max_uses: 1,
 }
+
+/** What is on the menu now. Anything deleted since is dropped, so it cannot be kept by accident. */
+const stillThere = (ids: string[], options: { id: string }[]) => ids.filter((id) => options.some((o) => o.id === id))
 
 export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
   campaign: Campaign | null
@@ -26,7 +33,11 @@ export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
-  const start = campaign ?? BLANK
+  const start: CampaignInput = campaign ? {
+    ...campaign,
+    applicable_deal_ids: stillThere(campaign.applicable_deal_ids, catalogue.deals),
+    applicable_item_ids: stillThere(campaign.offer_type === 'free_item' ? freeItemIds(campaign) : campaign.applicable_item_ids, catalogue.items),
+  } : BLANK
   // Amounts are kept as typed, and turned into pence for the preview and the save.
   const [form, setForm] = useState<CampaignInput>(start)
   const [typed, setTyped] = useState({
@@ -35,14 +46,20 @@ export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
   })
   const [problem, setProblem] = useState<{ field?: string; message: string } | null>(null)
   const [saving, setSaving] = useState(false)
-  const [dealSearch, setDealSearch] = useState('')
+  // Judged on what was saved, so an offer whose deals have all gone does not turn into one for everything.
+  const [targeted, setTargeted] = useState(campaign ? campaign.applicable_deal_ids.length + campaign.applicable_item_ids.length > 0 : false)
   const [previewExpiry] = useState(() => Date.now() + 30 * 86_400_000)
 
   const set = (patch: Partial<CampaignInput>) => { setForm((f) => ({ ...f, ...patch })); setProblem(null) }
   const type = (patch: Partial<typeof typed>) => { setTyped((t) => ({ ...t, ...patch })); setProblem(null) }
   const uses = offerUses(form.offer_type)
+  /** The offer can be for the whole order, so choosing deals and items is a choice of its own. */
+  const canBeWhole = !uses.one && !uses.item
+  const whole = canBeWhole && !targeted
+  const chosenCount = form.applicable_deal_ids.length + form.applicable_item_ids.length
   const draft: CampaignInput = {
     ...form,
+    ...(whole ? { applicable_deal_ids: [], applicable_item_ids: [] } : {}),
     discount_pence: uses.pounds ? toPence(typed.amount) : null,
     discount_percent: uses.percent ? Number(typed.percent) : null,
     max_discount_pence: uses.cap && typed.cap.trim() ? toPence(typed.cap) : null,
@@ -58,6 +75,7 @@ export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
 
   async function save(e: FormEvent) {
     e.preventDefault()
+    if (canBeWhole && targeted && chosenCount === 0) return fail('Choose at least one deal or item, or choose “Everything”.', 'applicable_deal_ids')
     const checked = checkCampaign({ ...draft })
     if (!checked.ok) return fail(checked.error, checked.field)
     setSaving(true)
@@ -88,9 +106,10 @@ export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
     </fieldset>
   )
 
-  const query = dealSearch.trim().toLowerCase()
-  const deals = catalogue.deals.filter((d) => form.applicable_deal_ids.includes(d.id) || (d.is_active && d.name.toLowerCase().includes(query)))
-  const categories = [...new Set(catalogue.items.map((i) => i.category ?? 'Other'))]
+  const dealOptions = catalogue.deals.map((d) => ({ id: d.id, name: d.name, hint: price(d.price), available: d.is_active }))
+  const itemOptions = catalogue.items.map((i) => ({ id: i.id, name: i.name, hint: price(i.price), available: i.is_available, category: i.category ?? 'Other' }))
+  const dealPicker = <TargetPicker noun="deal" options={dealOptions} chosen={form.applicable_deal_ids} onChange={(applicable_deal_ids) => set({ applicable_deal_ids })} />
+  const itemPicker = <TargetPicker noun="item" options={itemOptions} chosen={form.applicable_item_ids} onChange={(applicable_item_ids) => set({ applicable_item_ids })} />
   const toggleIn = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value])
   const box = 'space-y-4 rounded-2xl border border-white/8 bg-[#171515] p-4 sm:p-5'
 
@@ -115,7 +134,11 @@ export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
           <section aria-label="Offer" className={box}>
             {group('offer_type', 'What does it give?', (
               <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-                {OFFER_TYPES.map((t) => <Choice key={t.id} type="radio" name="offer_type" title={t.label} checked={form.offer_type === t.id} onChange={() => set({ offer_type: t.id })} />)}
+                {OFFER_TYPES.map((t) => <Choice key={t.id} type="radio" name="offer_type" title={t.label} checked={form.offer_type === t.id} onChange={() => set({
+                  offer_type: t.id,
+                  // The free items and the items an offer is for are different lists.
+                  ...((t.id === 'free_item') !== uses.item ? { applicable_item_ids: [] } : {}),
+                })} />)}
               </div>
             ))}
             <div className="grid gap-4 sm:grid-cols-2">
@@ -124,31 +147,19 @@ export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
               {uses.cap && field('max_discount_pence', 'Most it can take off (£, optional)', <input {...input('max_discount_pence')} inputMode="decimal" placeholder="No cap" value={typed.cap} onChange={(e) => type({ cap: e.target.value })} />)}
               {field('min_order_pence', 'Minimum spend (£)', <input {...input('min_order_pence')} inputMode="decimal" placeholder="No minimum" value={typed.minimum} onChange={(e) => type({ minimum: e.target.value })} />)}
             </div>
-            {uses.deals && group('applicable_deal_ids', 'Which deals?', (
-              <>
-                <input type="search" aria-label="Search deals" placeholder="Search deals" className={`${inputClass} mb-2`} value={dealSearch} onChange={(e) => setDealSearch(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
-                <div className="grid max-h-80 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
-                  {deals.map((d) => (
-                    <Choice key={d.id} type="checkbox" name="deals" title={d.name} hint={`${price(d.price)}${d.is_active ? '' : ' · switched off'}`}
-                      checked={form.applicable_deal_ids.includes(d.id)} onChange={() => set({ applicable_deal_ids: toggleIn(form.applicable_deal_ids, d.id) })} />
-                  ))}
-                  {deals.length === 0 && <p className="py-4 text-sm text-zinc-400">No deals match.</p>}
+            {canBeWhole && (
+              <fieldset className="min-w-0">
+                <legend className="mb-1.5 text-sm font-semibold text-zinc-200">What is it for?</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Choice type="radio" name="targeted" title="Everything" hint={form.offer_type === 'free_delivery' ? 'Any delivery order.' : 'The whole order.'} checked={!targeted} onChange={() => { setTargeted(false); setProblem(null) }} />
+                  <Choice type="radio" name="targeted" title="Selected deals and items" hint={form.offer_type === 'free_delivery' ? 'The order must have at least one of them.' : 'Only their price is discounted.'} checked={targeted} onChange={() => { setTargeted(true); setProblem(null) }} />
                 </div>
-              </>
-            ), `${plural(form.applicable_deal_ids.length, 'deal')} chosen. The voucher works on any one of them.`)}
-            {uses.item && field('free_item_id', 'Free item', (
-              <select {...input('free_item_id')} value={form.free_item_id ?? ''} onChange={(e) => set({ free_item_id: e.target.value || null })}>
-                <option value="">Choose an item</option>
-                {categories.map((c) => (
-                  <optgroup key={c} label={c}>
-                    {catalogue.items.filter((i) => (i.category ?? 'Other') === c && (i.is_available || i.id === form.free_item_id)).map((i) => (
-                      <option key={i.id} value={i.id}>{i.name} ({price(i.price)}{i.is_available ? '' : ', unavailable'})</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            ), 'The customer adds it to their basket and the voucher takes its price off.')}
+              </fieldset>
+            )}
+            {uses.item && group('free_item_id', 'Which items can be free?', itemPicker, 'The customer adds one to their basket and the voucher takes its price off. If they have several, the cheapest is free.')}
+            {!whole && group('applicable_deal_ids', uses.item ? 'Only when they buy one of these deals (optional)' : 'Which deals?', dealPicker,
+              uses.item ? 'Leave empty to give the item with any order.' : uses.one ? 'One box or item per voucher is discounted, the dearest one chosen here.' : undefined)}
+            {!whole && !uses.item && group('applicable_item_ids', 'Which menu items?', itemPicker, 'Items bought on their own, not the contents of a deal.')}
           </section>
 
           <section aria-label="When and how it can be used" className={box}>
@@ -179,7 +190,8 @@ export function CampaignEditor({ campaign, catalogue, onClose, onSaved }: {
             ), 'Leave both empty for all day. An end before the start runs past midnight.')}
             {field('default_max_uses', 'Uses per code', <input {...input('default_max_uses')} inputMode="numeric" value={typed.uses} onChange={(e) => type({ uses: e.target.value })} />, 'Print batches can set their own.')}
             <Choice type="checkbox" name="first_order_only" title="First order only" hint="Refused for anyone who has ordered before." checked={form.first_order_only} onChange={() => set({ first_order_only: !form.first_order_only })} />
-            <Choice type="checkbox" name="stackable" title="Combines with promo codes and rewards" hint="Otherwise the customer picks one or the other." checked={form.stackable} onChange={() => set({ stackable: !form.stackable })} />
+            <Choice type="checkbox" name="stackable" title="Combines with other vouchers" hint={`Up to ${MAX_VOUCHERS_PER_ORDER} on one order. Otherwise it has to be the only voucher.`} checked={form.stackable} onChange={() => set({ stackable: !form.stackable })} />
+            <Choice type="checkbox" name="combines_with_codes" title="Combines with promo codes and rewards" hint="Otherwise the customer picks one or the other." checked={form.combines_with_codes} onChange={() => set({ combines_with_codes: !form.combines_with_codes })} />
           </section>
         </div>
 

@@ -1,5 +1,15 @@
 STATUS: IN PROGRESS
 
+## Several vouchers per order, targeting, delete checks (2026-12-23), committed locally, not pushed
+- **New migration `supabase/migrations/20270107000000_voucher_stacking_targeting.sql`**, applied to local only. Apply it to prod after `20270106000000`, then deploy this code straight away: the new code needs its columns and `reserve_vouchers`, and the old code reads `stackable` with its old meaning.
+- `stackable` now means "works with other vouchers" (on for every campaign, existing ones included). Its old meaning, "works with promo codes and rewards", moved to `combines_with_codes` with each campaign's setting kept.
+- Up to 3 vouchers per order, held all or none. Rules, discount order and targeting are in the voucher design doc. `/api/checkout` takes `vouchers: [{code, source}]` and still accepts `voucher_code`; `items[]` is unchanged.
+- Campaign builder: Select All / Clear All with search and a category filter, for all offer types.
+- Owner/Admin-only delete was already built in `20270103000000_voucher_deletes.sql`. This adds real-database tests of the Manager 403 and of the refusal while a checkout holds a voucher.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3070/3070 (without `.claude`), all eleven `supabase/tests/*.sql`, next build 0 with the environment pointed at the local stack. The migration was also tried on old-style campaigns in a rolled-back transaction. Playwright at 1440, 768 and 375 against `next dev`: vouchers, admin-vouchers, new `voucher-stacking` (real database and Stripe test mode), checkout, track, account, order-mode and deal-customisation pass. Run `deal-customisation-control` one width at a time: it changes shared settings.
+- Not tested: a real paid multi-voucher order or refund through Stripe, or paper print.
+- Git Bash turns a Playwright filter such as `/vouchers` into a Windows path, and that spec is then silently skipped. Use `'[\\/]vouchers\.spec'`.
+
 ## Loyalty point rates set by staff (2026-12-23), committed locally, not pushed
 - **New migration `supabase/migrations/20270106000000_loyalty_rates.sql`**, applied to local only. Apply it to prod before deploying this code: without the table, `/api/rewards` answers 500 and the rates card cannot load. Checkout still works and falls back to 10 points per £1.
 - `loyalty_rates` is append-only: the newest row is in force and the older rows are the record of who changed the rates and when. The server role can add rows but not edit or delete them.

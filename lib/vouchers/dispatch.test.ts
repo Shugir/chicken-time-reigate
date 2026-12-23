@@ -40,7 +40,7 @@ import { dispatchBatchEmails } from './dispatch'
 
 const row = (userId: string, over: Record<string, unknown> = {}) => ({
   code: '000000000018', assigned_user_id: userId, status: 'active', valid_from: '2026-12-22T00:00:00Z', expires_at: '2027-01-01T00:00:00Z', slot_order: null, slot_label: null,
-  voucher_campaigns: { customer_title: '£5 OFF', customer_subtitle: null, offer_type: 'fixed_cart', discount_pence: 500, min_order_pence: 0, valid_days_of_week: [0, 1, 2, 3, 4, 5, 6] },
+  voucher_campaigns: { applicable_deal_ids: [], applicable_item_ids: [], stackable: true, customer_title: '£5 OFF', customer_subtitle: null, offer_type: 'fixed_cart', discount_pence: 500, min_order_pence: 0, valid_days_of_week: [0, 1, 2, 3, 4, 5, 6] },
   voucher_batches: { voucher_booklets: null }, ...over,
 })
 
