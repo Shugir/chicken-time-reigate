@@ -22,11 +22,13 @@ async function getMaintenanceMode(): Promise<boolean> {
 
 async function getMerchantFeedStatus(siteUrl: string): Promise<MerchantFeedStatus | undefined> {
   try {
-    const summary = buildFeedSummary(await loadMerchantFeedInput())
+    const input = await loadMerchantFeedInput()
+    const summary = buildFeedSummary(input)
     return {
       url: `${siteUrl}${MERCHANT_FEED_PATH}`,
       products: summary.products.filter((p) => p.id.startsWith('item-')).length,
       deals: summary.products.filter((p) => p.id.startsWith('deal-')).length,
+      promotions: input.promotions.length,
       skipped: summary.skipped,
       missingDescription: summary.missingDescription,
     }

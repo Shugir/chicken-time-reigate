@@ -12,6 +12,9 @@ export interface DealCard {
   custom_label: string | null
   /** Recipe of a bundle, used to spell out what the deal includes when description is blank. */
   config?: DealConfig | null
+  type?: string
+  available_from?: string | null
+  available_until?: string | null
 }
 
 /** A bundle slot as stored: `config.groups`, or `config.slots` on older rows. */

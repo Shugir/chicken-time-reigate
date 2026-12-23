@@ -1,6 +1,7 @@
 /**
- * Live rows for the Google Merchant Center feed: published menu items and live
- * deals at storefront prices (Price Booster included). Read-only.
+ * Live rows for the Google Merchant Center feeds at storefront prices (Price Booster
+ * included): menu items as products and deals as promotions. A deal that cannot be a
+ * promotion stays a product, so it is not lost from Google. Read-only.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getDealTree } from '@/lib/deal-tree-server'
@@ -9,7 +10,8 @@ import { FALLBACK_IMG } from '@/lib/menu-items'
 import { getMarketingSettings } from '@/lib/marketing-settings-server'
 import { getSiteUrl } from './site-config'
 import { SITE_NAME } from './page-seo'
-import { dealFeedSources, menuFeedSources, type FeedInput, type MenuFeedRow } from './merchant-feed'
+import { buildFeedSummary, dealFeedSources, menuFeedSources, type FeedInput, type MenuFeedRow } from './merchant-feed'
+import { buildPromotions, type Promotion } from './promotions-feed'
 
 async function getMenuFeedRows(): Promise<MenuFeedRow[]> {
   const { data, error } = await supabaseAdmin
@@ -27,7 +29,8 @@ async function getActiveCategories(): Promise<Array<{ slug: string; name: string
 }
 
 /** Throws on a read failure, so the route answers 503 rather than an empty feed. */
-export async function loadMerchantFeedInput(): Promise<FeedInput> {
+export async function loadMerchantFeedInput(): Promise<FeedInput & { promotions: Promotion[] }> {
+  const now = new Date()
   const [rows, categories, booster, sections, settings] = await Promise.all([
     getMenuFeedRows(),
     getActiveCategories(),
@@ -35,12 +38,20 @@ export async function loadMerchantFeedInput(): Promise<FeedInput> {
     getDealTree().catch(() => []),
     getMarketingSettings(),
   ])
-  return {
+  const base = {
     siteUrl: getSiteUrl(),
     brand: SITE_NAME,
     summary: settings.business_summary,
-    sources: [...menuFeedSources(rows, categories, booster, new Date()), ...dealFeedSources(sections)],
     // Deals without a photo are shown with a stock image; it is not the product.
     placeholderImages: [FALLBACK_IMG],
+  }
+  const items = menuFeedSources(rows, categories, booster, now)
+  const productIds = new Set(buildFeedSummary({ ...base, sources: items }).products.map((p) => p.id))
+  const promotions = buildPromotions({ items, productIds, sections, now })
+  const promoted = new Set(promotions.map((p) => p.dealId))
+  return {
+    ...base,
+    sources: [...items, ...dealFeedSources(sections).filter((d) => !promoted.has(d.id))],
+    promotions,
   }
 }

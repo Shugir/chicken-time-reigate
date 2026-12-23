@@ -14,6 +14,9 @@ export const CANONICAL_SITE_URL = 'https://newchickentime.com'
 /** Google Merchant Center product feed, fetched on a schedule. */
 export const MERCHANT_FEED_PATH = '/feeds/google-merchant.xml'
 
+/** Google Merchant Center promotions feed: deals taken off at checkout. */
+export const PROMOTIONS_FEED_PATH = '/feeds/google-promotions.xml'
+
 export function getSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim()
   // A production deploy with the variable missing must still emit the real

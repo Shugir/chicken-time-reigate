@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Loader2, RefreshCw, XCircle } from 'lucide-react'
 import { GROUP_LABELS, feedItemName, type AuditGroup, type AuditResult, type AuditStatus } from '@/lib/marketing/visibility-audit'
-import { CANONICAL_SITE_URL, MERCHANT_FEED_PATH } from '@/lib/seo/site-config'
+import { CANONICAL_SITE_URL, MERCHANT_FEED_PATH, PROMOTIONS_FEED_PATH } from '@/lib/seo/site-config'
 import { StatusBadge, type Tone } from '@/components/admin/settings/settings-ui'
 
 const STATUS: Record<AuditStatus, { label: string; tone: Tone; icon: typeof CheckCircle2; color: string }> = {
@@ -169,7 +169,14 @@ export function VisibilityAudit({ initial }: { initial: AuditResult }) {
           <>
             <p className="text-sm text-zinc-300">
               <span className="font-bold text-white tabular-nums">{feed.products}</span> menu items and{' '}
-              <span className="font-bold text-white tabular-nums">{feed.deals}</span> deals are in the feed.
+              <span className="font-bold text-white tabular-nums">{feed.deals}</span> deals are in the product feed.
+            </p>
+            <p className="text-sm text-zinc-300">
+              <span className="font-bold text-white tabular-nums">{feed.promotions}</span> deals are in the promotions feed:{' '}
+              <a href={PROMOTIONS_FEED_PATH} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-brand-red hover:underline">
+                {CANONICAL_SITE_URL}{PROMOTIONS_FEED_PATH}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
             </p>
             {skippedImage.length + skippedPrice.length + feed.missingDescription.length > 0 && (
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-zinc-300 space-y-2">

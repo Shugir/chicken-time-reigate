@@ -24,7 +24,7 @@ const worst: AuditInput = {
   llmsTxt: '',
   menuItemCount: 0,
   publishedFaqCount: 0,
-  merchantFeed: { url: 'https://x.test/feeds/google-merchant.xml', products: 0, deals: 0, skipped: [], missingDescription: [] },
+  merchantFeed: { url: 'https://x.test/feeds/google-merchant.xml', products: 0, deals: 0, promotions: 0, skipped: [], missingDescription: [] },
 }
 
 describe('admin links in the visibility audit and marketing screens', () => {

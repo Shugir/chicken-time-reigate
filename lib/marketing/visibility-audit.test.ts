@@ -93,7 +93,7 @@ describe('runVisibilityAudit', () => {
 })
 
 describe('merchant feed check', () => {
-  const feed = { url: 'https://newchickentime.com/feeds/google-merchant.xml', products: 10, deals: 2, skipped: [], missingDescription: [] }
+  const feed = { url: 'https://newchickentime.com/feeds/google-merchant.xml', products: 10, deals: 2, promotions: 3, skipped: [], missingDescription: [] }
 
   it('is absent without feed data and passes with a complete feed', () => {
     expect(runVisibilityAudit(input()).checks.some((c) => c.id === 'merchant-feed')).toBe(false)
@@ -115,7 +115,7 @@ describe('merchant feed check names the items to fix', () => {
     expect(nameList(['A', 'B'])).toBe('A, B')
     expect(nameList(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe('A, B, C, D, E and 2 more')
     const skipped = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'].map((name) => ({ kind: 'item' as const, name, reason: 'image' as const }))
-    const r = runVisibilityAudit(input({ merchantFeed: { url: 'u', products: 82, deals: 0, skipped, missingDescription: ['3 Strips', 'Half Peri'] } }))
+    const r = runVisibilityAudit(input({ merchantFeed: { url: 'u', products: 82, deals: 0, promotions: 0, skipped, missingDescription: ['3 Strips', 'Half Peri'] } }))
     const c = r.checks.find((x) => x.id === 'merchant-feed')!
     expect(c.detail).toContain('Left out, no photo (6): W1, W2, W3, W4, W5 and 1 more.')
     expect(c.detail).toContain('No description (2): 3 Strips, Half Peri.')
