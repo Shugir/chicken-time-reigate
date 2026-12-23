@@ -16,6 +16,8 @@ import { formatVoucherCode } from '@/lib/vouchers/code'
 import { refusalResponse } from '@/lib/vouchers/refusals'
 import { releaseVoucher, VOUCHER_METADATA_KEY } from '@/lib/vouchers/lifecycle'
 import { returnReward } from '@/lib/loyalty/award'
+import { DEFAULT_LOYALTY_RATES, pointsEarnedFor } from '@/lib/loyalty/rates'
+import { loadLoyaltyRates } from '@/lib/loyalty/rates-server'
 import { holdVoucher, quoteVoucher, voucherSourceOf, VOUCHER_SESSION_MINUTES, type VoucherQuote } from '@/lib/vouchers/checkout'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -462,11 +464,14 @@ export async function POST(request: NextRequest) {
     // so the spend is only echoed onto the order row here for receipts.
     if (userId) {
       // The rate is the customer's tier now, so this order cannot earn itself a higher one.
-      const { data: profile } = await supabaseAdmin
-        .from('profiles')
-        .select('current_tier_id')
-        .eq('id', userId)
-        .maybeSingle()
+      const [rates, { data: profile }] = await Promise.all([
+        loadLoyaltyRates(),
+        supabaseAdmin
+          .from('profiles')
+          .select('current_tier_id')
+          .eq('id', userId)
+          .maybeSingle(),
+      ])
 
       let multiplier = 1
       if (profile?.current_tier_id) {
@@ -478,7 +483,8 @@ export async function POST(request: NextRequest) {
         if (tier) multiplier = Number(tier.multiplier)
       }
 
-      const pointsEarned = Math.floor(subtotal * 10 * multiplier)
+      // A sale is never lost over points: unreadable rates fall back to the defaults.
+      const pointsEarned = pointsEarnedFor(subtotal, rates ?? DEFAULT_LOYALTY_RATES, multiplier)
       if (pointsEarned > 0 || rewardPointsSpent > 0) {
         await supabaseAdmin.from('orders').update({
           points_earned: pointsEarned, points_redeemed: rewardPointsSpent,

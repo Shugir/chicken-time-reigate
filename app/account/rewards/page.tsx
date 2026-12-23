@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { customerRatesCopy, earnRateLabel, type LoyaltyRates } from '@/lib/loyalty/rates'
 
 // ─── Types (mirror GET /api/rewards) ──────────────────────────────────────────
 
@@ -50,6 +51,8 @@ interface Wallet {
   next_tier:              Tier | null
   points_to_next_tier:    number | null
   tier_progress_pct:      number
+  /** Absent when the wallet could not be loaded. */
+  rates?:                 LoyaltyRates
   rewards:                Reward[]
   transactions:           Transaction[]
 }
@@ -301,15 +304,23 @@ export default function WalletPage() {
                   style={{ width: `${wallet.tier_progress_pct}%` }}
                 />
               </div>
-              <p className="text-[10px] text-zinc-500 pt-1">
-                {wallet.next_tier.name} earns {Number(wallet.next_tier.multiplier)}× points per £1
-              </p>
+              {wallet.rates && (
+                <p className="text-[10px] text-zinc-500 pt-1">
+                  {wallet.next_tier.name} earns {earnRateLabel(wallet.rates, wallet.next_tier.multiplier)}
+                </p>
+              )}
             </div>
           ) : (
             <p className="text-[10px] text-zinc-500">
               {wallet.tier
                 ? `You're at ${wallet.tier.name} — our highest tier. Nice work.`
                 : 'Start ordering to earn points and climb the tiers.'}
+            </p>
+          )}
+
+          {wallet.rates && (
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-4 tabular-nums">
+              {customerRatesCopy(wallet.rates, wallet.tier?.multiplier)}
             </p>
           )}
         </div>

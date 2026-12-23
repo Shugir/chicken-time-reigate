@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { ArrowUpRight, Gift, Lock, Sparkles } from 'lucide-react'
+import { customerRatesCopy } from '@/lib/loyalty/rates'
 import type { Wallet } from './types'
 import { Skeleton } from './ui'
 
@@ -85,6 +86,9 @@ export function RewardsSummary({ wallet, loading }: { wallet: Wallet | null; loa
             : wallet.points_to_next_tier === 0
               ? `Ready for ${wallet.next_tier?.name ?? 'the next tier'}.`
               : `${wallet.points_to_next_tier.toLocaleString('en-GB')} more to ${wallet.next_tier?.name ?? 'next tier'}`}
+        </p>
+        <p className="mt-1 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+          {customerRatesCopy(wallet.rates, wallet.tier?.multiplier)}
         </p>
       </section>
 

@@ -1,6 +1,8 @@
 // Shapes the account hub reads back from Supabase and its own APIs. Kept in one
 // place so every tab component agrees on them.
 
+import type { LoyaltyRates } from '@/lib/loyalty/rates'
+
 export interface OrderItem {
   id: string
   menu_item_id?: string | null
@@ -78,6 +80,7 @@ export interface Wallet {
   next_tier: Tier | null
   points_to_next_tier: number | null
   tier_progress_pct: number
+  rates: LoyaltyRates
   rewards: WalletReward[]
 }
 

@@ -6,6 +6,8 @@ import { Star, Plus, Minus, X, Check, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import AdminSidebar from '@/components/admin/admin-sidebar'
 import { AdminDataTable, type Column } from '@/components/AdminDataTable'
+import LoyaltyRatesCard from '@/components/admin/loyalty/LoyaltyRatesCard'
+import type { LoyaltyRates } from '@/lib/loyalty/rates'
 
 interface UserBalance {
   user_id: string
@@ -30,14 +32,15 @@ export default function LoyaltyPage() {
   const [adjustTarget, setAdjustTarget] = useState<UserBalance | null>(null)
   const [form, setForm]               = useState<AdjustForm | null>(null)
   const [saving, setSaving]           = useState(false)
+  const [rates, setRates]             = useState<LoyaltyRates | null>(null)
 
-  async function fetchLeaderboard(query: string) {
-    setLoading(true)
+  function fetchLeaderboard(query: string) {
     const sp = new URLSearchParams()
     if (query) sp.set('q', query)
-    const res = await fetch(`/api/admin/loyalty?${sp}`)
-    if (res.ok) setLeaderboard(await res.json())
-    setLoading(false)
+    return fetch(`/api/admin/loyalty?${sp}`).then(async (res) => {
+      if (res.ok) setLeaderboard(await res.json())
+      setLoading(false)
+    })
   }
 
   useEffect(() => { fetchLeaderboard(q) }, [q])
@@ -90,7 +93,7 @@ export default function LoyaltyPage() {
       label: 'Worth',
       headerClassName: 'text-right',
       cellClassName: 'text-right text-zinc-400 text-xs',
-      render: (u) => `£${Math.floor(u.balance / 100).toFixed(2)} redeemable`,
+      render: (u) => rates ? `£${Math.floor(u.balance / rates.points_per_pound_spent).toFixed(2)} redeemable` : '—',
     },
     {
       key: 'actions',
@@ -126,11 +129,16 @@ export default function LoyaltyPage() {
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-8 py-5 border-b border-zinc-800 bg-zinc-900/50">
           <div>
             <h1 className="text-xl font-bold text-white">Loyalty Points</h1>
-            <p className="text-sm text-zinc-500 mt-0.5">10 pts per £1 spent · 100 pts = £1 redeemable</p>
+            <p className="text-sm text-zinc-500 mt-0.5">
+              {rates
+                ? `${rates.points_per_pound_earned.toLocaleString('en-GB')} pts per £1 spent · ${rates.points_per_pound_spent.toLocaleString('en-GB')} pts = £1 redeemable`
+                : 'Points customers earn and spend'}
+            </p>
           </div>
         </header>
 
         <div className="flex-1 min-w-0 px-4 sm:px-8 py-8 overflow-auto">
+          <LoyaltyRatesCard onRates={setRates} />
           <AdminDataTable
             columns={columns}
             data={leaderboard}

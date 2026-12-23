@@ -10,6 +10,8 @@ import {
   EXPIRING_SOON_DAYS,
   type Tier,
 } from '@/lib/loyalty-wallet'
+import { rewardPointsCost } from '@/lib/loyalty/rates'
+import { loadLoyaltyRates } from '@/lib/loyalty/rates-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +33,8 @@ export async function GET(request: NextRequest) {
   const now    = new Date()
   const nowIso = now.toISOString()
 
-  const [tiersRes, promosRes, profileRes, unlockedRes, txnsRes] = await Promise.all([
+  const [rates, tiersRes, promosRes, profileRes, unlockedRes, txnsRes] = await Promise.all([
+    loadLoyaltyRates(),
     supabaseAdmin
       .from('loyalty_tiers')
       .select('id, name, threshold, multiplier, sort_order')
@@ -42,8 +45,7 @@ export async function GET(request: NextRequest) {
       .eq('promo_type', 'REWARD')
       .eq('is_active', true)
       .or(`start_date.is.null,start_date.lte.${nowIso}`)
-      .or(`end_date.is.null,end_date.gte.${nowIso}`)
-      .order('points_cost', { ascending: true }),
+      .or(`end_date.is.null,end_date.gte.${nowIso}`),
     user
       ? supabaseAdmin
           .from('profiles')
@@ -67,6 +69,7 @@ export async function GET(request: NextRequest) {
       : null,
   ])
 
+  if (!rates)          return NextResponse.json({ error: 'Loyalty rates could not be loaded' }, { status: 500 })
   if (tiersRes.error)  return NextResponse.json({ error: tiersRes.error.message },  { status: 500 })
   if (promosRes.error) return NextResponse.json({ error: promosRes.error.message }, { status: 500 })
 
@@ -88,7 +91,10 @@ export async function GET(request: NextRequest) {
 
   // A reward with no points cost can never be redeemed (redeem_reward raises
   // LY008), so it is not part of the catalog.
-  const promos = (promosRes.data ?? []).filter((p) => p.points_cost != null && p.points_cost > 0)
+  const promos = (promosRes.data ?? []).flatMap((p) => {
+    const points_cost = rewardPointsCost(p, rates)
+    return points_cost === null ? [] : [{ ...p, points_cost }]
+  })
 
   const freeItemIds = [...new Set(
     promos
@@ -109,7 +115,7 @@ export async function GET(request: NextRequest) {
   const rewards = promos.map((p) => {
     const minTier = p.min_tier_id ? tierById.get(p.min_tier_id) ?? null : null
     const { status, points_needed } = deriveRewardStatus({
-      pointsCost:        p.points_cost!,
+      pointsCost:        p.points_cost,
       balance,
       minTierSortOrder:  minTier?.sort_order ?? null,
       userTierSortOrder: progress.tier?.sort_order ?? null,
@@ -129,7 +135,7 @@ export async function GET(request: NextRequest) {
       discount_type:    p.discount_type,
       discount_value:   Number(p.discount_value),
       min_order_amount: Number(p.min_order_amount),
-      points_cost:      p.points_cost!,
+      points_cost:      p.points_cost,
       reward_config:    p.reward_config,
       free_item_name:   freeItemName,
       min_tier:         minTier && { id: minTier.id, name: minTier.name, sort_order: minTier.sort_order },
@@ -153,6 +159,7 @@ export async function GET(request: NextRequest) {
     balance,
     lifetime_points_earned: lifetime,
     ...progress,
+    rates,
     rewards,
     transactions:           txnsRes?.data ?? [],
   })

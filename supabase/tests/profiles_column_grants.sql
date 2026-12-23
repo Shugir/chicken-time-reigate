@@ -80,7 +80,7 @@ begin
 
   -- The server still earns, spends, and credits points.
   insert into promotions (code, promo_type, discount_type, discount_value, points_cost, is_active)
-    values ('T-' || me, 'REWARD', 'flat', 1, 40, true) returning id into promo;
+    values ('T-' || me, 'REWARD', 'percentage', 1, 40, true) returning id into promo;
   set local role service_role;
   perform adjust_loyalty(me, 100);
   assert (select loyalty_points = 100 and lifetime_points_earned = 100 from profiles where id = me), 'earn';

@@ -7,6 +7,7 @@ import { AdminDataTable, type Column } from '@/components/AdminDataTable'
 import {
   buildPromoPayload, validatePromoPayload, usesDiscountValue, type DiscountType,
 } from '@/lib/promo-form'
+import { moneyOffPoints, type LoyaltyRates } from '@/lib/loyalty/rates'
 
 interface Promotion {
   id: string
@@ -51,10 +52,11 @@ function getPromoStatus(p: Promotion): 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' {
   return 'ACTIVE'
 }
 
-function PromoModal({ editing, tiers, menuItems, onClose, onSave }: {
+function PromoModal({ editing, tiers, menuItems, rates, onClose, onSave }: {
   editing: Promotion | null
   tiers: Tier[]
   menuItems: MenuItemOption[]
+  rates: LoyaltyRates | null
   onClose: () => void
   onSave: (p: Promotion) => void
 }) {
@@ -84,14 +86,18 @@ function PromoModal({ editing, tiers, menuItems, onClose, onSave }: {
     ? menuItems.filter((m) => m.name.toLowerCase().includes(itemSearch.toLowerCase()))
     : menuItems
   const selectedItem = menuItems.find((m) => m.id === menuItemId)
+  // A money-off reward is priced by the rate on the Loyalty screen; the cost is not typed in.
+  const costFromRate = promoType === 'REWARD' && type === 'flat'
+  const rateCost = rates && Number(value) > 0 ? moneyOffPoints(Number(value), rates) : null
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    if (costFromRate && !rates) return setError('The loyalty rates could not be loaded. Refresh the page and try again.')
 
     const payload = buildPromoPayload({
       promoType, code, discountType: type, value, minOrder,
-      pointsCost, minTierId, menuItemId, startDate, endDate,
+      pointsCost: costFromRate ? String(rateCost ?? '') : pointsCost, minTierId, menuItemId, startDate, endDate,
     })
     const validationError = validatePromoPayload(payload)
     if (validationError) return setError(validationError)
@@ -172,7 +178,17 @@ function PromoModal({ editing, tiers, menuItems, onClose, onSave }: {
             </div>
           )}
 
-          {promoType === 'REWARD' && (
+          {costFromRate && (
+            <div>
+              <p className="text-xs font-medium text-zinc-400 mb-1.5">Points Cost</p>
+              <p className="text-sm font-semibold tabular-nums text-amber-300">{rateCost ? `${rateCost.toLocaleString('en-GB')} pts` : 'Enter a value below'}</p>
+              {rates && (
+                <p className="text-[11px] text-zinc-400 mt-1">{rates.points_per_pound_spent.toLocaleString('en-GB')} pts per £1, set in Loyalty Points</p>
+              )}
+            </div>
+          )}
+
+          {promoType === 'REWARD' && !costFromRate && (
             <div>
               <label className="block text-xs font-medium text-zinc-400 mb-1.5">Points Cost <span className="text-red-400">*</span></label>
               <input type="number" step="100" min="100" value={pointsCost} onChange={(e) => setPointsCost(e.target.value)}
@@ -303,6 +319,7 @@ export default function PromotionsPage() {
   const [promos, setPromos]             = useState<Promotion[]>([])
   const [tiers, setTiers]               = useState<Tier[]>([])
   const [menuItems, setMenuItems]       = useState<MenuItemOption[]>([])
+  const [rates, setRates]               = useState<LoyaltyRates | null>(null)
   const [loading, setLoading]           = useState(true)
   const [showModal, setShowModal]       = useState(false)
   const [editing, setEditing]           = useState<Promotion | null>(null)
@@ -314,16 +331,17 @@ export default function PromotionsPage() {
   const [typeFilter, setTypeFilter]     = useState<TypeFilter>('ALL')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
 
-  async function fetchPromos() {
-    setLoading(true)
-    const r = await fetch('/api/admin/promotions')
-    if (r.ok) setPromos(await r.json())
-    setLoading(false)
+  function fetchPromos() {
+    return fetch('/api/admin/promotions').then(async (r) => {
+      if (r.ok) setPromos(await r.json())
+      setLoading(false)
+    })
   }
 
   useEffect(() => {
     fetchPromos()
     fetch('/api/admin/loyalty/tiers').then((r) => r.ok ? r.json() : []).then(setTiers).catch(() => {})
+    fetch('/api/admin/loyalty/rates').then((r) => r.ok ? r.json() : null).then((d) => setRates(d?.rates ?? null)).catch(() => {})
     fetch('/api/admin/menu-items').then((r) => r.ok ? r.json() : []).then(setMenuItems).catch(() => {})
   }, [])
 
@@ -631,7 +649,7 @@ export default function PromotionsPage() {
       </main>
 
       {showModal && (
-        <PromoModal editing={editing} tiers={tiers} menuItems={menuItems} onClose={closeModal} onSave={handleSave} />
+        <PromoModal editing={editing} tiers={tiers} menuItems={menuItems} rates={rates} onClose={closeModal} onSave={handleSave} />
       )}
       {deleteTarget && (
         <DeleteConfirm promo={deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={handleDelete} />

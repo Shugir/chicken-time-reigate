@@ -1,5 +1,16 @@
 STATUS: IN PROGRESS
 
+## Loyalty point rates set by staff (2026-12-23), committed locally, not pushed
+- **New migration `supabase/migrations/20270106000000_loyalty_rates.sql`**, applied to local only. Apply it to prod before deploying this code: without the table, `/api/rewards` answers 500 and the rates card cannot load. Checkout still works and falls back to 10 points per £1.
+- `loyalty_rates` is append-only: the newest row is in force and the older rows are the record of who changed the rates and when. The server role can add rows but not edit or delete them.
+- Starting rates: 10 earned per £1, as before. Points per £1 redeemed start from the dearest live money-off reward, or 100 if there is none, so applying the migration makes no reward cheaper. Locally that gives 1,000, because the £1 reward costs 1,000. If prod has several money-off rewards at different rates, the cheaper ones go up. Check `/admin/loyalty` after applying it.
+- Money-off (`flat`) rewards now cost value x rate, rounded up, in `redeem_reward`, `/api/rewards` and the promotions form. Their stored `points_cost` is no longer used. Percentage, free delivery and free item rewards have no fixed value in pounds, so they keep the cost typed in Promotions.
+- Sums and validation (whole numbers from 1 to 10,000) are in `lib/loyalty/rates.ts`. The API is `/api/admin/loyalty/rates`: saving needs the `Loyalty` permission, and `Promotions` staff can read the rates but not the history.
+- Points are still fixed on the order at checkout. Awarded points, past orders and the refund clawback are unchanged.
+- Known gap: a customer with checkout open while the rate changes is charged the new cost, not the one shown. Editing a reward's cost already behaved this way.
+- `supabase/tests/customer_order_reward_writes.sql` and `profiles_column_grants.sql`: their 40-point rewards are now percentage ones, since a money-off reward no longer has a cost of its own.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3025/3025 (without `.claude`), all ten `supabase/tests/*.sql`, next build 0 with the environment pointed at the local stack. Playwright at 1440, 768 and 375 against `next dev`: new `loyalty-rates` 3/3, checkout 30/30, account passes. `admin-kitchen-responsive` (1440 project) passes except the admin drawer test, the failure described in the next entry.
+
 ## Order types, Delivery/Collection switch, header tabs (2026-12-23), committed locally, not pushed
 - **New migration `supabase/migrations/20270105000000_store_order_mode.sql`** (`store_settings.order_mode`: `both`, `delivery_only`, `collection_only`, `disabled`), applied to local only. Apply it to prod before deploying this code: without the column, checkout answers 503.
 - `is_accepting_orders` stays and follows the mode; `false` still means paused. Rules live in `lib/order-mode.ts`. `/api/checkout` and the voucher check refuse a switched-off type (400, `code: 'order_mode'`). Checkout now answers 503 when settings cannot be read, instead of skipping its checks.

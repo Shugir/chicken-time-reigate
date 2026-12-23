@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { PriceBooster } from '@/lib/pricing/price-booster'
+import { rewardPointsCost, type LoyaltyRates } from '@/lib/loyalty/rates'
 
 const USER_ID = 'user-1'
 
@@ -34,6 +35,7 @@ let stripeDown = false
 let sessionParams: Record<string, unknown> = {}
 let currentTierId: string | null = null
 let tiers: Record<string, { multiplier: number }> = {}
+let rates: LoyaltyRates | null = null
 let maintenanceMode = false
 let orderMode: Record<string, unknown> | null = {}
 let authEmail: string | null = 'a@b.test'
@@ -96,6 +98,7 @@ vi.mock('@/lib/supabase-admin', () => ({
         if (table === 'profiles') {
           return { data: { loyalty_points: balance, current_tier_id: currentTierId }, error: null }
         }
+        if (table === 'loyalty_rates') return rates ? { data: rates, error: null } : { data: null, error: { message: 'down' } }
         if (table === 'loyalty_tiers') return { data: tiers[String(filters.id)] ?? null, error: null }
         if (table === 'menu_items') return { data: menuItems[String(filters.id)] ?? null, error: null }
         if (table === 'promotions') {
@@ -117,6 +120,8 @@ vi.mock('@/lib/supabase-admin', () => ({
         select: () => builder,
         eq: (column: string, value: unknown) => { filters[column] = value; return builder },
         in: () => builder,
+        order: () => builder,
+        limit: () => builder,
         insert: (row: unknown) => { op = 'insert'; payload = row; return builder },
         update: (row: unknown) => { op = 'update'; payload = row; return builder },
         delete: () => { op = 'delete'; return builder },
@@ -158,10 +163,12 @@ vi.mock('@/lib/supabase-admin', () => ({
         if (redeemedRewardIds.has(promoId)) {
           return { data: null, error: { code: 'LY007', message: 'Reward already redeemed' } }
         }
-        if (balance < reward.points_cost) {
+        // The SQL makes the same sum; supabase/tests/loyalty_rates.sql checks it there.
+        const cost = rewardPointsCost(reward, rates!)!
+        if (balance < cost) {
           return { data: null, error: { code: 'LY006', message: 'Not enough points' } }
         }
-        balance -= reward.points_cost
+        balance -= cost
         redeemedRewardIds.add(promoId)
         return {
           data: {
@@ -171,7 +178,7 @@ vi.mock('@/lib/supabase-admin', () => ({
             discount_value:   reward.discount_value,
             min_order_amount: reward.min_order_amount,
             reward_config:    reward.reward_config,
-            points_spent:     reward.points_cost,
+            points_spent:     cost,
             new_balance:      balance,
           },
           error: null,
@@ -214,6 +221,7 @@ function resetFixtures() {
   returnReward.mockClear()
   balance = 1000
   rewards = { 'reward-1': makeReward() }
+  rates = { points_per_pound_earned: 10, points_per_pound_spent: 5 }
   promoCodes = { SAVE5: { discount_type: 'flat', discount_value: 5, min_order_amount: 0 } }
   redeemedRewardIds = new Set()
   rewardFailureCode = null
@@ -971,5 +979,28 @@ describe('POST /api/checkout — order mode', () => {
     orderMode = null
     expect((await POST(checkoutRequest({}))).status).toBe(503)
     expect(insertedOrder).toBeNull()
+  })
+})
+
+describe('POST /api/checkout — loyalty rates set by staff', () => {
+  beforeEach(resetFixtures)
+
+  it.each([
+    ['the shop rate', { points_per_pound_earned: 7, points_per_pound_spent: 100 }, null, 140],
+    ['the shop rate times the tier', { points_per_pound_earned: 7, points_per_pound_spent: 100 }, 'gold', 210],
+    ['the default when the rates cannot be read', null, null, 200],
+  ])('a £20 order earns %s', async (_name, set, tier, points) => {
+    rates = set
+    currentTierId = tier
+    expect((await POST(checkoutRequest({}))).status).toBe(200)
+    expect(orderUpdates).toContainEqual({ points_earned: points, points_redeemed: 0 })
+  })
+
+  it('records what a money-off reward cost at the rate, not its stored cost', async () => {
+    rates = { points_per_pound_earned: 10, points_per_pound_spent: 120 }
+    rewards['reward-1'] = makeReward({ discount_type: 'flat', discount_value: 5, points_cost: 50 })
+    expect((await POST(checkoutRequest({ reward_promotion_id: 'reward-1' }))).status).toBe(200)
+    expect(orderUpdates).toContainEqual({ points_earned: 200, points_redeemed: 600 })
+    expect(balance).toBe(400)
   })
 })

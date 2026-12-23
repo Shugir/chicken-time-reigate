@@ -52,9 +52,9 @@ begin
   me := pg_temp.new_user(); other := pg_temp.new_user(); staff := pg_temp.new_user();
   insert into staff_permissions (user_id, email, role) values (staff, staff || '@example.test', 'staff');
   insert into promotions (code, promo_type, discount_type, discount_value, points_cost, is_active)
-    values ('T1-' || me, 'REWARD', 'flat', 1, 40, true) returning id into promo;
+    values ('T1-' || me, 'REWARD', 'percentage', 1, 40, true) returning id into promo;
   insert into promotions (code, promo_type, discount_type, discount_value, points_cost, is_active)
-    values ('T2-' || me, 'REWARD', 'flat', 1, 40, true) returning id into promo2;
+    values ('T2-' || me, 'REWARD', 'percentage', 1, 40, true) returning id into promo2;
 
   -- The server takes orders and redeems a reward, charging for it once.
   set local role service_role;
