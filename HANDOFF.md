@@ -1,5 +1,13 @@
 STATUS: IN PROGRESS
 
+## Combined master: vouchers, checkout pricing and customer write locks (2026-12-23), local only, not pushed
+- Merged `claude/vigilant-elbakyan-9ca8e1` (which contains `claude/wizardly-boyd-9e7f13`) and `claude/nice-meninsky-88bbb7` into master.
+- Prod needs seven migrations, in filename order, before this code is deployed: the list is in the pre-go-live checklist in the vouchers spec.
+- Checks on the combined code: tsc 0, eslint 0 on touched files, vitest 2740/2740, next build 0, all seven `supabase/tests/*.sql` pass. Playwright at 1440, 768 and 375: checkout 10/10, vouchers, marketing-consent and profile-grants 18/18, admin-vouchers 15/15. The seven migrations also ran in order on a scratch database and gave the same grants as local.
+- One temporary run, not kept, through the real routes with a local stand-in for Stripe: sign-up, welcome voucher, claim, opt-in on and off, checkout with a voucher, webhook, voucher spent, points added.
+- **Still open before go-live:** with manual capture, an order stays `pending` and unseen by the kitchen if the customer closes the tab after paying. Reproduced here; see the hardening items in the spec.
+- Not tested: real Stripe, real email.
+
 ## Vouchers, Phase 5: booklets, A5/A4 print, booklet email, analytics (2026-12-23), committed locally, not pushed
 - What was built and why: "Built in Phase 5" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
 - New migration `supabase/migrations/20270102000000_voucher_booklets.sql`, local only. Prod needs all five voucher migrations, in order, before this code is deployed.
