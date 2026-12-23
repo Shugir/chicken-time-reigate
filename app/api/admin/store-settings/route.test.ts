@@ -199,3 +199,27 @@ describe('PATCH /api/admin/store-settings vat_number', () => {
     expect(mockUpdate).not.toHaveBeenCalled()
   })
 })
+
+describe('PATCH /api/admin/store-settings order_mode', () => {
+  it.each([
+    ['both', true], ['delivery_only', true], ['collection_only', true], ['disabled', false],
+  ])('saves %s and keeps the on/off flag in step', async (order_mode, is_accepting_orders) => {
+    // A contradicting flag in the same request loses to the mode.
+    const res = await PATCH(patchReq({ order_mode, is_accepting_orders: !is_accepting_orders }))
+    expect(res.status).toBe(200)
+    expect(mockUpdate).toHaveBeenCalledWith({ order_mode, is_accepting_orders })
+  })
+
+  it.each(['pickup_only', '', null, true])('rejects %j', async (order_mode) => {
+    const res = await PATCH(patchReq({ order_mode }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'Invalid order mode' })
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('refuses staff without the StoreSettings permission', async () => {
+    mockGetUserPermissions.mockResolvedValue({ email: 'x@y.z', role: 'staff', permissions: [], isOwner: false })
+    expect((await PATCH(patchReq({ order_mode: 'both' }))).status).toBe(403)
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+})

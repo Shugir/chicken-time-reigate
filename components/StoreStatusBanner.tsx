@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
+import { ORDERING_PAUSED, effectiveOrderMode } from '@/lib/order-mode'
 import { getStoreSettings } from '@/lib/store-settings-client'
 
 interface StoreData {
+  paused:          boolean
   isCurrentlyOpen: boolean
   closedUntil:     string | null
   closedReason:    string
@@ -16,10 +18,18 @@ export function StoreStatusBanner() {
 
   useEffect(() => {
     getStoreSettings()
-      .then(d => { if (d) setStatus({ isCurrentlyOpen: d.isCurrentlyOpen ?? d.is_open ?? true, closedUntil: d.closedUntil ?? null, closedReason: d.closedReason ?? '' }) })
+      .then(d => { if (d) setStatus({ paused: effectiveOrderMode(d) === 'disabled', isCurrentlyOpen: d.isCurrentlyOpen ?? d.is_open ?? true, closedUntil: d.closedUntil ?? null, closedReason: d.closedReason ?? '' }) })
       .catch(() => {})
   }, [])
 
+  // Not dismissible: it is the reason checkout will not work.
+  if (status?.paused) {
+    return (
+      <div role="status" className="relative bg-amber-500 text-amber-950 px-4 py-3 text-center text-sm font-semibold z-40">
+        {ORDERING_PAUSED}. You can still browse the menu. Please check back soon to order.
+      </div>
+    )
+  }
   if (!status || status.isCurrentlyOpen || dismissed) return null
 
   return (

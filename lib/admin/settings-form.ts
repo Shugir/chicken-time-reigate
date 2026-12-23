@@ -1,3 +1,4 @@
+import type { OrderMode } from '@/lib/order-mode'
 import { DAYS, validateBusinessHours, type BusinessHours, type DayKey, type Holiday } from '@/lib/store-status'
 import { MAINTENANCE_ETA_MAX, MAINTENANCE_MESSAGE_MAX } from '@/lib/maintenance/settings'
 import { VAT_NUMBER_MAX, cleanVatNumber } from '@/lib/vat'
@@ -7,6 +8,7 @@ export interface StoreSettingsRow {
   id:                   number
   is_open:              boolean
   is_accepting_orders:  boolean
+  order_mode?:          OrderMode
   prep_time_minutes:    number
   logo_url:             string | null
   contact_email:        string | null

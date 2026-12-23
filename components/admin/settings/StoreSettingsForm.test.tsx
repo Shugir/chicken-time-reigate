@@ -48,6 +48,15 @@ describe('StoreSettingsForm', () => {
     expect(html).toContain('Manually closed')
   })
 
+  it.each([
+    ['both', true, 'both'], ['delivery_only', true, 'delivery_only'], ['collection_only', true, 'collection_only'],
+    ['disabled', false, 'disabled'], ['both', false, 'disabled'],
+  ] as const)('offers four order types and marks %s (accepting=%s) as %s', (order_mode, is_accepting_orders, checked) => {
+    const radios = render({ order_mode, is_accepting_orders }).match(/<input[^>]*name="order-mode"[^>]*>/g)!
+    expect(radios).toHaveLength(4)
+    expect(radios.filter((r) => r.includes('checked')).map((r) => r.match(/value="(\w+)"/)![1])).toEqual([checked])
+  })
+
   it('shows closed days and existing holiday closures', () => {
     const html = render()
     expect(html).toContain('Closed all day')

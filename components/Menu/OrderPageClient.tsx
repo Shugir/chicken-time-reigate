@@ -14,7 +14,6 @@ import {
   Search,
   SlidersHorizontal,
   Tag,
-  Bike,
   ShoppingBag,
   AlertTriangle,
 } from 'lucide-react'
@@ -28,6 +27,7 @@ import { addToLines, changeLineQty, itemQty, removeOneFromItem } from '@/lib/car
 import type { Deal, BogoConfig, OrderDiscountConfig } from '@/lib/deal-engine'
 import { hasNoCustomization } from '@/lib/order-modifiers'
 import { dbToMenuItem, itemConfig, type DbMenuItem, type MenuItem } from '@/lib/menu-items'
+import { useFulfillment } from '@/lib/use-fulfillment'
 import { useCart } from '@/lib/use-cart'
 import { useOpenCartListener } from '@/lib/cart-events'
 
@@ -384,7 +384,7 @@ export default function OrderPageClient() {
   const [closedUntil, setClosedUntil] = useState<string | null>(null)
   const [prepTime, setPrepTime] = useState(25)
   const [storeAddress, setStoreAddress] = useState('')
-  const [fulfillmentMode, setFulfillmentMode] = useState<'delivery' | 'pickup'>('delivery')
+  const { mode: orderMode, fulfillment } = useFulfillment()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedFlags, setSelectedFlags] = useState<string[]>([])
   const [excludedAllergens, setExcludedAllergens] = useState<string[]>([])
@@ -579,7 +579,7 @@ export default function OrderPageClient() {
     <div className="bg-[#FAFAFA] min-h-screen">
 
       {/* Closed banner — repeats the store-closed state inline, in the light palette */}
-      {!storeOpen && (
+      {!storeOpen && orderMode !== 'disabled' && (
         <div className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
           <AlertTriangle size={15} aria-hidden="true" className="shrink-0 text-amber-600" />
           <span>{closedReason || 'We are currently not accepting orders.'}</span>
@@ -588,32 +588,14 @@ export default function OrderPageClient() {
       )}
 
       {/* Delivery banner */}
-      {fulfillmentMode === 'delivery' && (
+      {fulfillment === 'delivery' && orderMode !== 'disabled' && (
         <div className="bg-brand-red py-2.5 text-xs font-medium tracking-wide">
           Free delivery on orders over £20 &nbsp;·&nbsp; Est. {prepTime}–{prepTime + 10} min
         </div>
       )}
 
-      {/* Fulfillment mode toggle */}
-      <div className="border-b border-zinc-200/80 bg-white py-3 px-4">
-        <div className="mx-auto flex w-fit items-center gap-1 rounded-full bg-zinc-100 p-1">
-          <button
-            onClick={() => setFulfillmentMode('delivery')}
-            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold transition-all duration-200 ${fulfillmentMode === 'delivery' ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-900' }`}
-          >
-            <Bike size={16} aria-hidden="true" /> Delivery
-          </button>
-          <button
-            onClick={() => setFulfillmentMode('pickup')}
-            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold transition-all duration-200 ${fulfillmentMode === 'pickup' ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-900' }`}
-          >
-            <ShoppingBag size={16} aria-hidden="true" /> Pickup
-          </button>
-        </div>
-      </div>
-
       {/* Pickup info banner */}
-      {fulfillmentMode === 'pickup' && (
+      {fulfillment === 'pickup' && orderMode !== 'disabled' && (
         <div className="flex items-center justify-center gap-2 border-b border-zinc-200/80 bg-zinc-50 py-2.5 px-4 font-medium text-zinc-700 tabular-nums">
           <ShoppingBag size={14} aria-hidden="true" />
           <span>Collect in store &nbsp;·&nbsp;</span>
@@ -878,7 +860,6 @@ export default function OrderPageClient() {
           storeOpen={storeOpen}
           onClose={() => setCartOpen(false)}
           onAdd={addLine} onRemove={removeLine}
-          fulfillmentMode={fulfillmentMode}
         />
       )}
 

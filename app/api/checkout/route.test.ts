@@ -35,6 +35,7 @@ let sessionParams: Record<string, unknown> = {}
 let currentTierId: string | null = null
 let tiers: Record<string, { multiplier: number }> = {}
 let maintenanceMode = false
+let orderMode: Record<string, unknown> | null = {}
 let authEmail: string | null = 'a@b.test'
 let staffEmails: Set<string> = new Set()
 
@@ -86,7 +87,8 @@ vi.mock('@/lib/supabase-admin', () => ({
 
       const one = () => {
         if (table === 'store_settings') {
-          return { data: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: maintenanceMode }, error: null }
+          if (!orderMode) return { data: null, error: { message: 'down' } }
+          return { data: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: maintenanceMode, ...orderMode }, error: null }
         }
         if (table === 'staff_permissions') {
           return { data: staffEmails.has(String(filters.email)) ? { role: 'owner' } : null, error: null }
@@ -233,6 +235,7 @@ function resetFixtures() {
   currentTierId = null
   tiers = { std: { multiplier: 1 }, gold: { multiplier: 1.5 } }
   maintenanceMode = false
+  orderMode = {}
   authEmail = 'a@b.test'
   staffEmails = new Set(['admin@b.test'])
   activeBooster = null
@@ -919,5 +922,54 @@ describe('POST /api/checkout — stores the delivery fee for refunds', () => {
   it('a collection order stores no fee, whatever the client sends', async () => {
     await POST(checkoutRequest({ order_type: 'pickup', delivery_fee: 3 }))
     expect(insertedOrder!.delivery_fee).toBe(0)
+  })
+})
+
+describe('POST /api/checkout — order mode', () => {
+  beforeEach(resetFixtures)
+
+  it.each([
+    ['both', 'delivery'], ['both', 'pickup'], ['delivery_only', 'delivery'], ['collection_only', 'pickup'],
+  ])('%s takes a %s order', async (order_mode, order_type) => {
+    orderMode = { order_mode }
+    expect((await POST(checkoutRequest({ order_type }))).status).toBe(200)
+    expect(insertedOrder!.order_type).toBe(order_type)
+  })
+
+  it.each([
+    ['delivery_only', 'pickup', 'Collection is not available right now. Please choose Delivery.'],
+    ['collection_only', 'delivery', 'Delivery is not available right now. Please choose Collection.'],
+    ['disabled', 'delivery', 'Online ordering is paused right now. Please try again later.'],
+    ['disabled', 'pickup', 'Online ordering is paused right now. Please try again later.'],
+  ])('%s refuses a %s order before anything is created', async (order_mode, order_type, error) => {
+    orderMode = { order_mode }
+    const res = await POST(checkoutRequest({ order_type, reward_promotion_id: 'reward-1' }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error, code: 'order_mode' })
+    expect(insertedOrder).toBeNull()
+    expect(stripeSessionCreated).toBe(false)
+    expect(balance).toBe(1000)
+  })
+
+  it('treats a request with no order type as a delivery', async () => {
+    orderMode = { order_mode: 'collection_only' }
+    expect((await POST(checkoutRequest({ order_type: undefined }))).status).toBe(400)
+  })
+
+  it('applies to scheduled orders too', async () => {
+    orderMode = { order_mode: 'disabled' }
+    const scheduled_for = new Date(Date.now() + 86_400_000).toISOString()
+    expect(await (await POST(checkoutRequest({ scheduled_for }))).json()).toMatchObject({ code: 'order_mode' })
+  })
+
+  it('stays paused for a shop paused with the older switch', async () => {
+    orderMode = { order_mode: 'both', is_accepting_orders: false }
+    expect((await POST(checkoutRequest({}))).status).toBe(400)
+  })
+
+  it('refuses the order when the settings cannot be read', async () => {
+    orderMode = null
+    expect((await POST(checkoutRequest({}))).status).toBe(503)
+    expect(insertedOrder).toBeNull()
   })
 })

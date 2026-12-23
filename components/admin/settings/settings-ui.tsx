@@ -131,6 +131,39 @@ export function ControlRow({ id, title, badge, description, children, alert }: {
   )
 }
 
+/** Pick one of a few modes. Real radio buttons, so arrow keys and screen readers work. */
+export function ModePicker<T extends string>({ name, labelledBy, options, value, onChange, disabled }: {
+  name: string
+  labelledBy: string
+  options: readonly { value: T; label: string; description: string }[]
+  value: T
+  onChange: (value: T) => void
+  disabled?: boolean
+}) {
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className="mt-4 grid gap-2 sm:grid-cols-2">
+      {options.map((o) => (
+        <label
+          key={o.value}
+          className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-brand-red has-[:disabled]:cursor-wait has-[:disabled]:opacity-60 ${
+            value === o.value ? 'border-zinc-300 bg-zinc-800' : 'border-zinc-800 hover:border-zinc-600'
+          }`}
+        >
+          <input
+            type="radio" name={name} value={o.value} checked={value === o.value} disabled={disabled}
+            onChange={() => onChange(o.value)} aria-describedby={`${name}-${o.value}`}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-brand-red focus:outline-none"
+          />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-white">{o.label}</span>
+            <span id={`${name}-${o.value}`} aria-hidden="true" className="mt-0.5 block text-xs leading-snug text-zinc-400">{o.description}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
 /** Sticky bar shown while edits are unsaved (and briefly after a save). */
 export function SaveBar({ changed, saving, justSaved, onSave, onDiscard }: {
   changed: number

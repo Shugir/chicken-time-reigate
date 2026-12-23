@@ -1,3 +1,5 @@
+import { ORDERING_PAUSED } from '@/lib/order-mode'
+
 export const DAYS = [
   'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
 ] as const
@@ -92,7 +94,7 @@ export function checkStoreStatus(
   at: Date = new Date(),
 ): StoreStatusResult {
   if (!isAcceptingOrders) {
-    return { isOpen: false, reason: 'Store is temporarily closed', closedUntil: null, openUntil: null }
+    return { isOpen: false, reason: ORDERING_PAUSED, closedUntil: null, openUntil: null }
   }
 
   const shift = businessHours ? openShiftAt(businessHours, at, holidays) : null

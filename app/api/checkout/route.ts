@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createServerClient } from '@supabase/ssr'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { orderModeRefusal } from '@/lib/order-mode'
 import { checkStoreStatus, BusinessHours, Holiday } from '@/lib/store-status'
 import { validateScheduledFor } from '@/lib/utils/schedule-utils'
 import { REWARD_ERRORS } from '@/lib/reward-checkout'
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
       }>,
       supabaseAdmin
         .from('store_settings')
-        .select('is_accepting_orders, business_hours, holidays, auto_accept_orders, maintenance_mode')
+        .select('is_accepting_orders, order_mode, business_hours, holidays, auto_accept_orders, maintenance_mode')
         .eq('id', 1)
         .single(),
     ])
@@ -97,11 +98,10 @@ export async function POST(request: NextRequest) {
     const pendingDeals = Array.isArray(bodyRaw.deals) ? bodyRaw.deals : []
 
     // Store status guard
+    // Delivery, collection or everything switched off (scheduled orders included)
+    const refusal = orderModeRefusal(storeSettings, order_type)
+    if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
     if (storeSettings) {
-      // Kill-switch always applies (scheduled orders included)
-      if (!storeSettings.is_accepting_orders) {
-        return NextResponse.json({ error: 'Store is not accepting orders' }, { status: 400 })
-      }
       // ASAP orders: also check current hours + holidays
       // Scheduled orders: validated against their target day below
       if (!scheduled_for) {

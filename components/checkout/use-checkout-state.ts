@@ -5,6 +5,8 @@ import { supabase } from '@/lib/supabase-browser'
 import toast from 'react-hot-toast'
 import { generateScheduleSlots, type ScheduleSlot } from '@/lib/utils/schedule-utils'
 import type { BusinessHours, Holiday } from '@/lib/store-status'
+import { ORDERING_PAUSED } from '@/lib/order-mode'
+import { useFulfillment } from '@/lib/use-fulfillment'
 import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/lib/reward-checkout'
 import { CART_CHANGED_EVENT, PENDING_DEALS_KEY, PROMO_PREFILL_KEY, loadCart, saveCart } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
@@ -163,12 +165,13 @@ export function useCheckoutState() {
   const [addressAutoFilled, setAddressAutoFilled] = useState(false)
   const [confirmDetails, setConfirmDetails] = useState(false)
   const [confirmDetailsError, setConfirmDetailsError] = useState(false)
-  const [fulfillmentMode, setFulfillmentMode] = useState<'delivery' | 'pickup'>('delivery')
+  const { mode: orderMode, fulfillment: fulfillmentMode, setFulfillment: setFulfillmentMode, refreshMode } = useFulfillment()
   const [scheduleMode, setScheduleMode] = useState<'asap' | 'scheduled'>('asap')
   const [scheduledFor, setScheduledFor] = useState('')
   const [businessHours, setBusinessHours] = useState<BusinessHours | null>(null)
   const [holidays, setHolidays] = useState<Holiday[] | null>(null)
-  const [storeClosedBanner, setStoreClosedBanner] = useState<string | null>(null)
+  const [closedNow, setStoreClosedBanner] = useState<string | null>(null)
+  const storeClosedBanner = orderMode === 'disabled' ? `${ORDERING_PAUSED}. Please check back soon.` : closedNow
 
   // Mirrors of the fields the one-shot autofill reads. The init effect runs once, but it
   // must see what the customer has typed by the moment the address book arrives.
@@ -220,13 +223,11 @@ export function useCheckoutState() {
       const raw = sessionStorage.getItem('pendingCart')
       const rawDeals = sessionStorage.getItem('pendingDeals')
       const prefill = sessionStorage.getItem(PROMO_PREFILL_KEY)
-      const mode = sessionStorage.getItem('fulfillment_mode')
       if (!cancelled) {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- see note above
         if (raw) setCartItems(JSON.parse(raw) as CartItem[])
         if (rawDeals) setDeals(JSON.parse(rawDeals) as PendingDeal[])
         if (prefill) setPromoCode(prefill.trim().toUpperCase())
-        if (mode === 'pickup') setFulfillmentMode('pickup')
       }
     } catch {
       // corrupt or blocked storage: start with an empty cart
@@ -347,7 +348,7 @@ export function useCheckoutState() {
 
   // The voucher is priced by the server on exactly these fields. A half-typed phone number
   // is left out: the check only needs a whole one, to recognise a first order.
-  const voucherBasket = hydrated && cartItems.length > 0 ? JSON.stringify({
+  const voucherBasket = hydrated && orderMode && orderMode !== 'disabled' && cartItems.length > 0 ? JSON.stringify({
     items: cartItems,
     deals: deals.map((d) => ({ deal_id: d.deal_id, name: d.name, price: d.price, qty: d.qty })),
     order_type: fulfillmentMode,
@@ -573,6 +574,7 @@ export function useCheckoutState() {
 
   /** Validates, builds the unchanged payload, and hands it to the caller to POST. */
   function buildSubmission(): CheckoutSubmission | null {
+    if (orderMode === 'disabled') { setSubmitError(ORDERING_PAUSED); return null }
     if (storeClosedBanner) { setSubmitError('Store is currently closed — orders are not being accepted'); return null }
     if ((!isPickup && !zone) || cartItems.length === 0) {
       setSubmitError(isPickup ? 'Your cart is empty' : 'Enter a postcode we deliver to')
@@ -638,7 +640,7 @@ export function useCheckoutState() {
     activeReward, rewardDiscount, dealsDiscount, displayedDealSaving, looseDeals,
     deliveryFee, baseDeliveryFee, freeDeliveryApplied,
     // fulfillment
-    isPickup, fulfillmentMode, setFulfillmentMode,
+    isPickup, fulfillmentMode, setFulfillmentMode, orderMode, refreshMode,
     scheduleMode, setScheduleMode: handleScheduleModeChange, scheduledFor, setScheduledFor,
     scheduleSlots, storeClosedBanner, businessHours,
     // postcode

@@ -3,6 +3,8 @@
 import { createServerClient } from '@supabase/ssr'
 import type { User } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
+import { orderModeRefusal } from '@/lib/order-mode'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 import { priceBasket, type CartItem, type PendingDeal } from '@/lib/checkout/price-basket'
 import { loadPromotions } from '@/lib/checkout/flash-deal'
 import type { VoucherQuoteInput } from './checkout'
@@ -33,8 +35,14 @@ export async function readVoucherBasket(
   const fulfilmentAt = scheduledFor ? new Date(scheduledFor) : new Date()
   if (Number.isNaN(fulfilmentAt.getTime())) return bad('Invalid scheduled time format')
 
-  const user = await voucherUser(request)
   const orderType = body.order_type === 'pickup' ? 'pickup' : 'delivery'
+  const [user, { data: settings }] = await Promise.all([
+    voucherUser(request),
+    supabaseAdmin.from('store_settings').select('order_mode, is_accepting_orders').eq('id', 1).single(),
+  ])
+  const refusal = orderModeRefusal(settings, orderType)
+  if (refusal) return { ok: false, response: NextResponse.json(refusal.body, { status: refusal.status }) }
+
   const basket = await priceBasket({
     items: body.items as CartItem[],
     deals: Array.isArray(body.deals) ? (body.deals as PendingDeal[]) : [],

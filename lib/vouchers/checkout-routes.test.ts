@@ -16,6 +16,7 @@ let sessionFails: boolean
 let session: Row | null
 let coupon: Row | null
 let blocked: boolean
+let orderMode: string
 
 vi.mock('stripe', () => ({
   default: class {
@@ -37,7 +38,7 @@ vi.mock('@/lib/supabase-admin', () => ({
     from(table: string) {
       let op = 'select'
       const one = () => ({
-        store_settings: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: false },
+        store_settings: { is_accepting_orders: true, business_hours: null, holidays: null, maintenance_mode: false, order_mode: orderMode },
         orders: { id: 'o1' },
         promotions: promoRow,
         profiles: { loyalty_points: 1000, current_tier_id: null },
@@ -96,6 +97,7 @@ beforeEach(() => {
     valid_days_of_week: [0, 1, 2, 3, 4, 5, 6], valid_time_start: null, valid_time_end: null, first_order_only: false, stackable: false,
   }
   promoRow = { id: 'r1', discount_type: 'flat', discount_value: 5, min_order_amount: 0, points_cost: 1, reward_config: {} }
+  orderMode = 'both'
   deals = []; flashDeals = []; order = null; ops = []; reserveError = rewardError = null; sessionFails = blocked = false; session = coupon = null
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -501,5 +503,23 @@ describe('POST /api/checkout on a meal-deal basket', () => {
       })
       expect(await quote({ ...inBasket, deals: [inBasket.deals[0]] })).toMatchObject({ problem: null })
     })
+  })
+})
+
+describe('POST /api/vouchers/validate and the order mode', () => {
+  it.each([
+    ['both', 'delivery', 200], ['both', 'pickup', 200],
+    ['delivery_only', 'delivery', 200], ['delivery_only', 'pickup', 400],
+    ['collection_only', 'delivery', 400], ['collection_only', 'pickup', 200],
+    ['disabled', 'delivery', 400], ['disabled', 'pickup', 400],
+  ])('%s with %s answers %i', async (mode, order_type, status) => {
+    orderMode = mode
+    const res = await validate(request({ order_type }))
+    expect(res.status).toBe(status)
+    if (status === 400) {
+      expect(await res.json()).toMatchObject({ code: 'order_mode' })
+      // Not counted as a wrong code.
+      expect(ops).toEqual([])
+    }
   })
 })

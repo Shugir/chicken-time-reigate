@@ -22,6 +22,19 @@ const NAV_LINKS = [
   { label: 'Contact',  href: '/contact' },
 ]
 
+/** The two pages customers flip between, one tap away beside the hamburger below `lg`. */
+const QUICK_TABS = [
+  { label: 'Deals', href: '/deals' },
+  { label: 'Menu',  href: '/order' },
+]
+
+/** Deals or Menu, including the pages under them. A deal opened under /order is still Deals. */
+function activeTab(pathname: string | null): string | null {
+  const under = (base: string) => pathname === base || !!pathname?.startsWith(`${base}/`)
+  if (under('/deals') || under('/order/deal')) return '/deals'
+  return under('/order') ? '/order' : null
+}
+
 export function SiteHeader() {
   const pathname = usePathname()
   const [open, setOpen]               = useState(false)
@@ -96,7 +109,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-50 bg-brand-dark border-b border-white/10 shadow-lg shadow-black/30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1 flex items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-1 flex items-center justify-between gap-1 sm:gap-6">
 
         {/* Logo */}
         <Link href="/" className="flex items-center shrink-0">
@@ -105,7 +118,7 @@ export function SiteHeader() {
             alt="Chicken Time Reigate Logo"
             width={700}
             height={150}
-            className="h-10 w-auto sm:h-14"
+            className="h-8 w-auto max-w-[34vw] object-contain object-left sm:h-14 sm:max-w-none"
             unoptimized={!!logoUrl}
             // The header logo is above the fold on every page and is often the
             // largest paint, so it must load eagerly rather than be deferred.
@@ -128,6 +141,26 @@ export function SiteHeader() {
               {label}
             </Link>
           ))}
+        </nav>
+
+        {/* Mobile and tablet: Deals and Menu without opening the drawer */}
+        <nav aria-label="Deals and menu" className="flex shrink-0 items-center gap-1 lg:hidden">
+          {QUICK_TABS.map(({ label, href }) => {
+            const active = activeTab(pathname) === href
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                className={`inline-flex min-h-11 items-center justify-center rounded-lg px-1.5 text-xs font-bold transition-colors min-[360px]:px-3 sm:px-5 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  active ? 'bg-brand-red text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {label}
+              </Link>
+            )
+          })}
         </nav>
 
         <div className="flex shrink-0 items-center gap-1 lg:gap-2">

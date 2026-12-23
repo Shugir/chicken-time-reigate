@@ -61,6 +61,8 @@ export default function CheckoutPage() {
         s.setSubmitting(false)
         return
       }
+      // Delivery, collection or all ordering was switched off after this page loaded.
+      if (data.code === 'order_mode') s.refreshMode()
       if (!res.ok) throw new Error(data.error ?? 'Checkout failed')
       rememberPlacedOrder(sessionStorage, data.orderId)
       sessionStorage.removeItem('pendingCart')
@@ -92,6 +94,7 @@ export default function CheckoutPage() {
           {/* Left: how, where, who */}
           <div className="min-w-0 space-y-3.5">
             <FulfillmentCard
+              orderMode={s.orderMode}
               fulfillmentMode={s.fulfillmentMode}
               onFulfillmentChange={s.setFulfillmentMode}
               scheduleMode={s.scheduleMode}

@@ -42,7 +42,6 @@ export function StandaloneCartDrawer({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       onAdd={(key) => setCart((p) => changeLineQty(p, key, 1))}
       onRemove={(key) => setCart((p) => changeLineQty(p, key, -1))}
-      fulfillmentMode="delivery"
     />
   )
 }

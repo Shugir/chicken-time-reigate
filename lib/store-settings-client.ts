@@ -1,5 +1,6 @@
 'use client'
 
+import type { OrderMode } from '@/lib/order-mode'
 import type { BusinessHours } from '@/lib/store-status'
 
 /**
@@ -29,6 +30,7 @@ export interface StoreSettingsSnapshot {
   openUntil?:                string | null
   prep_time_minutes?:        number | null
   is_accepting_orders?:      boolean | null
+  order_mode?:               OrderMode | null
   contact_email?:            string | null
   contact_phone?:            string | null
   store_address?:            string | null

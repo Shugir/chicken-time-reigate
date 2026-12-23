@@ -767,7 +767,6 @@ function DealBuilder({ deal, live, items, locked, editKey }: { deal: DealView; l
           onClose={() => setCartOpen(false)}
           onAdd={(key) => setCart((p) => changeLineQty(p, key, 1))}
           onRemove={(key) => setCart((p) => changeLineQty(p, key, -1))}
-          fulfillmentMode="delivery"
         />
       )}
 

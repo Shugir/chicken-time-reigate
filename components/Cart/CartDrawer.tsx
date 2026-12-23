@@ -15,13 +15,16 @@ import { cartPins } from './cart-pins'
 import { dealContents } from './deal-contents'
 import { buildCheckoutPayload } from './checkout-payload'
 import { PENDING_DEALS_KEY } from '@/lib/use-cart'
+import { FulfillmentSwitch } from '@/components/fulfillment/FulfillmentSwitch'
+import { ORDERING_PAUSED } from '@/lib/order-mode'
+import { useFulfillment } from '@/lib/use-fulfillment'
 import type { Cart, CartEntry } from './types'
 
 /** One drawer row: a plain item line, or a deal with no item of its own. */
 type LineItem = { key: string; entry: CartEntry; item?: MenuItem; deal?: CartEntry['deal'] }
 
 /** Slide-over cart: quantities, option chips, subtotal and checkout. */
-export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, onRemove, fulfillmentMode }: {
+export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, onRemove }: {
   cart: Cart
   menuItems: MenuItem[]
   /** Every live deal: what loose items may complete, and where a deal line's Edit goes back to. */
@@ -30,9 +33,9 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
   onClose: () => void
   onAdd: (key: string) => void
   onRemove: (key: string) => void
-  fulfillmentMode: 'delivery' | 'pickup'
 }) {
   const router = useRouter()
+  const { mode, fulfillment } = useFulfillment()
   const lineItems = Object.entries(cart)
     .filter(([, entry]) => entry.qty > 0)
     .flatMap(([key, entry]): LineItem[] => {
@@ -63,7 +66,6 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
     sessionStorage.setItem(PENDING_DEALS_KEY, JSON.stringify(deals))
     // What each box cost, so checkout asks the server for the same figure this drawer shows.
     sessionStorage.setItem('pendingPins', JSON.stringify(cartPins(cart)))
-    sessionStorage.setItem('fulfillment_mode', fulfillmentMode)
     router.push('/checkout')
   }
 
@@ -234,9 +236,10 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
 
         {lineItems.length > 0 && (
           <div className="border-t border-zinc-200/80 bg-white px-6 py-5 space-y-3">
-            {!storeOpen && (
+            <FulfillmentSwitch tone="light" />
+            {(!storeOpen || mode === 'disabled') && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-center text-xs font-semibold text-red-700">
-                Store is currently closed — orders disabled
+                {mode === 'disabled' ? ORDERING_PAUSED : 'Store is currently closed — orders disabled'}
               </div>
             )}
             {/* Mirrors /checkout: the subtotal is already net of the deal prices, so the
@@ -263,12 +266,12 @@ export function CartDrawer({ cart, menuItems, deals, storeOpen, onClose, onAdd, 
             </div>
             <VatReceiptLines vat={vat} grossPence={Math.round(total * 100)} tone="muted" showNet={false} />
             <div className="flex justify-between text-xs text-zinc-500">
-              <span>{fulfillmentMode === 'pickup' ? 'Collection' : 'Delivery'}</span>
-              <span className="tabular-nums">{fulfillmentMode === 'pickup' ? 'Free' : 'calculated at checkout'}</span>
+              <span>{fulfillment === 'pickup' ? 'Collection' : 'Delivery'}</span>
+              <span className="tabular-nums">{fulfillment === 'pickup' ? 'Free' : 'calculated at checkout'}</span>
             </div>
             <button
               onClick={handleCheckout}
-              disabled={!storeOpen}
+              disabled={!storeOpen || mode === 'disabled'}
               className="w-full bg-brand-red hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
             >
               <span>Checkout</span><ChevronRight size={15} />

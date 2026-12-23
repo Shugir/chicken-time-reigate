@@ -26,6 +26,7 @@ function NextStep({ problem, s }: { problem: VoucherProblem; s: CheckoutState })
     case 'min_spend':
       return <Link href="/order" className={action}>Add more items</Link>
     case 'wrong_channel':
+      if (s.orderMode !== 'both') return null
       return (
         <button type="button" className={action} onClick={() => s.setFulfillmentMode(problem.requires)}>
           Switch to {problem.requires === 'pickup' ? 'Collection' : 'Delivery'}

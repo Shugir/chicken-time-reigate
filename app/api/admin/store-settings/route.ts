@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { validateMaintenanceFields } from '@/lib/maintenance/settings'
 import { resetMaintenanceCache } from '@/lib/maintenance/state'
+import { isOrderMode } from '@/lib/order-mode'
 import { validateBusinessHours } from '@/lib/store-status'
 
 // Deliberately public: the site header and sign-in page read opening hours and
@@ -23,7 +24,7 @@ export async function GET() {
 // Every column app/admin/settings/page.tsx saves. Anything else (id, future columns)
 // can't be written through this route. `*` covers maintenance_mode and friends.
 const EDITABLE = new Set([
-  'is_accepting_orders', 'is_open', 'prep_time_minutes',
+  'order_mode', 'is_accepting_orders', 'is_open', 'prep_time_minutes',
   'contact_email', 'contact_phone', 'store_address',
   'email_sender_name', 'email_sender_address',
   'business_hours', 'holidays', 'logo_url',
@@ -61,6 +62,12 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: `VAT number must be ${VAT_NUMBER_MAX} characters or fewer` }, { status: 400 })
     }
     body.vat_number = cleaned || null
+  }
+
+  if ('order_mode' in body) {
+    if (!isOrderMode(body.order_mode)) return NextResponse.json({ error: 'Invalid order mode' }, { status: 400 })
+    // The older on/off flag always follows the mode.
+    body.is_accepting_orders = body.order_mode !== 'disabled'
   }
 
   if ('business_hours' in body) {

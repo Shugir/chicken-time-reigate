@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/about' }))
+let pathname = '/about'
+vi.mock('next/navigation', () => ({ usePathname: () => pathname }))
 vi.mock('@/lib/supabase-browser', () => ({ supabase: { auth: {} } }))
 
 import { SiteHeader } from '@/components/SiteHeader'
@@ -27,6 +28,19 @@ describe('SiteHeader cart button', () => {
     const html = renderToStaticMarkup(<SiteHeader />)
     expect(html.indexOf('>Menu<')).toBeGreaterThan(-1)
     expect(html.indexOf('>Deals<')).toBeLessThan(html.indexOf('>Menu<'))
+  })
+})
+
+describe('SiteHeader quick tabs', () => {
+  it.each([
+    ['/about', null], ['/deals', 'Deals'], ['/deals/abc', 'Deals'], ['/order/deal/abc', 'Deals'],
+    ['/order', 'Menu'], ['/order/customize/abc', 'Menu'], ['/orders', null],
+  ])('on %s the active tab is %s', (at, active) => {
+    pathname = at
+    const html = renderToStaticMarkup(<SiteHeader />)
+    const tabs = html.match(/<nav aria-label="Deals and menu".*?<\/nav>/)![0]
+    expect(tabs.replace(/<[^>]+>/g, ' ').trim().split(/\s+/)).toEqual(['Deals', 'Menu'])
+    expect(tabs.match(/<a[^>]*aria-current="page"[^>]*>(\w+)/)?.[1] ?? null).toBe(active)
   })
 })
 

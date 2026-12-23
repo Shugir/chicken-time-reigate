@@ -15,7 +15,8 @@ import {
   buildPatch, copyDayToAll, draftFromSettings, validateDraft,
   type DraftErrors, type SettingsDraft, type StoreSettingsRow,
 } from '@/lib/admin/settings-form'
-import { ControlRow, Field, SaveBar, Section, StatusBadge, Switch, inputClass } from './settings-ui'
+import { effectiveOrderMode, type OrderMode } from '@/lib/order-mode'
+import { ControlRow, Field, ModePicker, SaveBar, Section, StatusBadge, Switch, inputClass } from './settings-ui'
 import { brandLogo, customBrandLogo } from '@/lib/brand-logo'
 import { announceBrandLogoChange } from '@/lib/use-brand-logo'
 
@@ -30,6 +31,13 @@ const SECTIONS = [
   { id: 'hours',   label: 'Opening hours' },
   { id: 'orders',  label: 'Orders & receipts' },
 ] as const
+
+const ORDER_MODE_OPTIONS = [
+  { value: 'both', label: 'Delivery & Collection', description: 'Customers choose either.' },
+  { value: 'delivery_only', label: 'Delivery Only', description: 'Collection is switched off.' },
+  { value: 'collection_only', label: 'Collection Only', description: 'Delivery is switched off.' },
+  { value: 'disabled', label: 'Both Disabled', description: 'Online ordering is paused. Checkout is blocked and a banner says so.' },
+] as const satisfies readonly { value: OrderMode; label: string; description: string }[]
 
 type Instant = 'orders' | 'open' | 'maintenance' | 'vat' | 'logo' | 'holiday' | null
 
@@ -164,6 +172,15 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
     }
   }
 
+  function changeOrderMode(mode: OrderMode) {
+    const open = mode !== 'disabled'
+    // Pausing and resuming still move the manual open flag with them, as the old switch did.
+    const flips = open !== (effectiveOrderMode(settings) !== 'disabled')
+    const label = ORDER_MODE_OPTIONS.find((o) => o.value === mode)!.label
+    void instant('orders', { order_mode: mode, is_accepting_orders: open, ...(flips ? { is_open: open } : {}) },
+      open ? `Now taking orders: ${label}` : 'Orders paused')
+  }
+
   async function saveHolidays(next: Holiday[], done: string) {
     setBusy('holiday')
     try {
@@ -204,7 +221,8 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
     }
   }
 
-  const takingOrders = settings.is_accepting_orders
+  const orderMode = effectiveOrderMode(settings)
+  const takingOrders = orderMode !== 'disabled'
   const maintenanceOn = settings.maintenance_mode
   const holidays = settings.holidays ?? []
   const showBar = dirty || saving || justSaved
@@ -221,7 +239,7 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
               ? <StatusBadge tone="bad">Maintenance</StatusBadge>
               : <StatusBadge tone="good">Site live</StatusBadge>}
             {takingOrders
-              ? <StatusBadge tone="good">Taking orders</StatusBadge>
+              ? <StatusBadge tone={orderMode === 'both' ? 'good' : 'warn'}>{orderMode === 'both' ? 'Taking orders' : orderMode === 'delivery_only' ? 'Delivery only' : 'Collection only'}</StatusBadge>
               : <StatusBadge tone="bad">Orders paused</StatusBadge>}
             {settings.is_open
               ? <StatusBadge tone="neutral">Following hours</StatusBadge>
@@ -249,20 +267,17 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettingsRow }) {
 
         {/* ── Store status ── */}
         <Section id="status" icon={Power} title="Store status" description="High-impact switches. Each one takes effect for customers immediately.">
-          <ControlRow
-            id="ctl-orders"
-            title="Accepting orders"
-            badge={takingOrders ? <StatusBadge tone="good">On</StatusBadge> : <StatusBadge tone="bad">Paused</StatusBadge>}
-            description={takingOrders
-              ? 'Emergency stop. Turning this off disables checkout site-wide and shows a “currently closed” banner.'
-              : 'Checkout is disabled site-wide. Customers see a “currently closed” banner. Opening hours apply again once re-enabled.'}
-            alert={!takingOrders}
-          >
-            <Switch
-              checked={takingOrders} labelledBy="ctl-orders" disabled={busy === 'orders'} offTone="bg-red-600"
-              onChange={() => instant('orders', { is_accepting_orders: !takingOrders, is_open: !takingOrders }, takingOrders ? 'Orders paused' : 'Store accepting orders')}
+          <div className={`rounded-xl border p-4 transition-colors ${takingOrders ? 'bg-zinc-950/40 border-zinc-800' : 'bg-red-950/30 border-red-800/60'}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <p id="ctl-orders" className="text-sm font-bold text-white">Order types</p>
+              {takingOrders ? <StatusBadge tone="good">Taking orders</StatusBadge> : <StatusBadge tone="bad">Paused</StatusBadge>}
+            </div>
+            <p className="text-sm text-zinc-400 mt-1.5 leading-snug">What customers can order right now. Opening hours still apply.</p>
+            <ModePicker
+              name="order-mode" labelledBy="ctl-orders" options={ORDER_MODE_OPTIONS}
+              value={orderMode} disabled={busy === 'orders'} onChange={changeOrderMode}
             />
-          </ControlRow>
+          </div>
 
           <ControlRow
             id="ctl-open"

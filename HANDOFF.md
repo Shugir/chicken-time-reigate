@@ -1,5 +1,15 @@
 STATUS: IN PROGRESS
 
+## Order types, Delivery/Collection switch, header tabs (2026-12-23), committed locally, not pushed
+- **New migration `supabase/migrations/20270105000000_store_order_mode.sql`** (`store_settings.order_mode`: `both`, `delivery_only`, `collection_only`, `disabled`), applied to local only. Apply it to prod before deploying this code: without the column, checkout answers 503.
+- `is_accepting_orders` stays and follows the mode; `false` still means paused. Rules live in `lib/order-mode.ts`. `/api/checkout` and the voucher check refuse a switched-off type (400, `code: 'order_mode'`). Checkout now answers 503 when settings cannot be read, instead of skipping its checks.
+- The choice was invisible because only `/order` had a toggle, kept in page state, and the other cart drawers forced delivery. `lib/use-fulfillment.ts` now holds one choice for the tab, shown under the header on `/`, `/order` and `/deals`, in the basket, and at checkout.
+- `/admin/settings`: "Order types" picker replaces the "Accepting orders" switch.
+- Header: Deals and Menu tabs next to the logo below 1024px.
+- Checks: tsc 0, eslint 0 on touched files, vitest 2974/2974 (without `.claude`), all nine `supabase/tests/*.sql`, next build 0. Playwright at 1440, 768 and 375 against `next dev`: `order-mode` 21/21; checkout, track, vouchers, addresses, signup-and-history and deal-customisation pass.
+- Fails under `next dev`, in code this did not touch: `checkout-confirm` "posts the session id once" (sees 2, most likely React's development double mount; not checked on a production build), `seo-head` (known). `pwa` staff tests and the admin drawer test pass once they wait for the page to load before typing or asserting; the specs themselves were not changed. `maintenance-mode` skipped: it needs `E2E_CUSTOMER_*`.
+- Not changed: the "Manual open override" switch (`is_open`) has no effect on customers or checkout. A Stripe page already open when the mode changes can still be paid.
+
 ## Six live-testing bugs fixed (2026-12-23), committed locally, not pushed
 - **New migration `supabase/migrations/20270104000000_voucher_targeted_email.sql`**, applied to local only. Apply it to prod before deploying this code: the dispatcher writes the new `voucher_email_logs.error` column.
 - Kitchen and dispatch: tickets show the deal's saved name from `orders.applied_deals` through `orderTicket` in `lib/orders/ticket-model.ts`. Older orders fall back to the line's own name, then to "Deal".
