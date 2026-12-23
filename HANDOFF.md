@@ -88,6 +88,10 @@ STATUS: IN PROGRESS
 - Checks: `supabase/tests/vouchers.sql` passes; 12 parallel reserves on a 3-use code gave exactly 3 holds; tsc 0, eslint 0 on `lib/vouchers`, vitest 2476/2476, next build 0. Playwright not run (no UI or route change).
 - Next: Phase 2 [code], checkout wiring. Stacking and time-window decisions are approved, at the end of the spec.
 
+## Checkout shows deals that loose items complete (2026-12-23), pushed
+- `/api/deals/quote` accepts `match_loose` and matches loose items against the live deals, as `/api/checkout` already did. The page lists each deal as a deduction.
+- This is the part of local `7974ae49` that works without the voucher code. Merged into local `master` with the `7974ae49` version kept.
+
 ## Google promotions feed (2026-12-23), pushed
 - `/feeds/google-promotions.xml` lists live bundle deals as Google promotions on their main menu item, because checkout takes the deal saving off when the items are added separately. The saving comes from `matchDeals`.
 - The product feed now holds the menu plus only the deals that cannot be a promotion: items not sold on the menu, a saving under 5% (and under £4), or a title over 60 characters.
