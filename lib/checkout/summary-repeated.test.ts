@@ -76,3 +76,32 @@ describe('buildSummary with repeated units', () => {
     expect(s.dealSaving).toBeCloseTo(1.01, 2)
   })
 })
+
+describe('buildSummary with grouped rows, as the cart sends them', () => {
+  const box: PendingDeal = {
+    deal_id: 'd1', name: 'Bucket 4 + 2', price: 9.99, qty: 2,
+    units: [
+      ...Array.from({ length: 4 }, () => ({ item_id: 'wings', item_name: 'Spicy Wings', slot: 'Chicken' })),
+      ...Array.from({ length: 2 }, () => ({ item_id: 'fries', item_name: 'Fries', slot: 'Side' })),
+    ],
+  }
+  const wings = (quantity: number, over = {}) => ({ ...wingRow, quantity, totalPrice: 2.5 * quantity, ...over })
+  const fries = (quantity: number, over = {}) => ({ ...friesRow, quantity, totalPrice: 2.99 * quantity, ...over })
+
+  it('still shows loose items that are also in a deal box', () => {
+    const inBox = { deal_id: 'd1' }
+    // Loose rows first, as when they were added before the box.
+    const s = buildSummary([wings(4), fries(2), wings(8, inBox), fries(4, inBox)], [box])
+
+    expect(s.standalone.map((r) => [r.name, r.quantity])).toEqual([['Spicy Wings', 4], ['Fries', 2]])
+    // Two £9.99 boxes, £10.00 of wings and £5.98 of fries.
+    expect(s.displaySubtotal).toBe(35.96)
+  })
+
+  it('takes units, not whole rows, from a cart that does not say which rows are the box', () => {
+    const s = buildSummary([wings(9), fries(4)], [box])
+
+    expect(s.standalone).toMatchObject([{ name: 'Spicy Wings', quantity: 1, total: 2.5 }])
+    expect(s.displaySubtotal).toBe(22.48)
+  })
+})

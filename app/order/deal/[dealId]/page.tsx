@@ -79,7 +79,7 @@ function DealPageContent() {
   const itemId = params.get('item')
   const editKey = params.get('edit')
   const router = useRouter()
-  const [data, setData] = useState<{ deals: PageDeal[]; items: MenuItem[] } | null>(null)
+  const [data, setData] = useState<{ deals: PageDeal[]; live: Deal[]; items: MenuItem[] } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -88,9 +88,9 @@ function DealPageContent() {
       return res.json()
     }
     Promise.all([fetch('/api/deals/active').then(json), fetch('/api/menu-items').then(json)])
-      .then(([deals, rows]: [{ type: string }[], DbMenuItem[]]) => {
+      .then(([deals, rows]: [Deal[], DbMenuItem[]]) => {
         if (cancelled) return
-        setData({ deals: deals.filter((d): d is PageDeal => d.type === 'bundle' || d.type === 'bogo'), items: rows.map(dbToMenuItem) })
+        setData({ deals: deals.filter((d) => d.type === 'bundle' || d.type === 'bogo') as unknown as PageDeal[], live: deals, items: rows.map(dbToMenuItem) })
       })
       .catch((err) => {
         console.error('Failed to load deal:', err)
@@ -189,14 +189,14 @@ function DealPageContent() {
 
         <div id="deal-panel" role={tabs.length > 0 ? 'tabpanel' : undefined} aria-labelledby={tabs.length > 0 ? `deal-tab-${deal.id}` : undefined}>
           {/* key: switching deal (or locked item) starts a fresh build */}
-          <DealBuilder key={`${deal.id}:${locked?.id ?? ''}:${editKey ?? ''}`} deal={deal} items={data.items} locked={locked} editKey={editKey} />
+          <DealBuilder key={`${deal.id}:${locked?.id ?? ''}:${editKey ?? ''}`} deal={deal} live={data.live} items={data.items} locked={locked} editKey={editKey} />
         </div>
       </div>
     </div>
   )
 }
 
-function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: MenuItem[]; locked?: MenuItem; editKey?: string | null }) {
+function DealBuilder({ deal, live, items, locked, editKey }: { deal: DealView; live: Deal[]; items: MenuItem[]; locked?: MenuItem; editKey?: string | null }) {
   const router = useRouter()
   // Blocks a second Add tap while navigation is in flight (it would queue the lines twice)
   const adding = useRef(false)
@@ -243,7 +243,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
   useOpenCartListener(() => setCartOpen(true))
   const [storeOpen, setStoreOpen] = useState(true)
   const count = cartCount(cart)
-  const cartTotalValue = cartTotal(cart, items)
+  const cartTotalValue = cartTotal(cart, items, live)
 
   useEffect(() => {
     fetch('/api/store-settings')
@@ -318,7 +318,8 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
       queueDealLine(sessionStorage, {
         id: deal.id,
         name: deal.name,
-        price: total,
+        // Upgrades are queued as lines of their own below, so they are not in the box's price.
+        price: total - upgradesSum,
         imageUrl: deal.imageUrl,
         units: unitsFromPicks(groups, Object.fromEntries(
           order.map((gi) => [gi, (picks[gi] ?? []).map((u) => ({
@@ -761,7 +762,7 @@ function DealBuilder({ deal, items, locked, editKey }: { deal: DealView; items: 
         <CartDrawer
           cart={cart}
           menuItems={items}
-          deals={[deal.engine] as unknown as Deal[]}
+          deals={live}
           storeOpen={storeOpen}
           onClose={() => setCartOpen(false)}
           onAdd={(key) => setCart((p) => changeLineQty(p, key, 1))}

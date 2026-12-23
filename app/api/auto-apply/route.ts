@@ -1,22 +1,16 @@
-import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabase-admin'
+import { NextRequest, NextResponse } from 'next/server'
+import { loadFlashDeal } from '@/lib/checkout/flash-deal'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
-  const now = new Date().toISOString()
-
-  const { data, error } = await supabaseAdmin
-    .from('promotions')
-    .select('id, code, discount_type, discount_value, min_order_amount')
-    .eq('promo_type', 'AUTO_APPLY')
-    .eq('is_active', true)
-    .or(`start_date.is.null,start_date.lte.${now}`)
-    .or(`end_date.is.null,end_date.gte.${now}`)
-    .order('discount_value', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ promo: data ?? null })
+/** The flash deal checkout will take off a basket with this food subtotal, or null. */
+export async function GET(request: NextRequest) {
+  const subtotal = Number(request.nextUrl.searchParams.get('subtotal'))
+  if (!Number.isFinite(subtotal) || subtotal <= 0) return NextResponse.json({ promo: null })
+  try {
+    return NextResponse.json({ promo: await loadFlashDeal(subtotal) })
+  } catch (err) {
+    console.error('Flash deal lookup error:', err)
+    return NextResponse.json({ error: 'Could not check for flash deals.' }, { status: 500 })
+  }
 }

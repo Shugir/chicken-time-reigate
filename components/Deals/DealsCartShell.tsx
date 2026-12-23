@@ -30,7 +30,7 @@ export function DealsCartShell({ children }: { children: React.ReactNode }) {
       .then((r) => (r.ok ? r.json() : []))
       .then((rows: DbMenuItem[]) => setMenuItems(rows.map(dbToMenuItem)))
       .catch(() => {})
-    // The drawer resolves a deal's Edit target, so it needs the flat deal list.
+    // For the cart total, which takes off deals loose items complete, and a deal line's Edit.
     fetch('/api/deals/active')
       .then((r) => (r.ok ? r.json() : []))
       .then((rows: EngineDeal[]) => setDeals(Array.isArray(rows) ? rows : []))
@@ -43,7 +43,7 @@ export function DealsCartShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
-      <CartPill count={cartCount(cart)} total={cartTotal(cart, menuItems)} onClick={() => setCartOpen(true)} />
+      <CartPill count={cartCount(cart)} total={cartTotal(cart, menuItems, deals)} onClick={() => setCartOpen(true)} />
       {cartOpen && (
         <CartDrawer
           cart={cart}

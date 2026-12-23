@@ -16,6 +16,8 @@ export interface SummaryItem {
   removals: string[]
   additions?: string[]
   notes?: string
+  /** The deal this row was expanded from. Loose rows have none. */
+  deal_id?: string
 }
 
 export interface DealCardInput {
@@ -72,18 +74,24 @@ function optionsOf(item: SummaryItem): { key: string; label: string } {
   return { key: parts.join('|'), label: parts.join(' · ') }
 }
 
-/** Consumes one set of deal rows so a second deal cannot claim the same lines. */
-function takeDealRows(
-  rows: SummaryItem[],
-  units: DealCardInput['units'],
-): SummaryItem[] {
+/**
+ * Takes one box's units out of the rows, so neither a second box nor the loose list shows them.
+ * A row can hold several units. The box's own rows go first, then rows that name no deal, which
+ * is all a cart saved before rows were labelled has.
+ */
+function takeDealRows(rows: SummaryItem[], deal: DealCardInput): SummaryItem[] {
   const remaining = [...rows]
-  const taken: SummaryItem[] = []
-  for (const unit of units) {
-    const index = remaining.findIndex((r) => r.menu_item_id === unit.item_id)
+  for (const unit of deal.units) {
+    const find = (dealId?: string) => remaining.findIndex((r) => r.menu_item_id === unit.item_id && r.deal_id === dealId)
+    const own = find(deal.deal_id)
+    const index = own === -1 ? find() : own
     if (index === -1) continue
-    taken.push(remaining[index])
-    remaining.splice(index, 1)
+    const row = remaining[index]
+    if (row.quantity > 1) {
+      remaining[index] = { ...row, quantity: row.quantity - 1, totalPrice: row.totalPrice - row.price }
+    } else {
+      remaining.splice(index, 1)
+    }
   }
   return remaining
 }
@@ -125,7 +133,7 @@ export function buildSummary(rows: SummaryItem[], deals: DealCardInput[]): Summa
 
     // Take this deal's units out of the line list, repeating per quantity bought.
     for (let n = 0; n < Math.max(1, deal.qty); n += 1) {
-      remaining = takeDealRows(remaining, deal.units)
+      remaining = takeDealRows(remaining, deal)
     }
     if (unitCount === 0) continue
 

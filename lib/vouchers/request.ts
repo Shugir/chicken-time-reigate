@@ -4,6 +4,7 @@ import { createServerClient } from '@supabase/ssr'
 import type { User } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import { priceBasket, type CartItem, type PendingDeal } from '@/lib/checkout/price-basket'
+import { loadPromotions } from '@/lib/checkout/flash-deal'
 import type { VoucherQuoteInput } from './checkout'
 import { voucherPhoneKey } from './identity'
 
@@ -40,7 +41,15 @@ export async function readVoucherBasket(
     orderType,
     postcode: text(body.postcode) ?? text(body.delivery_postcode),
   })
-  if (!basket.ok) return bad(basket.error)
+  if (!basket.ok) {
+    const { error, code, deals } = basket
+    return { ok: false, response: NextResponse.json({ error, code, deals }, { status: code ? 409 : 400 }) }
+  }
+
+  const promoCode = text(body.promo_code)
+  const rewardId = text(body.reward_promotion_id)
+  const food = basket.subtotal - basket.dealsDiscountValue
+  const { promoDiscount, flash } = await loadPromotions({ food, promoCode, hasReward: Boolean(rewardId) })
 
   return {
     ok: true,
@@ -48,11 +57,12 @@ export async function readVoucherBasket(
       code: text(body.voucher_code), userId: user?.id ?? null,
       phoneKey: voucherPhoneKey(text(body.customer_phone)), headers: request.headers,
       basket: {
-        subtotalPence: Math.round((basket.subtotal - basket.dealsDiscountValue) * 100),
+        subtotalPence: Math.round(food * 100),
         deliveryFeePence: basket.delivery.ok ? Math.round(basket.delivery.fee * 100) : null,
         orderType, deals: basket.voucherDeals, items: basket.voucherItems,
       },
-      fulfilmentAt, promoCode: text(body.promo_code), rewardId: text(body.reward_promotion_id),
+      fulfilmentAt, promoCode, rewardId,
+      otherDiscountPence: Math.round((promoDiscount + (flash?.discount_amount ?? 0)) * 100),
     },
   }
 }

@@ -6,11 +6,14 @@ import toast from 'react-hot-toast'
 import { generateScheduleSlots, type ScheduleSlot } from '@/lib/utils/schedule-utils'
 import type { BusinessHours, Holiday } from '@/lib/store-status'
 import { isRewardRejection, rewardDiscountAmount, type CheckoutReward } from '@/lib/reward-checkout'
-import { PROMO_PREFILL_KEY } from '@/lib/use-cart'
+import { CART_CHANGED_EVENT, PENDING_DEALS_KEY, PROMO_PREFILL_KEY, loadCart, saveCart } from '@/lib/use-cart'
 import { buildSummary } from '@/lib/checkout/summary'
-import { checkoutTotal } from '@/components/checkout/checkout-total'
+import { capFoodDiscounts, checkoutTotal } from '@/components/checkout/checkout-total'
 import { useVoucher } from '@/components/checkout/use-voucher'
 import { autofillFields, selectAddressContact } from '@/components/checkout/autofill'
+import type { FlashDeal } from '@/lib/checkout/flash-deal'
+import type { DealProblem } from '@/lib/checkout/deal-box'
+import type { CartEntry } from '@/components/Cart/types'
 import type { PendingDeal } from '@/components/Cart/checkout-payload'
 import type { MenuItem } from '@/lib/menu-items'
 import type { SelectedExtra } from '@/lib/order-modifiers'
@@ -26,6 +29,8 @@ export interface CartItem {
   removals: string[]
   additions?: string[]
   notes?: string
+  /** Set on a deal's rows: the deal they belong to. */
+  deal_id?: string
 }
 
 /** One saved address, as /api/account/addresses returns it. */
@@ -64,11 +69,17 @@ export interface AppliedPromo {  code: string
 }
 
 export interface DealsQuote {
+  /** Deals the server found from loose items. Empty for a cart with deal cards. */
   applied: { deal_id: string; name: string; savings: number }[]
   totalDiscount: number
   /** The menu rows behind those totals, so the saving can be reached without a second call. */
   menu?: MenuItem[]
+  /** Deals in the basket that have gone, so the order would be refused. */
+  problem?: DealProblem | null
 }
+
+const NO_DEALS: DealsQuote = { applied: [], totalDiscount: 0 }
+const DEALS_PENDING = 'Checking your deals. Please try again in a moment.'
 
 /** What the page hands to /api/checkout. Unchanged from the pre-redesign build. */
 export interface CheckoutSubmission {
@@ -126,18 +137,17 @@ export function useCheckoutState() {
 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  // The deals /api/checkout refused the order for.
+  const [refusedDeals, setRefusedDeals] = useState<DealProblem | null>(null)
 
   const [promoCode, setPromoCode] = useState('')
   const [promoApplied, setPromoApplied] = useState<AppliedPromo | null>(null)
   const [promoError, setPromoError] = useState<string | null>(null)
   const [promoLoading, setPromoLoading] = useState(false)
-  const [autoPromo, setAutoPromo] = useState<{
-    code: string | null
-    discount_type: string
-    discount_value: number
-    discount_amount: number
-  } | null>(null)
-  const [dealsQuote, setDealsQuote] = useState<DealsQuote>({ applied: [], totalDiscount: 0 })
+  const [autoPromo, setAutoPromo] = useState<FlashDeal | null>(null)
+  // Null until the server has answered, so nothing is priced or paid on a half-known total.
+  const [quotedDeals, setQuotedDeals] = useState<DealsQuote | null>(null)
+  const dealsQuote = quotedDeals ?? NO_DEALS
   const [selectedReward, setSelectedReward] = useState<CheckoutReward | null>(null)
 
   const [customerName, setCustomerName] = useState('')
@@ -313,11 +323,17 @@ export function useCheckoutState() {
   // shown exactly as the server computed it — the same figure the drawer shows, and the
   // one the order is actually charged against.
   const dealsDiscount = Math.min(dealsQuote.totalDiscount, summary.rowsSubtotal)
-  const displayedDealSaving = dealsDiscount
+  // A cart of loose items has no deal price in its subtotal, so a deal those items complete
+  // is a real deduction with its own line, never the note.
+  const looseCart = deals.length === 0
+  const displayedDealSaving = looseCart ? 0 : dealsDiscount
+  const looseDeals = looseCart ? dealsQuote.applied : []
+  /** The food after every deal saving: what each other discount is worked out on. */
+  const food = Math.round((summary.displaySubtotal - (looseCart ? dealsDiscount : 0)) * 100) / 100
 
   const dealsBlocked = dealsQuote.totalDiscount > 0
   const activeReward = dealsBlocked ? null : selectedReward
-  const rewardDiscount = rewardDiscountAmount(activeReward, summary.displaySubtotal)
+  const rewardDiscount = rewardDiscountAmount(activeReward, food)
   const baseDeliveryFee = zone ? Number(zone.delivery_fee) : 0
   const freeDeliveryApplied = !isPickup && (
     activeReward?.discount_type === 'free_delivery' || !!(
@@ -327,7 +343,6 @@ export function useCheckoutState() {
     )
   )
   const deliveryFee = isPickup ? 0 : (freeDeliveryApplied ? 0 : baseDeliveryFee)
-  const autoDiscount = autoPromo ? autoPromo.discount_amount : 0
   const promoDiscount = promoApplied ? promoApplied.discount_amount : 0
 
   // The voucher is priced by the server on exactly these fields. A half-typed phone number
@@ -343,12 +358,21 @@ export function useCheckoutState() {
     scheduled_for: scheduleMode === 'scheduled' && scheduledFor ? scheduledFor : undefined,
   }) : null
   const voucher = useVoucher(voucherBasket)
-  const voucherDiscount = voucher.quote
-    ? Math.min(voucher.quote.discountPence / 100, voucher.quote.appliesTo === 'delivery' ? deliveryFee : summary.displaySubtotal)
-    : 0
+  const voucherWorth = voucher.quote ? voucher.quote.discountPence / 100 : 0
+  const voucherOnFee = voucher.quote?.appliesTo === 'delivery'
+  const capped = capFoodDiscounts({
+    food,
+    promo: promoDiscount,
+    // A reward replaces the flash deal, as it does in /api/checkout.
+    flash: autoPromo && !activeReward ? autoPromo.discount_amount : 0,
+    reward: rewardDiscount,
+    voucher: voucherOnFee ? 0 : voucherWorth,
+  })
+  const autoDiscount = capped.flash
+  const voucherDiscount = voucherOnFee ? Math.min(voucherWorth, deliveryFee) : capped.voucher
 
   const total = checkoutTotal({
-    displaySubtotal: summary.displaySubtotal,
+    displaySubtotal: food,
     dealsSaving: dealsDiscount,
     promoDiscount,
     autoDiscount,
@@ -359,22 +383,19 @@ export function useCheckoutState() {
 
   // ── Voucher / flash deal / deals quote ──────────────────────────────────────
   useEffect(() => {
-    if (subtotal <= 0) return
-    fetch('/api/auto-apply')
+    if (!quotedDeals || food <= 0) return
+    let stale = false
+    // Priced by the server on the deal prices shown, with the lookup /api/checkout charges from.
+    fetch(`/api/auto-apply?subtotal=${food.toFixed(2)}`)
       .then((r) => r.json())
-      .then((data) => {
-        if (!data.promo) return
-        const p = data.promo
-        const discount_amount = p.discount_type === 'percentage'
-          ? Math.round(subtotal * (p.discount_value / 100) * 100) / 100
-          : Math.min(p.discount_value, subtotal)
-        if (subtotal >= (p.min_order_amount ?? 0)) setAutoPromo({ ...p, discount_amount })
-      })
+      .then((data) => { if (!stale) setAutoPromo(data.promo ?? null) })
       .catch(() => {})
-  }, [subtotal])
+    return () => { stale = true }
+  }, [quotedDeals, food])
 
   useEffect(() => {
     if (cartItems.length === 0) return
+    let stale = false
     let pins: { item_ids: string[]; price: number }[] = []
     try {
       pins = JSON.parse(sessionStorage.getItem('pendingPins') ?? '[]')
@@ -389,12 +410,15 @@ export function useCheckoutState() {
       body: JSON.stringify({
         items: cartItems.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
         pins,
+        match_loose: deals.length === 0,
+        deals: deals.map((d) => ({ deal_id: d.deal_id, name: d.name })),
       }),
     })
-      .then((r) => r.json())
-      .then((data) => setDealsQuote(data as DealsQuote))
-      .catch(() => {})
-  }, [cartItems])
+      .then((r) => (r.ok ? r.json() : NO_DEALS))
+      .catch(() => NO_DEALS)
+      .then((data) => { if (!stale) setQuotedDeals(data as DealsQuote) })
+    return () => { stale = true }
+  }, [cartItems, deals])
 
   // ── Schedule slots ──────────────────────────────────────────────────────────
   // Derived from the store hours, so a memo rather than an effect: the only
@@ -471,6 +495,34 @@ export function useCheckoutState() {
     setPromoError(null)
   }
 
+  /** Takes a deal the server will not sell out of the basket, here and on the menu pages. */
+  function removeDeal(dealId: string) {
+    const items = cartItems.filter((i) => i.deal_id !== dealId)
+    const kept = deals.filter((d) => d.deal_id !== dealId)
+    try {
+      const cart = loadCart<CartEntry>(sessionStorage)
+      saveCart(sessionStorage, Object.fromEntries(Object.entries(cart).filter(([, entry]) => entry.deal?.id !== dealId)))
+      sessionStorage.setItem('pendingCart', JSON.stringify(items))
+      sessionStorage.setItem(PENDING_DEALS_KEY, JSON.stringify(kept))
+      // One pin per box, as the drawer writes them.
+      sessionStorage.setItem('pendingPins', JSON.stringify(kept.flatMap((d) =>
+        Array.from({ length: d.qty }, () => ({ item_ids: d.units.map((u) => u.item_id), price: d.price })))))
+      window.dispatchEvent(new Event(CART_CHANGED_EVENT))
+    } catch {
+      // blocked storage: the basket on this page is still right
+    }
+    setRefusedDeals(null)
+    setSubmitError(null)
+    // Everything priced on the old basket waits for the new one.
+    setQuotedDeals(null)
+    if (promoApplied) {
+      setPromoApplied(null)
+      setPromoError('Your basket has changed. Please apply your code again.')
+    }
+    setCartItems(items)
+    setDeals(kept)
+  }
+
   function handleSelectReward(reward: CheckoutReward | null) {
     setSelectedReward(reward)
     if (reward) removePromo()
@@ -501,11 +553,12 @@ export function useCheckoutState() {
   async function handleApplyPromo() {
     const code = promoCode.trim().toUpperCase()
     if (!code) return
+    if (!quotedDeals) { setPromoError(DEALS_PENDING); return }
     setPromoLoading(true)
     setPromoError(null)
     setPromoApplied(null)
     try {
-      const res = await fetch(`/api/promotions?code=${encodeURIComponent(code)}&subtotal=${summary.displaySubtotal.toFixed(2)}`)
+      const res = await fetch(`/api/promotions?code=${encodeURIComponent(code)}&subtotal=${food.toFixed(2)}`)
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Invalid promo code')
       setPromoApplied(data as AppliedPromo)
@@ -539,6 +592,7 @@ export function useCheckoutState() {
       return null
     }
 
+    if (!quotedDeals) { setSubmitError(DEALS_PENDING); return null }
     if (voucher.checking) { setSubmitError('Checking your voucher. Please try again in a moment.'); return null }
 
     const fullAddress = isPickup
@@ -576,11 +630,12 @@ export function useCheckoutState() {
   return {
     // cart + display
     cartItems, deals, summary, hydrated,
+    dealProblem: refusedDeals ?? dealsQuote.problem ?? null, setRefusedDeals, removeDeal,
     // money
     subtotal, displaySubtotal: summary.displaySubtotal, total,
     promoApplied, promoDiscount, autoPromo, autoDiscount,
     dealSaving: summary.dealSaving, dealsQuote, dealsBlocked,
-    activeReward, rewardDiscount, dealsDiscount, displayedDealSaving,
+    activeReward, rewardDiscount, dealsDiscount, displayedDealSaving, looseDeals,
     deliveryFee, baseDeliveryFee, freeDeliveryApplied,
     // fulfillment
     isPickup, fulfillmentMode, setFulfillmentMode,

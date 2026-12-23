@@ -4,9 +4,10 @@ import { createServerClient } from '@supabase/ssr'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { checkStoreStatus, BusinessHours, Holiday } from '@/lib/store-status'
 import { validateScheduledFor } from '@/lib/utils/schedule-utils'
-import { REWARD_ERRORS, promoWindowError } from '@/lib/reward-checkout'
+import { REWARD_ERRORS } from '@/lib/reward-checkout'
 import { formatExtra } from '@/lib/order-modifiers'
 import { priceBasket, type CartItem } from '@/lib/checkout/price-basket'
+import { loadPromotions } from '@/lib/checkout/flash-deal'
 import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
 import { getStaffUser } from '@/lib/maintenance/staff'
 import { voucherAddressKey, voucherPhoneKey } from '@/lib/vouchers/identity'
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest) {
 
     // `delivery_fee` and the per-line prices in the body are never used: amounts are recomputed below.
     const { items: rawItems, postcode, promo_code, reward_promotion_id, customer_name, customer_phone, customer_email, delivery_address, delivery_postcode, customer_notes, order_type, scheduled_for } = bodyRaw
-    // Display-only companion from the cart: names and the per-box price of each deal.
+    // The deals the page showed. Only checked against the database, never charged from.
     const pendingDeals = Array.isArray(bodyRaw.deals) ? bodyRaw.deals : []
 
     // Store status guard
@@ -143,7 +144,10 @@ export async function POST(request: NextRequest) {
     const basket = await priceBasket({
       items: rawItems, deals: pendingDeals, orderType: order_type, postcode: postcode ?? delivery_postcode,
     })
-    if (!basket.ok) return NextResponse.json({ error: basket.error }, { status: 400 })
+    if (!basket.ok) {
+      const { error, code, deals } = basket
+      return NextResponse.json({ error, code, deals }, { status: code ? 409 : 400 })
+    }
     const { items, subtotal, dealsDiscountValue, appliedDeals, delivery: serverDeliveryFee } = basket
     if (!serverDeliveryFee.ok) {
       return NextResponse.json({ error: serverDeliveryFee.error }, { status: 400 })
@@ -233,29 +237,13 @@ export async function POST(request: NextRequest) {
     }
     let effectiveDeliveryFee = rewardFreeDelivery ? 0 : serverDeliveryFee.fee
 
-    let discountAmount = 0
-    if (promo_code) {
-      const { data: promo } = await supabaseAdmin
-        .from('promotions')
-        .select('*')
-        .eq('code', promo_code.trim().toUpperCase())
-        .eq('is_active', true)
-        // A typed code is a voucher only — REWARD codes are redeemed with points via reward_promotion_id.
-        .eq('promo_type', 'VOUCHER')
-        .maybeSingle()
+    const { promoDiscount: discountAmount, flash } = await loadPromotions({
+      food: subtotal - dealsDiscountValue, promoCode: promo_code, hasReward: Boolean(reward_promotion_id),
+    })
+    const flashDiscount = flash?.discount_amount ?? 0
 
-      if (
-        promo && !promoWindowError(promo)
-        && (Number(promo.min_order_amount) <= 0 || subtotal >= Number(promo.min_order_amount))
-      ) {
-        discountAmount = promo.discount_type === 'percentage'
-          ? Math.round(subtotal * (Number(promo.discount_value) / 100) * 100) / 100
-          : Math.min(Number(promo.discount_value), subtotal)
-      }
-    }
-
-    // Vouchers stack with meal deals, whose savings are already off the food total here, but
-    // not with promo codes or rewards unless the campaign allows it.
+    // Vouchers stack with meal deals, whose savings are already off the food total here, and
+    // with flash deals, but not with promo codes or rewards unless the campaign allows it.
     const phoneKey = voucherPhoneKey(customer_phone)
     const foodPence = Math.round((subtotal - dealsDiscountValue) * 100)
     let voucher: VoucherQuote | null = null
@@ -273,7 +261,7 @@ export async function POST(request: NextRequest) {
         },
         fulfilmentAt: scheduled_for ? new Date(scheduled_for) : new Date(),
         promoCode: promo_code, rewardId: reward_promotion_id,
-        otherDiscountPence: Math.round((discountAmount + rewardDiscountValue) * 100),
+        otherDiscountPence: Math.round((discountAmount + rewardDiscountValue + flashDiscount) * 100),
       })
       if (!quoted.ok) {
         const { body, init } = refusalResponse(quoted.refusal)
@@ -287,20 +275,20 @@ export async function POST(request: NextRequest) {
     }
     const voucherDiscount = voucher?.appliesTo === 'food' ? voucher.discountPence / 100 : 0
 
-    const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue + voucherDiscount
+    const totalDiscountForStripe = discountAmount + dealsDiscountValue + rewardDiscountValue + voucherDiscount + flashDiscount
     let stripeCouponId: string | undefined
     if (totalDiscountForStripe > 0) {
       const coupon = await stripe.coupons.create({
         amount_off: Math.round(totalDiscountForStripe * 100),
         currency:   'gbp',
         duration:   'once',
-        name:       promo_code?.trim().toUpperCase() || voucher?.title.slice(0, 40) || 'Discount',
+        name:       promo_code?.trim().toUpperCase() || voucher?.title.slice(0, 40) || (flashDiscount > 0 ? 'Flash deal' : 'Discount'),
       })
       stripeCouponId = coupon.id
     }
 
     const total = Math.round(
-      (subtotal - discountAmount - dealsDiscountValue - rewardDiscountValue - voucherDiscount + effectiveDeliveryFee) * 100,
+      (subtotal - discountAmount - dealsDiscountValue - rewardDiscountValue - voucherDiscount - flashDiscount + effectiveDeliveryFee) * 100,
     ) / 100
 
     if (total < 0) {
@@ -324,8 +312,9 @@ export async function POST(request: NextRequest) {
         customer_email:      customer_email      ?? authUser?.email ?? null,
         promo_code_used:     discountAmount > 0
           ? (promo_code?.trim().toUpperCase() ?? null)
-          : voucher ? formatVoucherCode(voucher.code) : null,
-        discount_applied:    Math.round((discountAmount + voucherDiscount) * 100) / 100,
+          : voucher ? formatVoucherCode(voucher.code)
+          : flashDiscount > 0 ? (flash?.code || 'Flash deal') : null,
+        discount_applied:    Math.round((discountAmount + voucherDiscount + flashDiscount) * 100) / 100,
         scheduled_for:       scheduled_for ?? null,
         applied_deals:       appliedDeals.length > 0 ? appliedDeals : null,
       })
@@ -345,13 +334,7 @@ export async function POST(request: NextRequest) {
     // Rows are compacted (one row per identical unit shape), so a multi-box line cannot
     // carry one price per box. The first row of each deal line therefore carries
     // deal_unit_price and later boxes are blank: the column means "this box sold at this
-    // price", and it is never invented for a deal the request did not name.
-    const boxPriceByDeal = new Map<string, number>()
-    for (const deal of pendingDeals) {
-      if (typeof deal?.deal_id === 'string' && Number.isFinite(Number(deal?.price))) {
-        boxPriceByDeal.set(deal.deal_id, Math.round(Number(deal.price) * 100) / 100)
-      }
-    }
+    // price", as priceBasket worked it out from the deal.
     const boxCount = new Map<string, number>()
     const boxOfLine = new Map<string, number>()
     const pricedLine = new Set<string>()
@@ -368,8 +351,8 @@ export async function POST(request: NextRequest) {
         instance = boxOfLine.get(lineKey)!
       }
       const lineKey = `${item.deal_id}|${item.deal_line ?? ''}`
-      const unitPrice = boxPriceByDeal.has(item.deal_id) && !pricedLine.has(lineKey) ? boxPriceByDeal.get(item.deal_id)! : null
-      if (unitPrice !== null) pricedLine.add(lineKey)
+      const unitPrice = pricedLine.has(lineKey) ? null : item.deal_price ?? null
+      pricedLine.add(lineKey)
       return { ...item, deal_instance: instance, deal_unit_price: unitPrice }
     })
 

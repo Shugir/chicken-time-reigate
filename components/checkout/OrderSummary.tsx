@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ChevronDown, Loader2, Lock, Sparkles } from 'lucide-react'
 import type { Summary } from '@/lib/checkout/summary'
+import type { DealProblem } from '@/lib/checkout/deal-box'
 import { VatReceiptLines } from '@/components/VatReceiptLines'
 import { useVatDisplay } from '@/lib/use-vat-display'
 
@@ -68,6 +69,7 @@ export function OrderSummary({
   rewardDiscount,
   voucher,
   dealSaving,
+  looseDeals,
   total,
   confirmDetails,
   confirmDetailsError,
@@ -75,6 +77,8 @@ export function OrderSummary({
   submitting,
   onPay,
   submitError,
+  dealProblem,
+  onRemoveDeal,
   storeClosed,
 }: {
   summary: Summary
@@ -93,6 +97,8 @@ export function OrderSummary({
   voucher: { title: string; discount: number } | null
   /** The one canonical saving, the same figure the cart drawer shows. */
   dealSaving: number
+  /** Deals the loose items complete. The subtotal is before these, so they are deducted. */
+  looseDeals: { deal_id: string; name: string; savings: number }[]
   total: number
   confirmDetails: boolean
   confirmDetailsError: boolean
@@ -100,6 +106,9 @@ export function OrderSummary({
   submitting: boolean
   onPay: () => void
   submitError: string | null
+  /** Deals in the basket that cannot be sold as they are; the order is refused until they go. */
+  dealProblem: DealProblem | null
+  onRemoveDeal: (dealId: string) => void
   storeClosed: boolean
 }) {
   const vat = useVatDisplay()
@@ -150,6 +159,13 @@ export function OrderSummary({
           <span>Subtotal</span>
           <span className="tabular-nums">{money(summary.displaySubtotal)}</span>
         </div>
+
+        {looseDeals.map((deal, i) => (
+          <div key={`${deal.deal_id}-${i}`} className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+            <span className="truncate pr-2">Deal: {deal.name}</span>
+            <span className="shrink-0 tabular-nums">−{money(deal.savings)}</span>
+          </div>
+        ))}
 
         {promoDiscount > 0 && (
           <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
@@ -244,6 +260,22 @@ export function OrderSummary({
           <p role="alert" className="text-xs text-red-600 dark:text-red-400">
             Please confirm your details before paying.
           </p>
+        )}
+
+        {dealProblem && (
+          <div role="alert" className="space-y-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+            <p>{dealProblem.error}</p>
+            {dealProblem.deals.map((d) => (
+              <button
+                key={d.deal_id}
+                type="button"
+                onClick={() => onRemoveDeal(d.deal_id)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-red-500/40 px-3 font-semibold transition-colors hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+              >
+                Remove {d.name}
+              </button>
+            ))}
+          </div>
         )}
 
         {submitError && (

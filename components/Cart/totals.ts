@@ -1,4 +1,5 @@
 import { itemIdOfKey } from '@/lib/cart-lines'
+import { matchDeals, type Deal } from '@/lib/deal-engine'
 import { lineUnitPrice, type MenuItem } from '@/lib/menu-items'
 import { lineUnits } from './deal-lines'
 import type { Cart, CartEntry } from './types'
@@ -14,16 +15,30 @@ export function cartLinePrice(key: string, entry: CartEntry, items: MenuItem[]):
   return round2(lineUnitPrice(item, entry) * entry.qty)
 }
 
+/**
+ * The live deals a cart of loose items completes, found by the matcher /api/checkout charges
+ * with. A cart holding a deal box is priced from its boxes alone, there as here.
+ */
+export function looseDeals(cart: Cart, items: MenuItem[], deals: Deal[]): ReturnType<typeof matchDeals> {
+  const lines = Object.entries(cart).filter(([, entry]) => entry.qty > 0)
+  return matchDeals(
+    lines.map(([key, entry]) => ({ menu_item_id: itemIdOfKey(key), quantity: entry.qty })),
+    lines.some(([, entry]) => entry.deal) ? [] : deals,
+    new Map(items.map((i) => [i.id, { id: i.id, price: i.price, category: i.category, is_available: i.is_available !== false }])),
+  )
+}
+
 // Sum of every line's unit price (with extras) times its quantity. A deal line is its
 // deal price. The unrounded lines are summed and rounded once, so half-penny prices
-// cannot drift the drawer a penny away from /checkout.
-export function cartTotal(cart: Cart, items: MenuItem[]): number {
+// cannot drift the drawer a penny away from /checkout. Given the live deals, whatever the
+// loose items complete comes off too.
+export function cartTotal(cart: Cart, items: MenuItem[], deals: Deal[] = []): number {
   const exact = Object.entries(cart).reduce((sum, [key, entry]) => {
     if (entry.deal) return sum + entry.deal.price * entry.qty
     const item = items.find((m) => m.id === itemIdOfKey(key))
     return item ? sum + lineUnitPrice(item, entry) * entry.qty : sum
   }, 0)
-  return round2(exact)
+  return round2(Math.max(0, round2(exact) - looseDeals(cart, items, deals).totalDiscount))
 }
 
 export interface CartPricing {
