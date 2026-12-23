@@ -1,5 +1,9 @@
 STATUS: IN PROGRESS
 
+## Voucher print: logo on a dark box (2026-12-23), committed as `0565571d`
+- `components/admin/vouchers/voucher-print.css`: the shop's logo is partly white and vanished on the white box. The box is now `#111`, like the site and emails, and a wide logo prints up to 40mm wide instead of 22mm.
+- Checks: tsc 0, eslint 0, next build 0, voucher unit tests 268/268, print and booklet Playwright tests at all three widths, with a stand-in logo. Not printed on paper.
+
 ## Reward returned when checkout is abandoned (2026-12-23), committed locally, not pushed
 - `returnReward` in `lib/loyalty/award.ts` gives back the points and lets the reward be redeemed again. No migration.
 - Called by the Stripe webhook on `checkout.session.expired`, and by `POST /api/checkout` when the payment page cannot be created.
