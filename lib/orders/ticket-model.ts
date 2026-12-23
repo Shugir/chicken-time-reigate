@@ -89,12 +89,14 @@ export function buildTicket(items: TicketItem[], options: TicketOptions = {}): T
     // paid === null means the order never recorded a price: no saving can be claimed.
     // Checkout records one entry per deal line, in the order the boxes are numbered, so a
     // line of several boxes is taken at what they cost together.
-    const paid = applied.filter((d) => d.deal_id === pack.dealId)[(pack.instance ?? 1) - 1]?.paid
+    const sold = applied.filter((d) => d.deal_id === pack.dealId)[(pack.instance ?? 1) - 1]
+    const paid = sold?.paid
     const boxSaving = paid != null ? round2(Math.max(0, pack.linesValue - paid))
       : pack.paid === null ? 0 : round2(Math.max(0, boxValue - pack.paid / boxes))
     return {
       ...pack,
-      name: options.dealNames?.[pack.dealId] ?? applied.find((d) => d.deal_id === pack.dealId)?.name ?? 'Deal',
+      quantity: sold?.boxes ?? pack.quantity,
+      name: options.dealNames?.[pack.dealId]?.trim() || applied.find((d) => d.deal_id === pack.dealId)?.name?.trim() || 'Deal',
       saving: boxSaving,
     }
   })
@@ -108,6 +110,19 @@ export function buildTicket(items: TicketItem[], options: TicketOptions = {}): T
     saving,
     itemsValue: round2(view.individuals.linesValue + packs.reduce((s, p) => s + p.linesValue, 0)),
   }
+}
+
+/** An order as the kitchen and dispatch boards load it, with the deal names it was sold under. */
+export function orderTicket(order: {
+  order_items: TicketItem[]
+  applied_deals?: AppliedDeal[] | null
+  customer_notes?: string | null
+}): TicketView {
+  return buildTicket(order.order_items, {
+    customerNotes: order.customer_notes,
+    dealPrices: dealPricesOf(order.order_items),
+    appliedDeals: order.applied_deals,
+  })
 }
 
 /**

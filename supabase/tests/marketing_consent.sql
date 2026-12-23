@@ -75,10 +75,20 @@ begin
   -- Nobody opted in: no email batch at all, but wallet-only still works.
   b := gen_random_uuid();
   perform pg_temp.expect_error(format('select pg_temp.issue(%L, %L, true)', b, c), 'VA005');
-  perform pg_temp.expect_error(format('select pg_temp.issue(%L, %L, true, %L)', b, c, never), 'VA005');
+  perform pg_temp.expect_error(format('select pg_temp.issue(%L, %L, true, %L)', b, c, gone), 'VA005');
   assert not exists (select 1 from voucher_batches where id = b), 'a refused batch leaves nothing behind';
   perform pg_temp.issue(b, c, false);
   assert (select count(*) from vouchers where batch_id = b) = n and not exists (select 1 from voucher_email_logs where batch_id = b), 'wallet only';
+
+  -- One customer chosen by staff is emailed without having opted in, until they unsubscribe.
+  b := gen_random_uuid(); perform pg_temp.issue(b, c, true, never);
+  assert (select status = 'queued' and recipient_email = never || '@example.test' from voucher_email_logs where batch_id = b), 'chosen customer queued';
+  assert (select array_agg(user_id) from claim_voucher_emails(b, now(), 5)) = array[never], 'chosen customer claimed';
+  b := gen_random_uuid(); perform pg_temp.issue(b, c, true, odd);
+  perform set_marketing_opt_in(odd, false, 'unsubscribe_link');
+  assert not exists (select 1 from claim_voucher_emails(b, now(), 5)), 'unsubscribed since';
+  assert (select status from voucher_email_logs where batch_id = b) = 'skipped', 'and marked so';
+  assert (select count(*) from vouchers where batch_id = b) = 1, 'still in the wallet';
 
   -- Customers read their own row and nothing else, and can change none of it directly.
   perform set_config('request.jwt.claims', json_build_object('sub', yes, 'role', 'authenticated')::text, true);
@@ -94,7 +104,7 @@ begin
   reset role;
 
   for fn in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in (
-    'set_marketing_opt_in', 'marketing_email_allowed', 'voucher_segment_counts', 'issue_voucher_batch', 'claim_voucher_emails', 'handle_new_user')
+    'set_marketing_opt_in', 'marketing_email_allowed', 'voucher_email_allowed', 'voucher_segment_counts', 'issue_voucher_batch', 'claim_voucher_emails', 'handle_new_user')
   loop
     assert not has_function_privilege('anon', fn, 'execute') and not has_function_privilege('authenticated', fn, 'execute'), fn::text;
   end loop;

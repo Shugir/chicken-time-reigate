@@ -28,8 +28,9 @@
 
 .vs-band { display: flex; align-items: center; gap: calc(var(--mm) * 4); min-height: calc(var(--mm) * 28); padding: calc(var(--mm) * 3); color: #fff; background-color: var(--band); border-radius: calc(var(--mm) * 2); }
 /* Dark like the site and the emails, because the shop's logo is partly white. */
-.vs-logo { display: grid; place-items: center; flex: none; padding: calc(var(--mm) * 2); background-color: #111; border-radius: calc(var(--mm) * 1.5); }
-.vs-logo img { max-width: calc(var(--mm) * 40); max-height: calc(var(--mm) * 20); object-fit: contain; }
+.vs-logo { position: relative; display: grid; place-items: center; flex: none; overflow: hidden; padding: calc(var(--mm) * 2); background-color: #111111; border-radius: calc(var(--mm) * 1.5); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.vs-logo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vs-logo img { position: relative; max-width: calc(var(--mm) * 40); max-height: calc(var(--mm) * 20); object-fit: contain; }
 .vs-title { font-size: calc(var(--mm) * 6.4); font-weight: 900; line-height: 1.08; }
 .vs-title-long { font-size: calc(var(--mm) * 5); }
 .vs-for { font-weight: 700; }

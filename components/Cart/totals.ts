@@ -1,7 +1,6 @@
 import { itemIdOfKey } from '@/lib/cart-lines'
 import { matchDeals, type Deal } from '@/lib/deal-engine'
 import { lineUnitPrice, type MenuItem } from '@/lib/menu-items'
-import { lineUnits } from './deal-lines'
 import type { Cart, CartEntry } from './types'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -73,7 +72,7 @@ export function cartPricing(cart: Cart, items: MenuItem[], dealSaving: number): 
   return { itemsValue: round2(total + saving), saving, total }
 }
 
-/** Total units in the cart: a deal line counts its units, so the pill's count still adds up. */
+/** Items in the basket. A deal is one item, however many pieces are in it; a line saved with a broken quantity is none. */
 export function cartCount(cart: Cart): number {
-  return Object.values(cart).reduce((s, e) => s + lineUnits(e), 0)
+  return Object.values(cart).reduce((s, e) => s + (Number.isInteger(e?.qty) && e.qty > 0 ? e.qty : 0), 0)
 }

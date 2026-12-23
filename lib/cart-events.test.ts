@@ -17,17 +17,22 @@ describe('storedCartCount', () => {
     expect(storedCartCount(memoryStorage({ [CART_KEY]: '{not json' }))).toBe(0)
   })
 
-  it('adds saved lines, deal units and queued lines without consuming the queue', () => {
+  it('counts the quantity of each line, a deal as one, plus queued lines, without consuming the queue', () => {
     const storage = memoryStorage({
       [CART_KEY]: JSON.stringify({
         a: { qty: 2 },
-        d: { qty: 1, deal: { id: 'x', name: 'Box', price: 9, units: [{}, {}, {}] } },
+        d: { qty: 2, deal: { id: 'x', name: 'Box', price: 9, units: Array(17).fill({}) } },
         z: { qty: 0 },
       }),
       [PENDING_KEY]: JSON.stringify({ b: { qty: 1 } }),
     })
-    expect(storedCartCount(storage)).toBe(6)
+    expect(storedCartCount(storage)).toBe(5)
     expect(storage.getItem(PENDING_KEY)).not.toBeNull()
+  })
+
+  it('ignores lines whose saved quantity is not a whole number above zero', () => {
+    const cart = { a: { qty: 2 }, b: { qty: '34' }, c: { qty: null }, d: null, e: { qty: -3 }, f: { qty: 1.5 }, g: {} }
+    expect(storedCartCount(memoryStorage({ [CART_KEY]: JSON.stringify(cart) }))).toBe(2)
   })
 })
 

@@ -31,6 +31,10 @@ vi.mock('@/lib/supabase-admin', () => {
   return {
     supabaseAdmin: {
       from: vi.fn((table: string) => makeChain(tableResults.get(table) ?? { data: [], error: null })),
+      // redeem_loyalty_points: what is left after spending `cost`, which is negative for a credit.
+      rpc: vi.fn(async (_fn: string, { cost }: { cost: number }) => ({
+        data: ((tableResults.get('profiles')?.data as { loyalty_points?: number } | undefined)?.loyalty_points ?? 0) - cost, error: null,
+      })),
     },
   }
 })
@@ -81,7 +85,7 @@ describe('POST /api/admin/users/[id]/points, full auth chain', () => {
     const res = await pointsPOST(mintReq(), params)
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, balance: 5000 })
+    expect(await res.json()).toEqual({ ok: true, balance: 5000, applied: 5000 })
   })
 
   it('allows an explicit owner record', async () => {

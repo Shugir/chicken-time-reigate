@@ -134,11 +134,18 @@ export default function AccountPage() {
       const res = await fetch('/api/rewards')
       if (res.ok) setWallet((await res.json()) as Wallet)
     } catch {
-      setWallet(null)
+      // offline: keep whatever is showing
     }
     setWalletLoading(false)
     setWalletLoaded(true)
   }, [])
+
+  // Points the shop has just added or taken show when the customer comes back to the tab.
+  useEffect(() => {
+    if (!walletLoaded) return
+    window.addEventListener('focus', fetchWallet)
+    return () => window.removeEventListener('focus', fetchWallet)
+  }, [walletLoaded, fetchWallet])
 
   const fetchOffers = useCallback(async () => {
     try {
@@ -247,7 +254,7 @@ export default function AccountPage() {
   function ensureTabLoaded(next: TabId) {
     if (next === 'offers' && !offersLoaded) fetchOffers()
     if (next === 'profile' && !profileLoaded) fetchProfile(user?.id ?? '')
-    if (next === 'rewards' && !walletLoaded) fetchWallet()
+    if (next === 'rewards') fetchWallet()
   }
 
   // Newest order that can realistically be rebuilt, for the hero's Order again.
@@ -452,7 +459,7 @@ export default function AccountPage() {
           email={user?.email}
           profileName={profile.full_name}
           wallet={wallet}
-          walletLoading={walletLoading}
+          walletLoading={walletLoading && !wallet}
           orderAgain={orderAgain}
           onOrderAgain={() => lastMenuOrder && handleReorder(lastMenuOrder)}
           onSignOut={handleSignOut}
@@ -566,7 +573,7 @@ export default function AccountPage() {
               <div className="mb-3">
                 <SectionHeading>Rewards</SectionHeading>
               </div>
-              <RewardsSummary wallet={wallet} loading={walletLoading} />
+              <RewardsSummary wallet={wallet} loading={walletLoading && !wallet} />
             </section>
 
             {/* Profile */}

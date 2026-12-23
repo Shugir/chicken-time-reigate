@@ -17,8 +17,8 @@ import {
 } from '@/lib/utils/format-date'
 import { isInFutureQueue } from '@/lib/utils/schedule-utils'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
-import { buildPackingView, type PackingLine } from '@/lib/orders/packing-view'
-import { buildTicket, dealPricesOf } from '@/lib/orders/ticket-model'
+import type { PackingLine } from '@/lib/orders/packing-view'
+import { orderTicket, type AppliedDeal } from '@/lib/orders/ticket-model'
 import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, type AlertCue } from '@/lib/kitchen/alerts'
 import {
   attachGestureUnlock, audioBannerVisible, fireCue, getAudioContext, unlockAudio, unlockAudioFromGesture,
@@ -64,6 +64,8 @@ interface Order {
   scheduled_for: string | null
   rejection_reason?: string | null
   has_voucher?: boolean
+  /** The deals the order was sold, by name. Missing on older orders. */
+  applied_deals?: AppliedDeal[] | null
   order_items: OrderItem[]
 }
 
@@ -145,11 +147,7 @@ function OrderCard({
   }, [])
 
   // Deal packs vs standalone items, grouped the same way everywhere this order is shown.
-  // The box price, when the order recorded it, tells the packer how many boxes there are.
-  const view = buildPackingView(order.order_items, {
-    customerNotes: order.customer_notes,
-    dealPrices: dealPricesOf(order.order_items),
-  })
+  const view = orderTicket(order)
 
   return (
     <div className="bg-[#1a1a1a] rounded-2xl border border-white/10 p-5 flex flex-col gap-4">
@@ -223,8 +221,9 @@ function OrderCard({
         {view.packs.map((pack) => (
           <div key={`${pack.dealId}#${pack.instance ?? ''}`} className="rounded-lg border border-brand-red/50 bg-brand-red/5 px-2 py-2">
             <div className="flex items-baseline justify-between gap-2">
-              <p className="text-[11px] font-black uppercase tracking-widest text-brand-red">
-                Deal · {pack.quantity}× pack
+              <p className="min-w-0 break-words text-base font-black leading-snug text-white">
+                <span className="mr-1.5 tabular-nums text-brand-red">{pack.quantity}×</span>
+                {pack.name}
               </p>
               <span className="text-[11px] text-white/40 tabular-nums shrink-0">{pack.itemCount} items</span>
             </div>
@@ -424,10 +423,7 @@ function TicketLine({ line }: { line: PackingLine }) {
 function KitchenTicket({ order }: { order: Order }) {
   // The same model the customer receipt prints from: each deal box with its contents and
   // customisations, then standalone items with identical rows merged.
-  const view = buildTicket(order.order_items, {
-    customerNotes: order.customer_notes,
-    dealPrices: dealPricesOf(order.order_items),
-  })
+  const view = orderTicket(order)
   return (
     <div className="receipt-print hidden print:block w-[80mm] text-black bg-white font-mono text-sm p-2">
       <div className="text-center font-black text-base tracking-widest uppercase border-b border-black pb-2 mb-2">

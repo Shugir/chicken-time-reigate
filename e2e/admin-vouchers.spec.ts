@@ -66,7 +66,7 @@ const ITEMS = [{ id: uuid(6), name: 'Fries', category: 'sides', price: 2.5, is_a
 const NOTHING_USED = { archived: false, deleted_codes: 0, archived_codes: 0, deleted_batches: 0, archived_batches: 0, booklets: 0, booklets_switched_off: 0 }
 
 /** A stand-in for /api/admin/vouchers that remembers what it was told. */
-async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[]; batches?: Body[]; vouchers?: Body[]; preview?: Body; send?: (call: number) => Body } = {}) {
+async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[]; batches?: Body[]; vouchers?: Body[]; preview?: Body; customer?: Body; send?: (call: number) => Body } = {}) {
   const state = { campaigns: start.campaigns ?? [campaign()], booklets: start.booklets ?? [], batches: start.batches ?? [batch()], vouchers: start.vouchers ?? [voucher()], calls: [] as { key: string; body: Body }[] }
   let sends = 0
   await page.route('**/api/admin/vouchers/**', async (route: Route) => {
@@ -109,7 +109,7 @@ async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[
       const [customers, emailable] = { all: [310, 120], lapsed_30: [42, 30], vip_5: [9, 0], no_orders: [0, 0] }[url.searchParams.get('segment')!]!
       return reply({ customers, emailable })
     }
-    if (key === 'POST audience') return reply({ customers: [{ ...(voucher().owner as Body), email_opt_in: false }] })
+    if (key === 'POST audience') return reply({ customers: [{ ...(voucher().owner as Body), email_opt_in: false, email_unsubscribed: false, ...start.customer }] })
     if (key === 'POST lookup') return reply({ vouchers: state.vouchers, customers: [] })
     if (key.startsWith('PATCH ')) {
       const was = state.vouchers[0]
@@ -285,7 +285,7 @@ test.describe('Voucher admin', () => {
     expect(api.calls.some((c) => c.key === 'POST batches')).toBe(false)
     await dialog.getByRole('button', { name: 'Issue and email' }).click()
 
-    await expect(page.getByText('1 could not be sent. Use “Resume emails” to try them again.')).toBeVisible()
+    await expect(page.getByRole('alert').getByText('29 sent. 1 could not be sent. Use “Resume emails” to try them again.')).toBeVisible()
     await expect(page.getByText('Emails: 29 sent, 1 failed')).toBeVisible()
     await expect(page.getByRole('button', { name: /^Resume emails/ })).toBeEnabled()
     expect(api.calls.find((c) => c.key === 'POST batches')?.body).toMatchObject({ delivery: 'email', source: { type: 'campaign', id: uuid(1) }, target: { type: 'segment', segment: 'lapsed_30' } })
@@ -328,13 +328,47 @@ test.describe('Voucher admin', () => {
     const api = await stubApi(page, { batches: [stuck], send: () => ({ taken: 3, sent: 0, failed: 0, dryRun: true, batch: stuck }) })
     await page.goto('/admin/vouchers?tab=issue')
     await page.getByRole('button', { name: /^Resume emails/ }).click()
-    await expect(page.getByText(/Email is not set up on this server, so nothing was sent/)).toBeVisible()
+    await expect(page.getByRole('alert').getByText(/Email is not set up on this server, so nothing was sent/)).toBeVisible()
     await expect(page.getByText('Emails: 3 unsent')).toBeVisible()
     expect(api.calls.filter((c) => c.key.endsWith('/send'))).toHaveLength(1)
   })
 
+  test('emails one chosen customer unless told not to, and says what happened', async ({ page }) => {
+    let refused = true
+    const api = await stubApi(page, {
+      send: () => {
+        const done = api.batches[0].emails_unsent === 0
+        const now = refused ? api.batches[0] : { ...api.batches[0], emails_sent: 1, emails_unsent: 0 }
+        const first = api.calls.at(-1)?.body.run === undefined
+        api.batches[0] = now
+        return { taken: first && !done ? 1 : 0, sent: first && !done && !refused ? 1 : 0, failed: first && refused ? 1 : 0, dryRun: false, error: first && refused ? 'Domain not verified' : undefined, batch: now }
+      },
+    })
+    await page.goto('/admin/vouchers?tab=issue')
+    const wizard = page.getByRole('region', { name: 'Issue vouchers' })
+    const next = wizard.getByRole('button', { name: 'Next' })
+    await wizard.getByLabel('Campaign', { exact: true }).selectOption({ index: 1 })
+    await next.click()
+    await wizard.getByLabel('Find the customer').fill('07700 900123')
+    await wizard.getByRole('button', { name: 'Search' }).click()
+    await wizard.getByRole('button', { name: /Jane Smith/ }).click()
+    await next.click()
+    await expect(wizard.getByRole('radio', { name: /Add to wallet and email/ })).toBeChecked()
+    await expect(wizard.getByText(/Sent straight away to jane/)).toBeVisible()
+    await shot(page, 'issue-one-customer')
+    await wizard.getByRole('button', { name: 'Issue and email' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Issue and email' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'The mail service said: Domain not verified' })).toBeVisible()
+    expect(api.calls.find((c) => c.key === 'POST batches')?.body).toMatchObject({ delivery: 'email', target: { type: 'customer', userId: uuid(7) } })
+
+    refused = false
+    await page.getByRole('button', { name: /^Resume emails/ }).click()
+    await expect(page.getByRole('paragraph').filter({ hasText: '1 email sent.' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'Domain' })).toHaveCount(0)
+  })
+
   test('creates a print batch, and issues to one customer', async ({ page }) => {
-    const api = await stubApi(page)
+    const api = await stubApi(page, { customer: { email_unsubscribed: true } })
     await page.goto('/admin/vouchers?tab=issue')
     const wizard = page.getByRole('region', { name: 'Issue vouchers' })
     const next = wizard.getByRole('button', { name: 'Next' })
@@ -359,7 +393,7 @@ test.describe('Voucher admin', () => {
     await wizard.getByRole('button', { name: /Jane Smith/ }).click()
     await next.click()
     await expect(wizard.getByRole('radio', { name: /Add to wallet and email/ })).toBeDisabled()
-    await expect(wizard.getByText('This customer has not opted in to voucher emails.')).toBeVisible()
+    await expect(wizard.getByText('This customer has unsubscribed from voucher emails.')).toBeVisible()
     await wizard.getByRole('button', { name: 'Issue vouchers' }).click()
     await expect(page.getByRole('row', { name: /Jane Smith/ })).toBeVisible()
 
@@ -481,7 +515,7 @@ test.describe('Voucher admin', () => {
         const strips = [...document.querySelectorAll('.vs-strip')]
         return {
           sheet: mm(document.querySelector('.voucher-sheet')!), qr: mm(document.querySelector('.vs-qr svg path')!), band: getComputedStyle(document.querySelector('.vs-band')!).backgroundColor,
-          logoBox: getComputedStyle(document.querySelector('.vs-logo')!).backgroundColor, logo: mm(document.querySelector('.vs-logo img')!),
+          logoBox: getComputedStyle(document.querySelector('.vs-logo')!).backgroundColor, logoDrawn: getComputedStyle(document.querySelector('.vs-logo rect')!).fill, logo: mm(document.querySelector('.vs-logo img')!),
           cutOff: strips.filter((s) => ![...s.querySelectorAll('.vs-offer, .vs-qr')].every((el) => inside(el, s))).length,
           feet: [...document.querySelectorAll('.vs-foot')].every((f) => inside(f, f.closest('.voucher-page')!)),
         }
@@ -490,7 +524,7 @@ test.describe('Voucher admin', () => {
       expect(sizes.qr).toBeCloseTo(26, 0)
       // Dark, as on the site, so the white half of the logo shows.
       expect(sizes.logo).toBeCloseTo(40, 0)
-      expect(sizes).toMatchObject({ logoBox: 'rgb(17, 17, 17)', band: 'rgb(198, 0, 37)', cutOff: 0, feet: true })
+      expect(sizes).toMatchObject({ logoBox: 'rgb(17, 17, 17)', logoDrawn: 'rgb(17, 17, 17)', band: 'rgb(198, 0, 37)', cutOff: 0, feet: true })
       await page.emulateMedia({ media: null })
     }
     await paperCheck(3, 148, 210)

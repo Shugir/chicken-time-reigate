@@ -64,9 +64,6 @@ export function addDealLine<E extends CartEntry>(cart: Record<string, E>, line: 
   }
 }
 
-/** Units a line represents: a deal line counts its whole deal, so the pill's count still adds up. */
-export const lineUnits = (entry: CartEntry) => entry.qty * (entry.deal ? entry.deal.units.length : 1)
-
 /** "Chicken Pieces x 4, Peri Peri Fries x 2": each item name once, in the order first picked. */
 export function unitCounts(units: DealUnit[], items: Pick<MenuItem, 'id' | 'name'>[]): [string, number][] {
   const counts = new Map<string, number>()

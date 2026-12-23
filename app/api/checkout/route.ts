@@ -572,7 +572,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    return NextResponse.json({ url: session.url })
+    // The browser keeps the id, to empty the cart if the customer pays but never comes back.
+    return NextResponse.json({ url: session.url, orderId: order.id })
   } catch (err) {
     console.error('Checkout error:', err)
     if (heldOrderId) await releaseVoucher(heldOrderId)

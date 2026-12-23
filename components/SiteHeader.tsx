@@ -9,6 +9,8 @@ import { supabase } from '@/lib/supabase-browser'
 import { HeaderCartButton } from '@/components/Cart/HeaderCartButton'
 import { StandaloneCartDrawer } from '@/components/Cart/StandaloneCartDrawer'
 import { CART_CHANGED_EVENT, requestOpenCart, storedCartCount } from '@/lib/cart-events'
+import { CART_SPENT_EVENT } from '@/lib/use-cart'
+import { fetchOrderStatus, settlePlacedOrder } from '@/lib/checkout/placed-order'
 import { brandLogo } from '@/lib/brand-logo'
 import { useBrandLogo } from '@/lib/use-brand-logo'
 
@@ -35,9 +37,21 @@ export function SiteHeader() {
     function sync() {
       try { setCartCount(storedCartCount(sessionStorage)) } catch { setCartCount(0) }
     }
-    sync()
-    window.addEventListener(CART_CHANGED_EVENT, sync)
-    return () => window.removeEventListener(CART_CHANGED_EVENT, sync)
+    // Back from Stripe by any route but the confirmation page: a paid order's cart is spent.
+    async function settle() {
+      sync()
+      try { await settlePlacedOrder(sessionStorage, fetchOrderStatus) } catch { /* blocked storage */ }
+    }
+    void settle()
+    // A page the back button restores whole does not run this effect again.
+    const restored = (e: PageTransitionEvent) => { if (e.persisted) void settle() }
+    const events = [CART_CHANGED_EVENT, CART_SPENT_EVENT]
+    events.forEach((name) => window.addEventListener(name, sync))
+    window.addEventListener('pageshow', restored)
+    return () => {
+      events.forEach((name) => window.removeEventListener(name, sync))
+      window.removeEventListener('pageshow', restored)
+    }
   }, [pathname])
 
   function openCart() {
@@ -46,16 +60,27 @@ export function SiteHeader() {
     if (!requestOpenCart()) setCartOpen(true)
   }
 
+  // Read again on navigation and when the customer comes back to the tab, so points added or
+  // taken by the shop show without a reload.
+  useEffect(() => {
+    if (!isLoggedIn) return
+    let stale = false
+    function readPoints() {
+      fetch('/api/loyalty/balance', { cache: 'no-store' }).then(async (r) => {
+        if (!r.ok) return
+        const d = await r.json()
+        if (!stale) setLoyaltyPoints(d.balance ?? 0)
+      }).catch(() => {})
+    }
+    readPoints()
+    window.addEventListener('focus', readPoints)
+    return () => { stale = true; window.removeEventListener('focus', readPoints) }
+  }, [isLoggedIn, pathname])
+
   useEffect(() => {
     function syncFromSession(hasSession: boolean) {
       setIsLoggedIn(hasSession)
-      if (!hasSession) {
-        setLoyaltyPoints(null)
-        return
-      }
-      fetch('/api/loyalty/balance').then(async (r) => {
-        if (r.ok) { const d = await r.json(); setLoyaltyPoints(d.balance ?? 0) }
-      })
+      if (!hasSession) setLoyaltyPoints(null)
     }
 
     supabase.auth.getSession().then(({ data: { session } }) => {

@@ -2,7 +2,7 @@ import { Resend } from 'resend'
 import { getStoreBasics } from '@/lib/marketing-settings-server'
 import { penceToGbp, vatBreakdownGbp, vatDisplay, type VatDisplay } from '@/lib/vat'
 import { brandLogo, DEFAULT_EMAIL_LOGO } from '@/lib/brand-logo'
-import { buildBookletHtml, type EmailBooklet } from '@/lib/vouchers/booklet-email'
+import { buildBookletHtml, emailLogoBox, type EmailBooklet } from '@/lib/vouchers/booklet-email'
 import { formatVoucherCode } from '@/lib/vouchers/code'
 import { createUnsubscribeToken } from '@/lib/marketing/unsubscribe-token'
 
@@ -145,6 +145,8 @@ export interface SendOutcome {
   dryRun?: boolean
   /** No clear answer from Resend: it may have gone out. */
   uncertain?: boolean
+  /** Why it did not go out, in the mail service's words. */
+  error?: string
 }
 
 /** A lost connection or server error, or a repeat of a key Resend has already accepted. */
@@ -162,7 +164,7 @@ async function send(label: string, message: Parameters<Resend['emails']['send']>
     // Resend reports most failures in the result rather than by throwing.
     const { data, error } = await new Resend(apiKey).emails.send(message, idempotencyKey ? { idempotencyKey } : undefined)
     if (error) console.error(`[email] Resend rejected ${label}:`, error)
-    if (error) return { ok: false, id: null, uncertain: isUncertain(error) }
+    if (error) return { ok: false, id: null, uncertain: isUncertain(error), error: error.message }
     return { ok: true, id: data?.id ?? null }
   } catch (err) {
     console.error(`[email] Failed to send ${label}:`, err)
@@ -287,7 +289,7 @@ const WELCOME = {
 const GIFT = {
   heading: 'A voucher for you',
   intro: 'Here is a voucher from Chicken Time. It is saved in your account too.',
-  why: 'You received this because you agreed to voucher emails from Chicken Time.',
+  why: 'You received this because you have a Chicken Time account.',
 }
 
 export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null, copy: typeof WELCOME, unsubscribeUrl: string): string {
@@ -307,8 +309,8 @@ export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null, copy: 
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px;">
   <tr><td align="center">
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;">
-      <tr><td style="background:#111;padding:24px 32px;text-align:center;">
-        <img src="${escapeHtml(emailLogoUrl(logoUrl))}" width="120" alt="Chicken Time Reigate" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
+      <tr><td bgcolor="#111111" style="background:#111111;padding:12px 32px;text-align:center;">
+        ${emailLogoBox(emailLogoUrl(logoUrl))}
       </td></tr>
       <tr><td style="background:#dc2626;padding:26px 32px;text-align:center;">
         <p style="margin:0;font-size:26px;font-weight:800;color:#fff;">${escapeHtml(v.title)}</p>

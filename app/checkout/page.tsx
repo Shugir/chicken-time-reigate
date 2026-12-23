@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { rememberPlacedOrder } from '@/lib/checkout/placed-order'
 import { useCheckoutState } from '@/components/checkout/use-checkout-state'
 import { FulfillmentCard } from '@/components/checkout/FulfillmentCard'
 import { PostcodeCard } from '@/components/checkout/PostcodeCard'
@@ -61,6 +62,7 @@ export default function CheckoutPage() {
         return
       }
       if (!res.ok) throw new Error(data.error ?? 'Checkout failed')
+      rememberPlacedOrder(sessionStorage, data.orderId)
       sessionStorage.removeItem('pendingCart')
       sessionStorage.removeItem('pendingDeals')
       window.location.href = data.url

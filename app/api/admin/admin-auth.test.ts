@@ -27,6 +27,10 @@ function makeChain(result: { data: unknown; error: unknown }) {
 vi.mock('@/lib/supabase-admin', () => ({
   supabaseAdmin: {
     from: vi.fn((table: string) => makeChain(tableResults.get(table) ?? { data: [], error: null })),
+    // redeem_loyalty_points: what is left after spending `cost`, which is negative for a credit.
+    rpc: vi.fn(async (_fn: string, { cost }: { cost: number }) => ({
+      data: ((tableResults.get('profiles')?.data as { loyalty_points?: number } | undefined)?.loyalty_points ?? 0) - cost, error: null,
+    })),
     auth: { admin: { listUsers: vi.fn(async () => ({ data: { users: [] }, error: null })) } },
   },
 }))
@@ -97,7 +101,7 @@ describe('point-minting routes still work for authorized staff', () => {
     const res = await pointsPOST(req({ delta: 5 }), params)
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, balance: 15 })
+    expect(await res.json()).toEqual({ ok: true, balance: 15, applied: 5 })
   })
 
   it('POST /api/admin/users/[id]/points also works for UserControl staff', async () => {
@@ -107,7 +111,7 @@ describe('point-minting routes still work for authorized staff', () => {
     const res = await pointsPOST(req({ delta: 3 }), params)
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, balance: 3 })
+    expect(await res.json()).toEqual({ ok: true, balance: 3, applied: 3 })
   })
 
   it('POST /api/admin/users/[id]/points works for the owner', async () => {
@@ -119,14 +123,15 @@ describe('point-minting routes still work for authorized staff', () => {
     expect(res.status).toBe(200)
   })
 
-  it('POST /api/admin/loyalty records a transaction for Loyalty staff', async () => {
+  it('POST /api/admin/loyalty credits the balance for Loyalty staff', async () => {
     mockGetUserPermissions.mockResolvedValue(staffWith('Loyalty'))
+    tableResults.set('profiles', { data: { loyalty_points: 10 }, error: null })
     tableResults.set('loyalty_transactions', { data: null, error: null })
 
     const res = await loyaltyPOST(req({ user_id: 'u1', points: 20, type: 'admin_credit' }))
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ success: true })
+    expect(await res.json()).toEqual({ success: true, balance: 30, applied: 20 })
   })
 
   it('GET /api/admin/loyalty is readable by both Loyalty and UserControl staff', async () => {

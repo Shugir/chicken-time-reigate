@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { lineUnits } from '@/components/Cart/deal-lines'
+import { cartCount } from '@/components/Cart/totals'
 import type { Cart } from '@/components/Cart/types'
 import { CART_KEY, PENDING_KEY, type StorageLike } from './use-cart'
 
@@ -41,8 +41,7 @@ function readCart(storage: StorageLike, key: string): Cart {
   }
 }
 
-/** Units in the saved cart plus lines queued for /order, without consuming the queue. */
+/** Items in the saved cart plus lines queued for /order, without consuming the queue. */
 export function storedCartCount(storage: StorageLike): number {
-  const lines = [...Object.values(readCart(storage, CART_KEY)), ...Object.values(readCart(storage, PENDING_KEY))]
-  return lines.reduce((sum, entry) => sum + (entry && entry.qty > 0 ? lineUnits(entry) : 0), 0)
+  return cartCount(readCart(storage, CART_KEY)) + cartCount(readCart(storage, PENDING_KEY))
 }

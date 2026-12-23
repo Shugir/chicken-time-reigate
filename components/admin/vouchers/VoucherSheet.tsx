@@ -41,8 +41,12 @@ function VoucherSheet({ sheet: { cover, firstName, strips, perSheet }, shop }: {
   return (
     <article className="voucher-sheet" style={{ '--band': themeColor(cover.theme_key), '--per': perSheet, '--k': TEXT_SCALE[perSheet] } as CSSProperties}>
       <header className="vs-band">
-        {/* eslint-disable-next-line @next/next/no-img-element -- printed at its own size; may be any uploaded logo */}
-        <span className="vs-logo"><img src={brandLogo(shop.logoUrl, DEFAULT_BRAND_MARK)} alt="Chicken Time Reigate" /></span>
+        <span className="vs-logo">
+          {/* Drawn as well as set as the background, because browsers can leave backgrounds out of a print. */}
+          <svg aria-hidden="true"><rect width="100%" height="100%" fill="#111111" /></svg>
+          {/* eslint-disable-next-line @next/next/no-img-element -- printed at its own size; may be any uploaded logo */}
+          <img src={brandLogo(shop.logoUrl, DEFAULT_BRAND_MARK)} alt="Chicken Time Reigate" />
+        </span>
         <div>
           {firstName && <p className="vs-for">For {firstName}</p>}
           <h2 className={`vs-title font-heading ${cover.title.length > 34 ? 'vs-title-long' : ''}`}>{cover.title}</h2>

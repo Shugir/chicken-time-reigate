@@ -26,7 +26,7 @@ function emailText(b: BatchSummary): string {
 export function BatchHistory({ batches, error, notice, sending, reload, onSend, onChanged, canDelete, onDeleted }: {
   batches: BatchSummary[] | null
   error: string
-  notice: string
+  notice: { ok: boolean; text: string } | null
   sending: Sending | null
   reload: () => Promise<void>
   onSend: (batch: BatchSummary) => void
@@ -48,7 +48,7 @@ export function BatchHistory({ batches, error, notice, sending, reload, onSend, 
             <span className="min-w-0 break-words">Emailing “{sending.name}”: {sending.sent.toLocaleString('en-GB')} sent{sending.failed > 0 && `, ${sending.failed} failed`}. Keep this page open.</span>
           </p>
         )}
-        {notice && !sending && <Notice>{notice}</Notice>}
+        {notice && !sending && (notice.ok ? <Notice>{notice.text}</Notice> : <Alert>{notice.text}</Alert>)}
       </div>
       {error && <Alert>{error} <button type="button" className="ml-1 min-h-6 font-semibold underline" onClick={() => void reload()}>Try again</button></Alert>}
 

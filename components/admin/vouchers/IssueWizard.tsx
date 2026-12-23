@@ -20,7 +20,7 @@ const TARGETS: { id: TargetType; label: string; hint: string }[] = [
 ]
 
 /** A customer as the search here returns them. */
-type Recipient = VoucherCustomer & { email_opt_in: boolean }
+type Recipient = VoucherCustomer & { email_opt_in: boolean; email_unsubscribed: boolean }
 
 export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: {
   campaigns: Campaign[] | null
@@ -37,7 +37,7 @@ export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: 
   const [count, setCount] = useState<{ segment: Segment; customers: number | null; emailable: number; error?: string } | null>(null)
   const [quantity, setQuantity] = useState('100')
   const [maxUses, setMaxUses] = useState('1')
-  const [delivery, setDelivery] = useState<Exclude<Delivery, 'print'>>('wallet')
+  const [delivery, setDelivery] = useState<Exclude<Delivery, 'print'> | null>(null)
   const [name, setName] = useState('')
   const [validFrom, setValidFrom] = useState(() => londonToday(new Date()))
   const [validUntil, setValidUntil] = useState(() => londonToday(new Date(Date.now() + 30 * 86_400_000)))
@@ -59,10 +59,11 @@ export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: 
   const maxQuantity = Math.floor(MAX_PRINT_CODES / perPerson)
   const group = count?.segment === segment ? count : null
   const people = group?.customers ?? null
-  // Marketing email needs consent, so it is only on offer when somebody here has given it.
+  // A group is only emailed where somebody opted in. One customer staff picked by hand can be
+  // emailed unless they unsubscribed, and is by default: wallet only has to be chosen.
   // The database applies the same rule to each person, again as each email is sent.
-  const canEmail = target === 'customer' ? !!customer?.email_opt_in : target === 'segment' && people !== null && group!.emailable > 0
-  const how: Delivery = target === 'print' ? 'print' : canEmail ? delivery : 'wallet'
+  const canEmail = target === 'customer' ? !!customer?.email && !customer.email_unsubscribed : target === 'segment' && people !== null && group!.emailable > 0
+  const how: Delivery = target === 'print' ? 'print' : canEmail ? delivery ?? (target === 'customer' ? 'email' : 'wallet') : 'wallet'
 
   // The size of the group as it is now, whenever it matters to what is on screen.
   useEffect(() => {
@@ -122,7 +123,7 @@ export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: 
       const { batch } = await api<{ batch: BatchSummary }>('batches', 'POST', request)
       attempt.current = { form: '', id: '' }
       toast.success(`${plural(batch.issued, 'code')} issued`)
-      setCustomer(null); setName(''); setCount(null)
+      setCustomer(null); setName(''); setCount(null); setDelivery(null)
       go(0)
       onIssued(batch)
     } finally {
@@ -134,8 +135,11 @@ export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: 
   const groupSize = !group ? 'Counting customers…' : group.error ?? (
     <><strong className="text-lg tabular-nums text-white">{plural(people ?? 0, 'customer')}</strong> in segment — <strong className="text-lg tabular-nums text-white">{group.emailable.toLocaleString('en-GB')}</strong> opted in for email</>
   )
-  const emailHint = canEmail ? `A personal email with their ${isBooklet ? 'whole booklet' : 'code'}, only to those who opted in.`
-    : target === 'customer' ? 'This customer has not opted in to voucher emails.'
+  const emailHint = target === 'customer' ? (
+    !customer?.email ? 'This customer has no email address.'
+      : customer.email_unsubscribed ? 'This customer has unsubscribed from voucher emails.'
+        : `Sent straight away to ${customer.email}.${customer.email_opt_in ? '' : ' They have not ticked marketing emails, so only send what they would expect.'}`
+  ) : canEmail ? `A personal email with their ${isBooklet ? 'whole booklet' : 'code'}, only to those who opted in.`
     : group && !group.error ? 'Nobody in this group has opted in to voucher emails.' : 'Available once we know who has opted in.'
   return (
     <section aria-labelledby="issue-title" className="rounded-2xl border border-white/8 bg-[#171515] p-4 sm:p-5">
@@ -267,7 +271,7 @@ export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: 
           confirmLabel={confirming.delivery === 'email' ? 'Issue and email' : 'Issue vouchers'} onConfirm={() => issue(confirming)} onClose={() => setConfirming(null)}>
           <p><strong className="text-white">{offer}</strong> goes to {recipients}.</p>
           {confirming.delivery === 'email' && (
-            <p>{target === 'segment' && group && `${group.emailable.toLocaleString('en-GB')} opted in and will be emailed. Everyone else gets it in their wallet only. `}An email cannot be taken back.</p>
+            <p>{target === 'segment' && group && `${group.emailable.toLocaleString('en-GB')} opted in and will be emailed. Everyone else gets it in their wallet only. `}{target === 'customer' && customer && `It will be emailed to ${customer.email}. `}An email cannot be taken back.</p>
           )}
         </ConfirmDialog>
       )}

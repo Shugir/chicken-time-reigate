@@ -106,6 +106,15 @@ describe('dispatchBatchEmails', () => {
     expect(send.mock.calls.map((c) => [c[0], c[2]])).toEqual([['u2@example.com', 'voucher-email/log-u2']])
   })
 
+  it('reports and logs why the mail service refused, and clears it once sent', async () => {
+    logs = [logs[0]]
+    send.mockResolvedValueOnce({ ok: false, id: null, uncertain: false, error: 'Domain not verified' })
+    expect(await dispatchBatchEmails('b1', tick(), 0)).toMatchObject({ failed: 1, error: 'Domain not verified' })
+    expect(logs[0]).toMatchObject({ status: 'failed', error: 'Domain not verified' })
+    await pass()
+    expect(logs[0]).toMatchObject({ status: 'sent', error: null })
+  })
+
   it('never treats an unanswered send as safe to repeat', async () => {
     send.mockResolvedValueOnce({ ok: false, id: null, uncertain: true })
     await pass()

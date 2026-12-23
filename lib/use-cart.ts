@@ -14,6 +14,9 @@ export const PENDING_DEALS_KEY = 'pendingDeals'
 /** Fired whenever useCart saves, so the header badge follows the page's cart. */
 export const CART_CHANGED_EVENT = 'ct:cart-changed'
 
+/** Fired when an order is paid for: whichever page holds the cart must let go of it. */
+export const CART_SPENT_EVENT = 'ct:cart-spent'
+
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function readJson<T>(storage: StorageLike, key: string): T | null {
@@ -91,6 +94,22 @@ export function useCart<E extends CartEntryLike>() {
       // touching sessionStorage throws when site data is blocked: start empty
     }
     setLoaded(true)
+  }, [])
+
+  // A page kept in memory (an open menu, or one the back button brings back whole) would
+  // otherwise hold on to a cart that has since been paid for, and save it again.
+  useEffect(() => {
+    const empty = () => setCart({})
+    const reread = (e: PageTransitionEvent) => {
+      if (!e.persisted) return
+      try { setCart(loadCart<E>(sessionStorage)) } catch { /* blocked storage: keep the cart in memory */ }
+    }
+    window.addEventListener(CART_SPENT_EVENT, empty)
+    window.addEventListener('pageshow', reread)
+    return () => {
+      window.removeEventListener(CART_SPENT_EVENT, empty)
+      window.removeEventListener('pageshow', reread)
+    }
   }, [])
 
   useEffect(() => {

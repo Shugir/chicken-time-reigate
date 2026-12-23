@@ -7,6 +7,16 @@ import { formatVoucherCode } from './code'
 
 export interface EmailBooklet { name: string | null; cover: BookletCover; strips: Strip[] }
 
+/**
+ * The logo in its dark box, because it is partly white. The box is drawn as well as set as the
+ * background, so it survives printing without backgrounds. Mail apps that drop the drawing
+ * still have the background.
+ */
+export const emailLogoBox = (src: string) => `<div style="position:relative;display:inline-block;overflow:hidden;padding:12px 16px;background:#111111;border-radius:12px;print-color-adjust:exact;-webkit-print-color-adjust:exact;">
+          <svg aria-hidden="true" width="100%" height="100%" style="position:absolute;top:0;left:0;"><rect width="100%" height="100%" fill="#111111"/></svg>
+          <img src="${escapeHtml(src)}" width="120" alt="Chicken Time Reigate" style="position:relative;display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
+        </div>`
+
 export function buildBookletHtml({ name, cover, strips }: EmailBooklet, logoSrc: string, unsubscribeUrl: string): string {
   const color = themeColor(cover.theme_key)
   // Compared with each other and not with today, so a retry builds the same email.
@@ -35,8 +45,8 @@ export function buildBookletHtml({ name, cover, strips }: EmailBooklet, logoSrc:
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;">
   <tr><td align="center">
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;">
-      <tr><td style="background:#111;padding:20px 24px;text-align:center;">
-        <img src="${escapeHtml(logoSrc)}" width="120" alt="Chicken Time Reigate" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
+      <tr><td bgcolor="#111111" style="background:#111111;padding:8px 24px;text-align:center;">
+        ${emailLogoBox(logoSrc)}
       </td></tr>
       <tr><td style="background:${color};padding:26px 24px;text-align:center;">
         ${cover.headline_savings_text ? `<p style="margin:0 0 10px;"><span style="display:inline-block;background:#fff;color:${color};font-size:15px;font-weight:800;padding:5px 12px;border-radius:4px;">${escapeHtml(cover.headline_savings_text)}</span></p>` : ''}
@@ -51,7 +61,7 @@ ${strips.map(card).join('')}
       </td></tr>
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 24px;text-align:center;">
         <p style="margin:0;font-size:12px;color:#6b7280;">Chicken Time &middot; Reigate &middot; Surrey</p>
-        <p style="margin:6px 0 0;font-size:12px;color:#6b7280;line-height:1.6;">You received this because you agreed to voucher emails from Chicken Time. <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe from voucher emails</a></p>
+        <p style="margin:6px 0 0;font-size:12px;color:#6b7280;line-height:1.6;">You received this because you have a Chicken Time account. <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe from voucher emails</a></p>
       </td></tr>
     </table>
   </td></tr>

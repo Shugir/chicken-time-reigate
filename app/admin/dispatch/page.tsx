@@ -18,7 +18,7 @@ import {
 } from '@/lib/utils/format-date'
 import { orderUrgency } from '@/lib/utils/order-urgency'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
-import { buildTicket, dealPricesOf } from '@/lib/orders/ticket-model'
+import { orderTicket, type AppliedDeal } from '@/lib/orders/ticket-model'
 import { attachGestureUnlock, fireCue, unlockAudio } from '@/lib/kitchen/audio'
 import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
@@ -63,6 +63,8 @@ interface DispatchOrder {
   refused_reason?: string | null
   refused_at?: string | null
   has_voucher?: boolean
+  /** The deals the order was sold, by name. Missing on older orders. */
+  applied_deals?: AppliedDeal[] | null
   order_items?: OrderItem[]
 }
 
@@ -227,10 +229,7 @@ function OrderCard({
           Same model as the printed slips, so a legacy order's unit rows collapse into
           "7× Chicken Meal" here instead of a wall of 1× lines. */}
       {order.order_items && order.order_items.length > 0 && (() => {
-        const view = buildTicket(order.order_items, {
-          customerNotes: order.customer_notes,
-          dealPrices: dealPricesOf(order.order_items),
-        })
+        const view = orderTicket({ ...order, order_items: order.order_items })
         return (
           <div className="px-4 py-2 border-t border-zinc-800 space-y-1.5">
             {(view.packs.length > 0 || view.individuals.lines.length > 0) && (
@@ -1030,12 +1029,12 @@ export default function DispatchPage() {
                             <p className="text-xs text-zinc-500">{order.customer_phone}</p>
                           )}
                           {order.order_items && order.order_items.length > 0 && (() => {
-                            const v = buildTicket(order.order_items)
+                            const v = orderTicket({ ...order, order_items: order.order_items })
                             return (
                               <div className="text-[11px] text-zinc-500 space-y-0.5">
                                 {v.packs.map((pack) => (
                                   <div key={`${pack.dealId}#${pack.instance ?? ''}`}>
-                                    <span className="font-black uppercase tracking-wider text-brand-red">DEAL {pack.quantity}×</span>
+                                    <span className="font-black uppercase tracking-wider text-brand-red">{pack.quantity}× {pack.name}</span>
                                     <span className="pl-1">{pack.lines.map((l) => `${l.quantity}× ${l.name}`).join(' · ')}</span>
                                   </div>
                                 ))}

@@ -58,8 +58,9 @@ export default function LoyaltyPage() {
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ user_id: form.user_id, points: pts, type: form.type, note: form.note || null }),
       })
-      if (!res.ok) { toast.error((await res.json()).error ?? 'Failed'); return }
-      toast.success(`${form.type === 'admin_credit' ? '+' : '-'}${pts} points applied`)
+      const data = await res.json()
+      if (!res.ok) { toast.error(data.error ?? 'Failed'); return }
+      toast.success(`${data.applied > 0 ? '+' : ''}${data.applied} points applied. New balance: ${data.balance.toLocaleString()}`)
       setAdjustTarget(null); setForm(null)
       await fetchLeaderboard(q)
     } finally {
@@ -136,7 +137,7 @@ export default function LoyaltyPage() {
             loading={loading}
             searchPlaceholder="Search by email…"
             emptyIcon={<Star className="w-12 h-12" />}
-            emptyText={q ? 'No customers match your search' : 'No loyalty transactions yet'}
+            emptyText={q ? 'No customers match your search' : 'No customers yet'}
             keyExtractor={(u) => u.user_id}
           />
         </div>

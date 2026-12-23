@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildPackingView } from './packing-view'
-import { buildTicket, type TicketItem, receiptCharges } from './ticket-model'
+import { buildTicket, orderTicket, type TicketItem, receiptCharges } from './ticket-model'
 
 const item = (over: Partial<TicketItem> & { id: string }): TicketItem => ({
   item_name: 'Chicken Meal',
@@ -120,6 +120,33 @@ describe('buildTicket — deal orders', () => {
 
   it('carries the order-level note once, not on every line', () => {
     expect(buildTicket(legacy, { customerNotes: 'ring the bell' }).customerNotes).toBe('ring the bell')
+  })
+})
+
+describe('orderTicket: what the kitchen and dispatch boards show', () => {
+  const rows = [
+    item({ id: 'a', quantity: 2, item_name: 'Family Bucket', deal_id: 'feast', deal_instance: 1, removals: ['Salt'], notes: 'well done' }),
+    item({ id: 'b', item_name: 'Wings', deal_id: 'wings', deal_instance: 1 }),
+  ]
+  const line = { type: 'bundle', savings: 0 }
+
+  it('names each deal from the order and counts the boxes it was sold as', () => {
+    const { packs } = orderTicket({
+      order_items: rows,
+      applied_deals: [
+        { ...line, deal_id: 'feast', name: 'Family Feast Deal', boxes: 2, paid: 40 },
+        { ...line, deal_id: 'wings', name: 'Wing Box', boxes: 1, paid: 5 },
+      ],
+    })
+    expect(packs.map((p) => `${p.quantity}x ${p.name}`)).toEqual(['2x Family Feast Deal', '1x Wing Box'])
+    expect(packs[0].lines[0]).toMatchObject({ name: 'Family Bucket', quantity: 2, removals: ['NO SALT'], notes: 'well done' })
+  })
+
+  it('falls back to a plain "1x Deal" when an older order saved no name', () => {
+    for (const applied_deals of [undefined, null, [], [{ ...line, deal_id: 'feast', name: ' ' }]]) {
+      const { packs } = orderTicket({ order_items: rows, applied_deals })
+      expect(packs.map((p) => `${p.quantity}x ${p.name}`)).toEqual(['1x Deal', '1x Deal'])
+    }
   })
 })
 

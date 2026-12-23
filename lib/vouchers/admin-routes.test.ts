@@ -151,11 +151,17 @@ describe('issuing', () => {
   })
 
   it('says which of the customers found may be emailed', async () => {
-    rpcAnswers.voucher_find_customers = () => ({ data: [{ user_id: 'a' }, { user_id: 'b' }] })
-    tableAnswers.customer_marketing_preferences = { data: [{ user_id: 'b' }] }
+    rpcAnswers.voucher_find_customers = () => ({ data: [{ user_id: 'a' }, { user_id: 'b' }, { user_id: 'c' }] })
+    tableAnswers.customer_marketing_preferences = { data: [
+      { user_id: 'b', marketing_email_opt_in: true, marketing_unsubscribed_at: null },
+      { user_id: 'c', marketing_email_opt_in: false, marketing_unsubscribed_at: '2026-12-01' },
+    ] }
     const { customers } = await (await call(audience.POST, { body: { q: 'jane' } })).json()
-    expect(customers).toEqual([{ user_id: 'a', email_opt_in: false }, { user_id: 'b', email_opt_in: true }])
-    expect(queries[0].calls).toEqual(expect.arrayContaining([['eq', 'marketing_email_opt_in', true], ['is', 'marketing_unsubscribed_at', null]]))
+    expect(customers).toEqual([
+      { user_id: 'a', email_opt_in: false, email_unsubscribed: false },
+      { user_id: 'b', email_opt_in: true, email_unsubscribed: false },
+      { user_id: 'c', email_opt_in: false, email_unsubscribed: true },
+    ])
   })
 
   it('will not start an email batch nobody opted in to, but issues to wallets as before', async () => {
@@ -168,6 +174,16 @@ describe('issuing', () => {
     const wallet = argsOf('issue_voucher_batch')[1]
     expect(wallet).toMatchObject({ p_email: false, p_segment: 'lapsed_30' })
     expect((wallet.p_codes as string[]).length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('emails one chosen customer, and says why when they have unsubscribed', async () => {
+    const one = { ...issue, target: { type: 'customer', userId: ID } }
+    rpcAnswers.issue_voucher_batch = (args) => ({ data: args })
+    expect((await call(batches.POST, { body: one })).status).toBe(201)
+    expect(argsOf('issue_voucher_batch')[0]).toMatchObject({ p_mode: 'single_customer', p_user_id: ID, p_email: true })
+    rpcAnswers.issue_voucher_batch = () => ({ error: { code: 'VA005' } })
+    const refused = await call(batches.POST, { body: one })
+    expect([refused.status, (await refused.json()).error]).toEqual([422, expect.stringMatching(/has unsubscribed/)])
   })
 
   it('issues to a segment with enough distinct codes, crediting the member of staff', async () => {

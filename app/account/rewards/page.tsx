@@ -203,6 +203,16 @@ export default function WalletPage() {
     })
   }, [])
 
+  // Points the shop has just added or taken show when the customer comes back to the tab.
+  useEffect(() => {
+    if (!authed) return
+    const refresh = () => {
+      fetch('/api/rewards').then(async (r) => { if (r.ok) setWallet(await r.json()) }).catch(() => {})
+    }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [authed])
+
   const [histOpen, setHistOpen] = useState(false)
 
   if (authed === false) {

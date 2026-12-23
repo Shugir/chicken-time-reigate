@@ -1,6 +1,5 @@
 'use client'
 
-import { forgetStoredVoucher } from '@/lib/vouchers/session'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -11,7 +10,7 @@ import { LiveStatusCard } from '@/components/track/LiveStatusCard'
 import { DestinationCard } from '@/components/track/DestinationCard'
 import { OrderReceiptCard } from '@/components/track/OrderReceiptCard'
 import { TrackActions } from '@/components/track/TrackActions'
-import { CART_KEY } from '@/lib/use-cart'
+import { spendCart } from '@/lib/checkout/placed-order'
 import { PurchasePixel } from '@/components/marketing/PurchasePixel'
 import { AFTER_PAYMENT_PATH } from '@/lib/post-order-nav'
 import { PushToggleButton } from '@/components/pwa/PushToggleButton'
@@ -44,12 +43,12 @@ export default function TrackOrderPage() {
   const orderId = typeof params.id === 'string' ? params.id : ''
   const { order, notFound, loading, refreshing, updatedAt, refresh } = useTrackOrder(orderId)
 
-  // Reaching the tracking page means the order was placed, so the saved /order cart is spent,
-  // and so is any voucher chosen for it.
+  // Stripe only sends a customer here with ?session_id=… once they have paid, so the cart and
+  // any voucher chosen for it are spent. Looking up an older order leaves the basket alone.
   useEffect(() => {
-    forgetStoredVoucher()
+    if (!new URLSearchParams(window.location.search).get('session_id')) return
     try {
-      window.sessionStorage.removeItem(CART_KEY)
+      spendCart(window.sessionStorage)
     } catch {
       /* storage unavailable */
     }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { readBody, refuse, voucherAdminRoute } from '@/lib/vouchers/admin-route'
 import { findCustomers } from '@/lib/vouchers/inspect-server'
 import { isSegment } from '@/lib/vouchers/issuing'
-import { countSegment, whoOptedIn } from '@/lib/vouchers/issuing-server'
+import { countSegment, emailChoices } from '@/lib/vouchers/issuing-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +18,6 @@ export const POST = voucherAdminRoute(async ({ request }) => {
   const { q } = await readBody(request)
   if (typeof q !== 'string' || q.trim().length < 3) return refuse(400, 'Enter at least 3 characters.')
   const customers = (await findCustomers(q)).slice(0, 20)
-  const optedIn = await whoOptedIn(customers.map((c) => c.user_id))
-  return NextResponse.json({ customers: customers.map((c) => ({ ...c, email_opt_in: optedIn.has(c.user_id) })) })
+  const { optedIn, unsubscribed } = await emailChoices(customers.map((c) => c.user_id))
+  return NextResponse.json({ customers: customers.map((c) => ({ ...c, email_opt_in: optedIn.has(c.user_id), email_unsubscribed: unsubscribed.has(c.user_id) })) })
 })

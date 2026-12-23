@@ -1,5 +1,16 @@
 STATUS: IN PROGRESS
 
+## Six live-testing bugs fixed (2026-12-23), committed locally, not pushed
+- **New migration `supabase/migrations/20270104000000_voucher_targeted_email.sql`**, applied to local only. Apply it to prod before deploying this code: the dispatcher writes the new `voucher_email_logs.error` column.
+- Kitchen and dispatch: tickets show the deal's saved name from `orders.applied_deals` through `orderTicket` in `lib/orders/ticket-model.ts`. Older orders fall back to the line's own name, then to "Deal".
+- Cart badge: counts basket lines by quantity (a deal is 1), not the pieces inside deals. `lib/checkout/placed-order.ts` remembers the order sent to Stripe and empties the cart once it is paid, even if the confirmation page was never reached. The cart is per tab (`sessionStorage`), as before. `/api/checkout` now also returns `orderId`.
+- Loyalty: `/admin/loyalty` wrote only a history row, never `profiles.loyalty_points`. Both admin routes now use `lib/loyalty/adjust-points.ts`, and the list shows the real balance. Customer pages read it again on focus. Earlier adjustments that never reached a balance were not backfilled.
+- Voucher email: one customer chosen by staff is emailed by default, opted in or not, unless they unsubscribed. Groups still need opt-in. Every send ends in a success or error message, with the mail service's reason.
+- Refunds: a full refund, or partial refunds that add up to the full amount, gives the voucher back once. A smaller refund does not. Not covered: refunds made in the Stripe dashboard, and refunds made before this change.
+- Logo: a dark box drawn in SVG sits behind it on the booklet preview, A5, A4 and both voucher emails.
+- Checks: tsc 0, vitest 2911/2911 (without `.claude/worktrees`), all eight `supabase/tests/*.sql`, next build 0. eslint 0 except one error in `app/admin/loyalty/page.tsx` that was there before. Playwright at 1440, 768 and 375: admin-vouchers, vouchers, track, checkout, account, kitchen-acceptance, checkout-confirm and admin-kitchen-responsive pass. Not tested: a real email, a real Stripe refund, or paper.
+- Build trap: empty files with code fragments for names keep appearing in the project root. One with a `}` in its extension breaks `next build` in `globals.css`. Delete that file.
+
 ## Voucher print: logo on a dark box (2026-12-23), committed as `0565571d`
 - `components/admin/vouchers/voucher-print.css`: the shop's logo is partly white and vanished on the white box. The box is now `#111`, like the site and emails, and a wide logo prints up to 40mm wide instead of 22mm.
 - Checks: tsc 0, eslint 0, next build 0, voucher unit tests 268/268, print and booklet Playwright tests at all three widths, with a stand-in logo. Not printed on paper.

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import type { Booklet } from '@/lib/vouchers/booklet'
 import type { Campaign } from '@/lib/vouchers/campaign'
 import type { BatchSummary, IssueRequest } from '@/lib/vouchers/issuing'
+import { sendNotice } from '@/lib/vouchers/send-notice'
 import { BatchHistory } from './BatchHistory'
 import { IssueWizard } from './IssueWizard'
 import { api, messageOf } from './shared'
@@ -12,7 +13,7 @@ import { api, messageOf } from './shared'
 export interface Sending { batchId: string; name: string; sent: number; failed: number }
 /** What an "Issue" button chose. A new request starts the form again. */
 export interface IssueFor { source: IssueRequest['source']; request: number }
-interface SendAnswer { run: string; taken: number; sent: number; failed: number; dryRun: boolean; batch: BatchSummary }
+interface SendAnswer { run: string; taken: number; sent: number; failed: number; dryRun: boolean; error?: string; batch: BatchSummary }
 
 export function IssueTab({ campaigns, booklets, issueFor, onIssued, canDelete, deletions, onDeleted }: {
   campaigns: Campaign[] | null
@@ -26,7 +27,7 @@ export function IssueTab({ campaigns, booklets, issueFor, onIssued, canDelete, d
 }) {
   const [batches, setBatches] = useState<BatchSummary[] | null>(null)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [sending, setSending] = useState<Sending | null>(null)
   const gone = useRef(false)
 
@@ -51,29 +52,32 @@ export function IssueTab({ campaigns, booklets, issueFor, onIssued, canDelete, d
   async function send(batch: BatchSummary) {
     const total: Sending = { batchId: batch.id, name: batch.batch_name, sent: 0, failed: 0 }
     setSending({ ...total })
-    setNotice('')
+    setNotice(null)
+    // Said twice: a message that pops up now, and one that stays by the batch list.
+    const tell = (ok: boolean, text: string) => { setNotice({ ok, text }); if (ok) toast.success(text); else toast.error(text) }
     try {
+      let failure: string | undefined
       let run: string | undefined
       while (!gone.current) {
         const answer = await api<SendAnswer>(`batches/${batch.id}/send`, 'POST', { run })
         run = answer.run
         total.sent += answer.sent
         total.failed += answer.failed
+        failure = answer.error ?? failure
         replace(answer.batch)
         setSending({ ...total })
         if (answer.dryRun) {
-          setNotice('Email is not set up on this server, so nothing was sent. The vouchers are in the customers’ wallets and the emails stay unsent.')
+          tell(false, 'Email is not set up on this server, so nothing was sent. The vouchers are in the customers’ wallets and the emails stay unsent.')
           return
         }
         if (answer.taken === 0) {
-          if (total.sent) toast.success(`${total.sent.toLocaleString('en-GB')} sent`)
-          if (total.failed) setNotice(`${total.failed.toLocaleString('en-GB')} could not be sent. Use “Resume emails” to try them again.`)
-          else if (!total.sent) setNotice('Nothing can be sent right now. Customers who opted out and vouchers that are revoked, used or expired are skipped, and an email with no answer from the mail service is retried after 5 minutes.')
+          const { ok, text } = sendNotice({ ...total, error: failure }, answer.batch)
+          tell(ok, text)
           return
         }
       }
     } catch (err) {
-      setNotice(`Sending stopped: ${messageOf(err)} Nobody is emailed twice, so it is safe to resume.`)
+      tell(false, `Sending stopped: ${messageOf(err)} Nobody is emailed twice, so it is safe to resume.`)
       void load()
     } finally {
       setSending(null)

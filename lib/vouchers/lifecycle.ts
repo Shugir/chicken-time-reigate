@@ -52,6 +52,16 @@ export async function ordersWithVoucher(orderIds: string[]): Promise<Set<string>
 }
 
 /**
+ * After a refund: gives the voucher back once the whole order has been refunded, and not
+ * before. Safe to repeat. Never throws, because the money has already gone back.
+ */
+export async function reinstateVoucherOnFullRefund(orderId: string): Promise<void> {
+  const { data, error } = await supabaseAdmin.from('orders').select('refund_status').eq('id', orderId).maybeSingle()
+  if (error) console.error('Voucher reinstate skipped', orderId, error)
+  if (data?.refund_status === 'full') await reinstateVoucherOnCancel(orderId, true)
+}
+
+/**
  * The shop cancelled the order: give the voucher back unless staff opted out. Returns
  * whether one was given back. Never throws, because the cancellation has already happened.
  */

@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server'
 type Row = Record<string, unknown>
 let orders: Row[]
 let refunds: Row[]
+let voucher: { state: string; uses_count: number }
 let perms: { email: string; userId?: string; role: string; permissions: string[]; isOwner: boolean } | null
 const stripeRefund = vi.fn()
 const stripePayment = vi.fn()
@@ -63,6 +64,12 @@ function rpc(fn: string, a: Row) {
     order.refund_status = done === 0 ? null : done >= Math.round(Number(order.total_amount) * 100) ? 'full' : 'partial'
     return Promise.resolve({ data: row, error: null })
   }
+  if (fn === 'reinstate_voucher') {
+    // As in SQL: a voucher already given back is not given back twice.
+    const given = voucher.state === 'redeemed'
+    if (given) { voucher.state = 'refunded'; voucher.uses_count-- }
+    return Promise.resolve({ data: given ? { id: 'vr1' } : null, error: null })
+  }
   throw new Error(`unexpected rpc ${fn}`)
 }
 
@@ -93,6 +100,7 @@ beforeEach(() => {
     stripe_payment_intent_id: 'pi_1', stripe_session_id: 'cs_1', order_items: items,
   }]
   refunds = []
+  voucher = { state: 'redeemed', uses_count: 1 }
   perms = { email: 'manager@x', userId: 'u-1', role: 'staff', permissions: ['Refunds'], isOwner: false }
   stripeRefund.mockReset().mockImplementation(async (_pi: string, amount: number) => ({ id: `re_${amount}`, status: 'succeeded' }))
   stripePayment.mockReset().mockResolvedValue({ status: 'succeeded', receivedPence: 1600, refundablePence: 1600 })
@@ -167,6 +175,36 @@ describe('POST /api/admin/refunds', () => {
     stripeRefund.mockResolvedValueOnce({ id: 're_x', status: 'failed' })
     expect((await post({ type: 'full' })).status).toBe(502)
     expect(takeBack).not.toHaveBeenCalled()
+  })
+
+  it('a full refund gives the voucher back, once, however often it is asked', async () => {
+    const again = { type: 'full', idempotency_key: 'same-key-12345' }
+    await post(again)
+    expect(voucher).toEqual({ state: 'refunded', uses_count: 0 })
+    await post(again)
+    await post({ type: 'full' })
+    expect(voucher.uses_count).toBe(0)
+  })
+
+  it('a partial refund keeps the voucher used, until the parts add up to the whole order', async () => {
+    await post({ type: 'custom', amount_pence: 600 })
+    expect(voucher).toEqual({ state: 'redeemed', uses_count: 1 })
+    await post({ type: 'custom', amount_pence: 1000 })
+    expect(voucher.state).toBe('refunded')
+  })
+
+  it('a replay finishes giving the voucher back if the first try was cut short', async () => {
+    const again = { type: 'full', idempotency_key: 'same-key-12345' }
+    await post(again)
+    voucher = { state: 'redeemed', uses_count: 1 }
+    expect((await (await post(again)).json()).replayed).toBe(true)
+    expect(voucher.uses_count).toBe(0)
+  })
+
+  it('no money back, no voucher back', async () => {
+    stripeRefund.mockResolvedValue({ id: 're_x', status: 'failed' })
+    await post({ type: 'full' })
+    expect(voucher.state).toBe('redeemed')
   })
 
   it('a definite Stripe decline frees the balance', async () => {

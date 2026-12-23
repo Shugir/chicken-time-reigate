@@ -84,6 +84,7 @@ begin
   perform set_marketing_opt_in(jane, true, 'admin');
   perform issue_voucher_batch(b2, 'jane', 'single_customer', null, null, k, jsonb_build_array(pg_temp.offer(c1), pg_temp.offer(c2)), pg_temp.codes(2), p_user_id => jane, p_email => true);
   assert (select count(*) from voucher_email_logs where batch_id = b2 and booklet_group_id is not null) = 1, 'one email for the whole booklet';
+  perform set_marketing_opt_in(omar, false, 'unsubscribe_link');
   perform pg_temp.expect_error(format('select issue_voucher_batch(gen_random_uuid(), ''x'', ''single_customer'', null, null, %L, %L, pg_temp.codes(2), p_user_id => %L, p_email => true)',
     k, jsonb_build_array(pg_temp.offer(c1), pg_temp.offer(c2)), omar), 'VA005');
 

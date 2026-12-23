@@ -10,13 +10,13 @@ export async function countSegment(segment: Segment): Promise<{ customers: numbe
   return data as { customers: number; emailable: number }
 }
 
-/** Which of these customers agreed to marketing email. */
-export async function whoOptedIn(userIds: string[]): Promise<Set<string>> {
+/** What these customers chose about marketing email. Somebody who never chose is in neither list. */
+export async function emailChoices(userIds: string[]): Promise<{ optedIn: Set<string>; unsubscribed: Set<string> }> {
   const { data, error } = await supabaseAdmin
-    .from('customer_marketing_preferences').select('user_id').in('user_id', userIds)
-    .eq('marketing_email_opt_in', true).is('marketing_unsubscribed_at', null)
+    .from('customer_marketing_preferences').select('user_id, marketing_email_opt_in, marketing_unsubscribed_at').in('user_id', userIds)
   if (error) throw error
-  return new Set((data ?? []).map((row) => row.user_id as string))
+  const ids = (keep: (row: NonNullable<typeof data>[number]) => boolean) => new Set((data ?? []).filter(keep).map((row) => row.user_id as string))
+  return { optedIn: ids((r) => r.marketing_email_opt_in && !r.marketing_unsubscribed_at), unsubscribed: ids((r) => !!r.marketing_unsubscribed_at) }
 }
 
 export async function loadBatches(id?: string): Promise<BatchSummary[]> {
@@ -87,6 +87,9 @@ export async function issueBatch(
     })
     if (!error) return { ok: true, batchId: request.id }
     if (booklet && error.code === 'VA004') return { ok: false, status: 409, error: 'One of the campaigns in that booklet is switched off.' }
+    if (target.type === 'customer' && error.code === 'VA005') {
+      return { ok: false, status: 422, error: 'This customer has unsubscribed from voucher emails. Add the voucher to their wallet without an email instead.' }
+    }
     if (REFUSALS[error.code]) return { ok: false, ...REFUSALS[error.code] }
     // The segment outgrew the codes, or a code (or this very request) already exists: go again.
     if (error.code !== 'VA001' && error.code !== '23505') throw error

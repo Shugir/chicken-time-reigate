@@ -21,6 +21,8 @@ export interface DispatchResult {
   failed: number
   /** No mail key is set here: the emails went to the server log and stay unsent. */
   dryRun: boolean
+  /** Why the last failed one failed. */
+  error?: string
 }
 
 interface LogRow { id: string; user_id: string; recipient_email: string; first_attempt_at: string; last_attempt_at: string }
@@ -59,8 +61,8 @@ export async function dispatchBatchEmails(batchId: string, runStartedAt: string,
   }
   // This attempt certainly sent nothing, so the row is free to try again at any time. Unless
   // an earlier attempt may have: then it keeps its 'sending' state and its original deadline.
-  const release = async (log: LogRow, status: 'queued' | 'failed') => {
-    if (log.first_attempt_at === log.last_attempt_at) await settle(log, { status, first_attempt_at: null })
+  const release = async (log: LogRow, status: 'queued' | 'failed', error: string | null = null) => {
+    if (log.first_attempt_at === log.last_attempt_at) await settle(log, { status, first_attempt_at: null, error })
   }
   if (vouchers.error || customers.error) {
     for (const log of logs) await release(log, 'queued')
@@ -76,7 +78,8 @@ export async function dispatchBatchEmails(batchId: string, runStartedAt: string,
     const held = issued.filter((v) => v.assigned_user_id === log.user_id && v.status === 'active')
       .sort((a, b) => (a.slot_order ?? 0) - (b.slot_order ?? 0))
     if (held.length === 0) {
-      await release(log, 'failed')
+      result.error = 'The voucher is no longer active.'
+      await release(log, 'failed', result.error)
       result.failed++
       continue
     }
@@ -95,13 +98,14 @@ export async function dispatchBatchEmails(batchId: string, runStartedAt: string,
         }, key)
 
     if (outcome.ok) {
-      await settle(log, { status: 'sent', sent_at: new Date().toISOString(), provider_message_id: outcome.id })
+      await settle(log, { status: 'sent', sent_at: new Date().toISOString(), provider_message_id: outcome.id, error: null })
       result.sent++
     } else if (outcome.dryRun) {
       await release(log, 'queued')
       result.dryRun = true
     } else if (!outcome.uncertain) {
-      await release(log, 'failed')
+      if (outcome.error) result.error = outcome.error
+      await release(log, 'failed', outcome.error)
       result.failed++
     }
   }
