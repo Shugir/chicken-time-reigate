@@ -7,9 +7,13 @@ import { toCsv } from './csv'
 
 export const dynamic = 'force-dynamic'
 
+/** The search text, without a leading # or the characters that mean something in a filter. */
+const searchText = (sp: URLSearchParams) =>
+  (sp.get('q')?.trim() ?? '').replace(/^#/, '').replace(/[%_(),*\\]/g, '')
+const FULL_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
 function buildQuery(sp: URLSearchParams) {
-  const q          = sp.get('q')?.trim() ?? ''
-  const safeQ      = q.replace(/[%_(),]/g, '')
+  const safeQ      = searchText(sp)
   const driverId   = sp.get('driver_id')?.trim() ?? ''
   const statuses   = sp.get('status')?.trim() ?? ''
   const dateFrom   = sp.get('date_from')?.trim() ?? ''
@@ -28,11 +32,11 @@ function buildQuery(sp: URLSearchParams) {
     `)
     .order('created_at', { ascending: false })
 
-  if (q) {
+  if (safeQ) {
     query = query.or(
       `customer_name.ilike.%${safeQ}%,customer_phone.ilike.%${safeQ}%,` +
       `customer_email.ilike.%${safeQ}%,delivery_postcode.ilike.%${safeQ}%,` +
-      `id.ilike.%${safeQ}%`
+      `short_ref.ilike.%${safeQ}%` + (FULL_ID.test(safeQ) ? `,id.eq.${safeQ}` : '')
     )
   }
   if (driverId) query = query.eq('driver_id', driverId)
@@ -75,7 +79,7 @@ function normalise(raw: Record<string, unknown>[]): AdminReceiptOrder[] {
 
 /** Completed refunds matching the search (order ref / customer) and date range. */
 function buildRefundQuery(sp: URLSearchParams, fields: string) {
-  const safeQ    = (sp.get('q')?.trim() ?? '').replace(/^#/, '').replace(/[%_(),*\\]/g, '')
+  const safeQ    = searchText(sp)
   const dateFrom = sp.get('date_from')?.trim() ?? ''
   const dateTo   = sp.get('date_to')?.trim() ?? ''
   let query = supabaseAdmin.from('refunds').select(fields).eq('status', 'succeeded')

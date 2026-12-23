@@ -11,6 +11,7 @@ const ROWS = [
     drivers: { name: 'Shugir' }, order_items: [],
   },
 ]
+let calls: unknown[][] = []
 
 /**
  * orders has two foreign keys to drivers (driver_id, refused_by_driver_id), so PostgREST
@@ -20,7 +21,7 @@ function query() {
   let selected = ''
   const q = {
     select: (cols: string) => { selected = cols; return q },
-    order: () => q, or: () => q, eq: () => q, in: () => q, gte: () => q, lte: () => q,
+    order: () => q, or: (...a: unknown[]) => { calls.push(['or', ...a]); return q }, eq: () => q, in: () => q, gte: () => q, lte: () => q,
     range: () => q, limit: () => q,
     then: (resolve: (v: unknown) => unknown) => {
       const ambiguous = /\bdrivers\s*\(/.test(selected)
@@ -57,6 +58,27 @@ describe('GET /api/admin/receipts', () => {
     const res = await GET(new NextRequest('http://x/api/admin/receipts?format=csv'))
     expect(res.status).toBe(200)
     expect(await res.text()).toContain('#E470A1')
+  })
+
+  const searched = async (q: string) => {
+    calls = []
+    await GET(new NextRequest(`http://x/api/admin/receipts?q=${encodeURIComponent(q)}`))
+    return calls.find(([name]) => name === 'or')?.[1] as string | undefined
+  }
+
+  // orders.id is a uuid, which Postgres will not match as text: that failed every search.
+  it('searches the order reference as staff see it, with or without the #', async () => {
+    for (const q of ['#c4b8c7', 'C4B8C7']) {
+      const filter = await searched(q)
+      expect(filter?.toUpperCase()).toContain('SHORT_REF.ILIKE.%C4B8C7%')
+      expect(filter).not.toMatch(/(^|,)id\./)
+    }
+    expect(await searched('#')).toBeUndefined()
+  })
+
+  it('finds an order by its full id', async () => {
+    const id = '1a98c70f-96ec-4c94-a2af-bff5b84abaa5'
+    expect(await searched(id)).toContain(`,id.eq.${id}`)
   })
 
   it('needs the Receipts permission', async () => {
