@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { validateMenuItemInput } from '@/lib/menu-item-input'
+import { syncGoogleMenuAfterSave } from '@/lib/seo/google-food-menu-server'
 
 // Categorized modifier columns (see 20260921a_menu_item_modifier_categories.sql)
 const MODIFIER_LISTS = [
@@ -59,5 +60,6 @@ export async function POST(request: NextRequest) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  syncGoogleMenuAfterSave()
   return NextResponse.json(data, { status: 201 })
 }

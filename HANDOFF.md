@@ -7,6 +7,13 @@ STATUS: IN PROGRESS
 - One temporary run, not kept, on the real routes and local database as a manager, an admin and an owner. Its accounts and data were removed.
 - `AdminRootGuard` was in the shared admin layout, so staff who are not owners and lack `MenuManager` got "Access Denied" on every admin page. It now guards `/admin` only. Dispatch, receipts, deal categories and deal sections had relied on it and have their own check now, and `/admin/redirect` knows every page permission. Each new admin page needs its own check: `lib/admin/entry-access.test.ts` fails without one.
 
+## Google Business Profile menu sync (2026-12-23), pushed, switched off until the keys are set
+- Saving a menu item, category or Price Booster replaces the profile's own menu through `PATCH mybusiness.googleapis.com/v4/{location}/foodMenus`. `/api/cron/google-menu` (daily, `vercel.json`) catches up by-day boosts and failed pushes. Sold-out items and hidden categories are left out; an empty menu is never sent.
+- Off until these are set in Vercel production: `GOOGLE_BUSINESS_CLIENT_ID`, `GOOGLE_BUSINESS_CLIENT_SECRET`, `GOOGLE_BUSINESS_REFRESH_TOKEN`, `GOOGLE_BUSINESS_LOCATION` (`accounts/N/locations/N`), `CRON_SECRET`.
+- Blocked on Google: API access needs a profile verified for 60 days, and the owner verified a few days before 2026-12-23. Request not sent. Cloud project `chicken-time-menu-sync` (number 595548627013) exists. Form: https://support.google.com/business/workflow/16726127. Never run against the real API.
+- The profile's own menu holds 21 hand-entered items; the owner wants no more manual entry. The first sync replaces them.
+- Code: `lib/seo/google-food-menu.ts`, `lib/seo/google-food-menu-server.ts`.
+
 ## Combined master: vouchers, checkout pricing and customer write locks (2026-12-23), local only, not pushed
 - Merged `claude/vigilant-elbakyan-9ca8e1` (which contains `claude/wizardly-boyd-9e7f13`) and `claude/nice-meninsky-88bbb7` into master.
 - Prod needs seven migrations, in filename order, before this code is deployed: the list is in the pre-go-live checklist in the vouchers spec.

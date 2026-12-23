@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
+import { syncGoogleMenuAfterSave } from '@/lib/seo/google-food-menu-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,5 +54,6 @@ export async function POST(request: NextRequest) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  syncGoogleMenuAfterSave()
   return NextResponse.json(data, { status: 201 })
 }
