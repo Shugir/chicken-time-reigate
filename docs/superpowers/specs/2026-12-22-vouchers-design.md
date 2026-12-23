@@ -1,6 +1,6 @@
 # Voucher and Booklet System
 
-Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.js, Supabase, Stripe Checkout). Phases 1 and 2 are built; the remaining phases are listed below.
+Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.js, Supabase, Stripe Checkout). All five phases are built.
 
 ## Requirements
 
@@ -67,7 +67,6 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - **Issuing:** one customer, a segment or a print batch of up to 5,000. The browser picks the batch id, so a repeated request makes one batch. Segments count orders by the same rule as "first order only", and leave out staff and unconfirmed accounts.
 - **Email:** 20 per request with a 600ms gap; the page calls again until none are left. Each recipient is locked before sending, and Resend gets the log row's id as its idempotency key. An email with no clear answer is retried only within 23 hours, while Resend still recognises the key; after that it stays unconfirmed, because a missed email is better than a second one. Without a mail key nothing is marked as sent.
 - **Inspector:** lookup by code, name, email or UK phone. +7 days on an expired code counts from today. Revoking is final.
-- **For Phase 5:** `issue_voucher_batch` already takes several offers per person and a booklet id; `checkIssueRequest` and the first wizard step are where a booklet becomes a second source.
 - Marketing consent was not covered here; Phase 4.5 adds it.
 
 ## Built in Phase 4.5: marketing consent and unsubscribe
@@ -78,11 +77,15 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 - **Signing key:** `UNSUBSCRIBE_SECRET` if set, otherwise the Supabase service-role key. Links signed with either still work after the secret is added. Changing the key in use breaks links already sent.
 - **Email rule:** staff-issued voucher emails go only to people who opted in, for one customer as well as for a group. It is checked when the batch is made and again just before each send. Everyone in the group still gets the voucher in their wallet. A group email with nobody opted in is refused.
 - **Welcome voucher email:** sent on sign-up whether or not the box was ticked, with the unsubscribe link. Get this checked against PECR before go-live.
-- **For Phase 5:** send booklet emails through `sendPromotion` in `lib/email.ts`, which adds the headers and the footer link.
 
-## Remaining phases
-
-5. **Booklets**, print layouts and analytics.
+## Built in Phase 5: booklets, print and analytics
+- `supabase/migrations/20270102000000_voucher_booklets.sql`: slot labels, `save_voucher_booklet`, `voucher_batch_print`, `voucher_analytics`, and booklet support in the batch functions. Service-role only.
+- **Booklets:** two to four campaigns, each with a label, a start day and a length. An issued voucher keeps the label, offer and dates it was issued with. The cover (title, colour, terms) is read live, so editing it shows if an old batch is printed again. An issued booklet can be switched off but not deleted.
+- **Issuing:** one code per voucher, joined by `booklet_group_id`. A booklet with a switched-off campaign cannot be issued. A print batch is limited to 5,000 codes, so 1,250 booklets of four.
+- **Email:** one email per customer with every voucher in it, under the same consent, idempotency and unsubscribe rules as Phase 4.5.
+- **Print page:** `/admin/vouchers/print/{batch}`, for booklets and for single-campaign print batches (four strips to a sheet). Codes that are used, claimed, expired or revoked are left out, and the page says how many.
+- **Print CSS:** `components/admin/vouchers/voucher-print.css`. `globals.css` sets the page to the 80mm till roll and clears every background when printing; the voucher rules undo that only where a `.voucher-print` element is on the page. Sizes are multiples of `--mm`, so the builder preview is an exact miniature.
+- **Analytics:** committed vouchers on paid orders only, by the day the order was placed, after discounts and refunds. ROI is revenue divided by discount given. "Rate" is the share of codes issued in the period that have been used, while "Redeemed" counts redemptions in the period, so the two need not divide into each other. Vouchers added to a wallet without an email count under the email channels, because a batch does not record a separate channel for them.
 
 ## Decisions (approved 2026-12-22)
 
@@ -95,7 +98,7 @@ Requirements supplied by the user on 2026-12-22, adapted to this codebase (Next.
 
 ### Checklist, in this order
 
-1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`, then `20261230000000_marketing_consent.sql`.
+1. Apply the production migrations: `20261227000000_vouchers.sql`, then `20261228000000_voucher_checkout.sql`, then `20261229000000_voucher_admin.sql`, then `20261230000000_marketing_consent.sql`, then `20270102000000_voucher_booklets.sql`.
 2. Subscribe the production Stripe webhook endpoint to `checkout.session.expired`, alongside `checkout.session.completed`. Without it, an abandoned voucher stays held until its 35 minutes lapse.
 3. Deploy the code.
 4. Pay for one voucher order and abandon another in Stripe test mode, with webhooks delivered to the app. Real webhook delivery has not been tested yet.

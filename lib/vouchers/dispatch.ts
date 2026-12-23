@@ -6,7 +6,9 @@
 // key in case its first answer never reached us.
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { sendVoucherEmail } from '@/lib/email'
+import { sendBookletEmail, sendVoucherEmail } from '@/lib/email'
+import { toStrip, type BookletCover } from './booklet'
+import type { CampaignInput } from './campaign'
 
 const CHUNK = 20
 /** Under two a second, inside the mail provider's limit with room for order emails. */
@@ -25,8 +27,14 @@ interface LogRow { id: string; user_id: string; recipient_email: string; first_a
 interface VoucherRow {
   code: string
   assigned_user_id: string
+  status: string
+  valid_from: string
   expires_at: string
-  voucher_campaigns: { customer_title: string; customer_subtitle: string | null; min_order_pence: number }
+  slot_order: number | null
+  slot_label: string | null
+  voucher_campaigns: CampaignInput
+  /** Only a booklet batch has one. */
+  voucher_batches: { voucher_booklets: BookletCover | null }
 }
 
 export async function dispatchBatchEmails(batchId: string, runStartedAt: string, gapMs = GAP_MS): Promise<DispatchResult> {
@@ -39,7 +47,7 @@ export async function dispatchBatchEmails(batchId: string, runStartedAt: string,
   const userIds = logs.map((l) => l.user_id)
   const [vouchers, customers] = await Promise.all([
     supabaseAdmin.from('vouchers')
-      .select('code, assigned_user_id, expires_at, voucher_campaigns(customer_title, customer_subtitle, min_order_pence)')
+      .select('code, assigned_user_id, status, valid_from, expires_at, slot_order, slot_label, voucher_campaigns(*), voucher_batches(voucher_booklets(title, subtitle, headline_savings_text, theme_key, footer_terms))')
       .eq('batch_id', batchId).in('assigned_user_id', userIds),
     supabaseAdmin.rpc('voucher_find_customers', { p_ids: userIds }),
   ])
@@ -58,23 +66,33 @@ export async function dispatchBatchEmails(batchId: string, runStartedAt: string,
     for (const log of logs) await release(log, 'queued')
     throw vouchers.error ?? customers.error
   }
-  const voucherOf = new Map((vouchers.data as unknown as VoucherRow[]).map((v) => [v.assigned_user_id, v]))
+  const issued = vouchers.data as unknown as VoucherRow[]
   const nameOf = new Map((customers.data as { user_id: string; full_name: string | null }[]).map((c) => [c.user_id, c.full_name]))
 
   for (const [i, log] of logs.entries()) {
     if (i > 0 && !result.dryRun) await new Promise((resolve) => setTimeout(resolve, gapMs))
     result.taken++
-    const voucher = voucherOf.get(log.user_id)
-    if (!voucher) {
+    // One email per customer, however many vouchers they hold. Any switched off since are left out.
+    const held = issued.filter((v) => v.assigned_user_id === log.user_id && v.status === 'active')
+      .sort((a, b) => (a.slot_order ?? 0) - (b.slot_order ?? 0))
+    if (held.length === 0) {
       await release(log, 'failed')
       result.failed++
       continue
     }
+    const [voucher] = held
     const campaign = voucher.voucher_campaigns
-    const outcome = await sendVoucherEmail(log.recipient_email, {
-      userId: log.user_id, name: nameOf.get(log.user_id) ?? null, code: voucher.code, title: campaign.customer_title,
-      subtitle: campaign.customer_subtitle, minOrderPence: campaign.min_order_pence, expiresAt: voucher.expires_at,
-    }, `voucher-email/${log.id}`)
+    const cover = voucher.voucher_batches.voucher_booklets
+    const to = { userId: log.user_id, name: nameOf.get(log.user_id) ?? null }
+    const key = `voucher-email/${log.id}`
+    const outcome = cover
+      ? await sendBookletEmail(log.recipient_email, {
+          ...to, cover, strips: held.map((v) => toStrip(v.voucher_campaigns, { code: v.code, label: v.slot_label, validFrom: v.valid_from, expiresAt: v.expires_at })),
+        }, key)
+      : await sendVoucherEmail(log.recipient_email, {
+          ...to, code: voucher.code, title: campaign.customer_title, subtitle: campaign.customer_subtitle,
+          minOrderPence: campaign.min_order_pence, expiresAt: voucher.expires_at,
+        }, key)
 
     if (outcome.ok) {
       await settle(log, { status: 'sent', sent_at: new Date().toISOString(), provider_message_id: outcome.id })

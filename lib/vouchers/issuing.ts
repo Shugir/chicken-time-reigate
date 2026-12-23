@@ -1,7 +1,7 @@
 // What staff ask for when they issue vouchers: checking the request, and the batch export.
 // Pure and shared by the Issue screen and its API; lib/vouchers/issuing-server.ts does the work.
 
-import { londonDayStartIso, londonToday, isYmd, nextYmd } from '@/lib/reports/periods'
+import { londonToday, isYmd } from '@/lib/reports/periods'
 import { BOM, csvCell } from '@/lib/reports/doc'
 import { isUuid } from './campaign'
 import { formatVoucherCode } from './code'
@@ -22,16 +22,15 @@ export interface IssueRequest {
   /** Chosen by the browser, so sending the same request twice makes one batch. */
   id: string
   name: string
-  /** A booklet becomes a second kind of source. */
-  source: { type: 'campaign'; id: string }
+  source: { type: 'campaign' | 'booklet'; id: string }
   target:
     | { type: 'customer'; userId: string }
     | { type: 'segment'; segment: Segment }
     | { type: 'print'; quantity: number; maxUses: number }
   delivery: Delivery
-  /** London calendar days, both included. */
+  /** London calendar days, both included. A booklet has no last day: each of its vouchers sets its own. */
   validFrom: string
-  validUntil: string
+  validUntil: string | null
 }
 
 const whole = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max
@@ -44,7 +43,8 @@ export function checkIssueRequest(body: Record<string, unknown>, now: Date): { o
   if (!name || name.length > 80) return no('Give the batch a name of up to 80 characters.')
 
   const source = body.source as { type?: unknown; id?: unknown } | null | undefined
-  if (source?.type !== 'campaign' || !isUuid(source.id)) return no('Choose a campaign.')
+  const type = source?.type
+  if ((type !== 'campaign' && type !== 'booklet') || !isUuid(source?.id)) return no('Choose a campaign or a booklet.')
 
   const asked = body.target as Record<string, unknown> | null | undefined
   let target: IssueRequest['target']
@@ -65,25 +65,27 @@ export function checkIssueRequest(body: Record<string, unknown>, now: Date): { o
   if (delivery !== 'wallet' && delivery !== 'email' && delivery !== 'print') return no('Choose how the vouchers are delivered.')
   if ((target.type === 'print') !== (delivery === 'print')) return no('Printed vouchers have no owner, so they cannot go to a wallet or by email.')
 
+  const today = londonToday(now)
+  const lastYear = Number(today.slice(0, 4)) + 2
+  const value: Omit<IssueRequest, 'validFrom' | 'validUntil'> = { id, name, source: { type, id: source.id }, target, delivery }
+  if (type === 'booklet') {
+    if (!isYmd(validFrom)) return no('Enter the first day of the booklet.')
+    if (validFrom < today) return no('The first day is in the past.')
+    if (Number(validFrom.slice(0, 4)) > lastYear) return no('Booklets can start up to two years ahead.')
+    return { ok: true, value: { ...value, validFrom, validUntil: null } }
+  }
   if (!isYmd(validFrom) || !isYmd(validUntil)) return no('Enter the first and last day the vouchers can be used.')
   if (validUntil < validFrom) return no('The last day cannot be before the first.')
-  const today = londonToday(now)
   if (validUntil < today) return no('The last day is in the past.')
-  if (Number(validUntil.slice(0, 4)) > Number(today.slice(0, 4)) + 2) return no('Vouchers can last up to two years.')
-
-  return { ok: true, value: { id, name, source: { type: 'campaign', id: source.id }, target, delivery, validFrom, validUntil } }
+  if (Number(validUntil.slice(0, 4)) > lastYear) return no('Vouchers can last up to two years.')
+  return { ok: true, value: { ...value, validFrom, validUntil } }
 }
-
-/** From the start of the first day to the last second of the last one, on the shop's clock. */
-export const validityWindow = (from: string, until: string) => ({
-  validFrom: londonDayStartIso(from),
-  expiresAt: new Date(Date.parse(londonDayStartIso(nextYmd(until))) - 1000).toISOString(),
-})
 
 export interface BatchSummary {
   id: string
   batch_name: string
   issuance_mode: 'signup_auto' | 'single_customer' | 'bulk_segment' | 'anonymous_print'
+  booklet_id: string | null
   offer_name: string
   created_at: string
   issued: number

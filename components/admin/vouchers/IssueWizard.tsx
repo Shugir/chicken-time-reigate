@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { ArrowLeft, ArrowRight, Loader2, Search } from 'lucide-react'
 import { Field, inputClass } from '@/components/admin/settings/settings-ui'
-import { londonToday } from '@/lib/reports/periods'
+import { isYmd, londonToday, ukDate } from '@/lib/reports/periods'
+import { slotDays, type Booklet } from '@/lib/vouchers/booklet'
 import { ruleSummary, type Campaign } from '@/lib/vouchers/campaign'
 import type { VoucherCustomer } from '@/lib/vouchers/inspect'
 import { checkIssueRequest, MAX_PRINT_CODES, SEGMENTS, type BatchSummary, type Delivery, type IssueRequest, type Segment } from '@/lib/vouchers/issuing'
@@ -21,14 +22,15 @@ const TARGETS: { id: TargetType; label: string; hint: string }[] = [
 /** A customer as the search here returns them. */
 type Recipient = VoucherCustomer & { email_opt_in: boolean }
 
-export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
+export function IssueWizard({ campaigns, booklets, startWith, onIssued, busy }: {
   campaigns: Campaign[] | null
-  startWith: string
+  booklets: Booklet[] | null
+  startWith: IssueRequest['source']
   onIssued: (batch: BatchSummary) => void
   busy: boolean
 }) {
-  const [step, setStep] = useState(startWith ? 1 : 0)
-  const [campaignId, setCampaignId] = useState(startWith)
+  const [step, setStep] = useState(startWith.id ? 1 : 0)
+  const [source, setSource] = useState(startWith)
   const [target, setTarget] = useState<TargetType>('customer')
   const [customer, setCustomer] = useState<Recipient | null>(null)
   const [segment, setSegment] = useState<Segment>('all')
@@ -47,7 +49,14 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
   const heading = useRef<HTMLHeadingElement>(null)
 
   const active = campaigns?.filter((c) => c.is_active) ?? []
-  const campaign = active.find((c) => c.id === campaignId)
+  // A booklet can go out only while every campaign in it is on.
+  const ready = booklets?.filter((b) => b.is_active && b.slots.every((s) => active.some((c) => c.id === s.campaign_id))) ?? []
+  const isBooklet = source.type === 'booklet'
+  const campaign = isBooklet ? undefined : active.find((c) => c.id === source.id)
+  const booklet = isBooklet ? ready.find((b) => b.id === source.id) : undefined
+  const offer = campaign?.customer_title ?? booklet?.title
+  const perPerson = booklet?.slots.length ?? 1
+  const maxQuantity = Math.floor(MAX_PRINT_CODES / perPerson)
   const group = count?.segment === segment ? count : null
   const people = group?.customers ?? null
   // Marketing email needs consent, so it is only on offer when somebody here has given it.
@@ -73,15 +82,15 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
 
   const who = target === 'customer' ? (customer?.full_name || customer?.email || '')
     : target === 'segment' ? SEGMENTS.find((s) => s.id === segment)!.label : 'Print'
-  const suggestedName = campaign ? `${campaign.name} – ${who}`.slice(0, 80) : ''
+  const suggestedName = offer ? `${campaign?.name ?? booklet?.title} – ${who}`.slice(0, 80) : ''
 
   function next() {
-    if (step === 0 && !campaign) return setError('Choose a campaign.')
+    if (step === 0 && !offer) return setError(isBooklet ? 'Choose a booklet.' : 'Choose a campaign.')
     if (step === 1) {
       if (target === 'customer' && !customer) return setError('Find and choose a customer.')
       if (target === 'segment' && people === 0) return setError('Nobody is in that group at the moment.')
       if (target === 'print') {
-        if (!/^\d+$/.test(quantity) || Number(quantity) < 1 || Number(quantity) > MAX_PRINT_CODES) return setError(`Enter between 1 and ${MAX_PRINT_CODES.toLocaleString('en-GB')} codes.`)
+        if (!/^\d+$/.test(quantity) || Number(quantity) < 1 || Number(quantity) > maxQuantity) return setError(`Enter between 1 and ${maxQuantity.toLocaleString('en-GB')} ${isBooklet ? 'booklets' : 'codes'}.`)
         if (!/^\d+$/.test(maxUses) || Number(maxUses) < 1 || Number(maxUses) > 1000) return setError('Enter between 1 and 1,000 uses per code.')
       }
     }
@@ -91,11 +100,11 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
   function submit(e: FormEvent) {
     e.preventDefault()
     const form = {
-      name: name.trim() || suggestedName, source: { type: 'campaign', id: campaignId },
+      name: name.trim() || suggestedName, source,
       target: target === 'customer' ? { type: 'customer', userId: customer?.user_id }
         : target === 'segment' ? { type: 'segment', segment }
         : { type: 'print', quantity: Number(quantity), maxUses: Number(maxUses) },
-      delivery: how, validFrom, validUntil,
+      delivery: how, validFrom, validUntil: isBooklet ? null : validUntil,
     }
     const key = JSON.stringify(form)
     if (attempt.current.form !== key) attempt.current = { form: key, id: crypto.randomUUID() }
@@ -125,7 +134,7 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
   const groupSize = !group ? 'Counting customers…' : group.error ?? (
     <><strong className="text-lg tabular-nums text-white">{plural(people ?? 0, 'customer')}</strong> in segment — <strong className="text-lg tabular-nums text-white">{group.emailable.toLocaleString('en-GB')}</strong> opted in for email</>
   )
-  const emailHint = canEmail ? 'A personal email with their code, only to those who opted in.'
+  const emailHint = canEmail ? `A personal email with their ${isBooklet ? 'whole booklet' : 'code'}, only to those who opted in.`
     : target === 'customer' ? 'This customer has not opted in to voucher emails.'
     : group && !group.error ? 'Nobody in this group has opted in to voucher emails.' : 'Available once we know who has opted in.'
   return (
@@ -143,16 +152,34 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
         </h3>
 
         {step === 0 && (
-          campaigns && active.length === 0
-            ? <p className="text-sm text-zinc-400">There are no active campaigns. Create one on the Campaigns tab first.</p>
-            : (
-              <Field id="issue-campaign" label="Campaign" hint={campaign ? ruleSummary(campaign) : 'Only active campaigns are listed.'}>
-                <select id="issue-campaign" className={inputClass} value={campaign ? campaignId : ''} disabled={!campaigns} onChange={(e) => { setCampaignId(e.target.value); setError('') }}>
-                  <option value="">Choose a campaign</option>
-                  {active.map((c) => <option key={c.id} value={c.id}>{c.name} – {c.customer_title}</option>)}
-                </select>
-              </Field>
-            )
+          <>
+            <fieldset className="grid gap-2 sm:grid-cols-2">
+              <legend className="sr-only">Campaign or booklet</legend>
+              <Choice type="radio" name="source" title="Single campaign" hint="One voucher each" checked={!isBooklet} onChange={() => { setSource({ type: 'campaign', id: '' }); setError('') }} />
+              <Choice type="radio" name="source" title="Booklet" hint="Two to four vouchers each, with their own dates" checked={isBooklet} onChange={() => { setSource({ type: 'booklet', id: '' }); setError('') }} />
+            </fieldset>
+            {isBooklet ? (
+              booklets && campaigns && ready.length === 0
+                ? <p className="text-sm text-zinc-400">There are no booklets ready to issue. Create one on the Booklets tab, with every campaign in it switched on.</p>
+                : (
+                  <Field id="issue-booklet" label="Choose the booklet" hint="Only active booklets are listed.">
+                    <select id="issue-booklet" className={inputClass} value={booklet ? source.id : ''} disabled={!booklets || !campaigns} onChange={(e) => { setSource({ type: 'booklet', id: e.target.value }); setError('') }}>
+                      <option value="">Choose a booklet</option>
+                      {ready.map((b) => <option key={b.id} value={b.id}>{b.title} – {plural(b.slots.length, 'voucher')}</option>)}
+                    </select>
+                  </Field>
+                )
+            ) : campaigns && active.length === 0
+              ? <p className="text-sm text-zinc-400">There are no active campaigns. Create one on the Campaigns tab first.</p>
+              : (
+                <Field id="issue-campaign" label="Campaign" hint={campaign ? ruleSummary(campaign) : 'Only active campaigns are listed.'}>
+                  <select id="issue-campaign" className={inputClass} value={campaign ? source.id : ''} disabled={!campaigns} onChange={(e) => { setSource({ type: 'campaign', id: e.target.value }); setError('') }}>
+                    <option value="">Choose a campaign</option>
+                    {active.map((c) => <option key={c.id} value={c.id}>{c.name} – {c.customer_title}</option>)}
+                  </select>
+                </Field>
+              )}
+          </>
         )}
 
         {step === 1 && (
@@ -176,7 +203,7 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
             )}
             {target === 'print' && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field id="issue-quantity" label="How many codes?" hint={`Up to ${MAX_PRINT_CODES.toLocaleString('en-GB')} in a batch.`}>
+                <Field id="issue-quantity" label={isBooklet ? 'How many booklets?' : 'How many codes?'} hint={`Up to ${maxQuantity.toLocaleString('en-GB')} in a batch.${isBooklet ? ` Each has ${perPerson} codes.` : ''}`}>
                   <input id="issue-quantity" inputMode="numeric" className={inputClass} value={quantity} onChange={(e) => setQuantity(e.target.value.trim())} />
                 </Field>
                 <Field id="issue-uses" label="Uses per code" hint="1 for a leaflet, more for a code people share.">
@@ -190,7 +217,7 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
         {step === 2 && (
           <>
             {target === 'print' ? (
-              <p className="text-sm text-zinc-300">Creates {plural(Number(quantity), 'code')}. Download them as a CSV from the batch list below.</p>
+              <p className="text-sm text-zinc-300">Creates {plural(Number(quantity) * perPerson, 'code')}{isBooklet && ` in ${plural(Number(quantity), 'booklet')}`}. Print them on A5 or A4, or download a CSV, from the batch list below.</p>
             ) : (
               <fieldset className="grid gap-2 sm:grid-cols-2">
                 <legend className="sr-only">Delivery</legend>
@@ -206,10 +233,18 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
                 </Field>
               </div>
               <Field id="issue-from" label="First day"><input id="issue-from" type="date" className={inputClass} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></Field>
-              <Field id="issue-until" label="Last day"><input id="issue-until" type="date" className={inputClass} value={validUntil} min={validFrom} onChange={(e) => setValidUntil(e.target.value)} /></Field>
+              {!isBooklet && <Field id="issue-until" label="Last day"><input id="issue-until" type="date" className={inputClass} value={validUntil} min={validFrom} onChange={(e) => setValidUntil(e.target.value)} /></Field>}
             </div>
+            {booklet && isYmd(validFrom) && (
+              <ul aria-label="Voucher dates" className="space-y-1 text-sm tabular-nums text-zinc-300">
+                {booklet.slots.map((s, i) => {
+                  const { from, until } = slotDays(s, validFrom)
+                  return <li key={i}><strong className="text-white">{s.label ?? `Voucher ${i + 1}`}</strong>: {active.find((c) => c.id === s.campaign_id)?.customer_title}, {ukDate(from)} to {ukDate(until)}</li>
+                })}
+              </ul>
+            )}
             <p className="text-sm text-zinc-300">
-              <strong className="text-white">{campaign?.customer_title}</strong> for {target === 'print' ? `${plural(Number(quantity), 'printed code')}, ${plural(Number(maxUses), 'use')} each` : recipients}.
+              <strong className="text-white">{offer}</strong> for {target === 'print' ? `${plural(Number(quantity), isBooklet ? 'printed booklet' : 'printed code')}, ${plural(Number(maxUses), 'use')} per code` : recipients}.
             </p>
           </>
         )}
@@ -230,7 +265,7 @@ export function IssueWizard({ campaigns, startWith, onIssued, busy }: {
       {confirming && (
         <ConfirmDialog danger={false} title={confirming.delivery === 'email' ? 'Issue and email now?' : 'Issue to this group?'}
           confirmLabel={confirming.delivery === 'email' ? 'Issue and email' : 'Issue vouchers'} onConfirm={() => issue(confirming)} onClose={() => setConfirming(null)}>
-          <p><strong className="text-white">{campaign?.customer_title}</strong> goes to {recipients}.</p>
+          <p><strong className="text-white">{offer}</strong> goes to {recipients}.</p>
           {confirming.delivery === 'email' && (
             <p>{target === 'segment' && group && `${group.emailable.toLocaleString('en-GB')} opted in and will be emailed. Everyone else gets it in their wallet only. `}An email cannot be taken back.</p>
           )}

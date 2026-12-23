@@ -1,0 +1,75 @@
+/*
+ * A5 voucher sheets: on screen, in the booklet builder's preview, and on paper.
+ *
+ * Every size is a multiple of --mm. On paper that is a real millimetre; on screen it shrinks
+ * so a page always fits its container, which keeps the preview an exact miniature.
+ */
+.voucher-pages { container-type: inline-size; display: grid; gap: 1rem; justify-items: center; }
+.voucher-page {
+  position: relative; display: grid; overflow: hidden; background: #fff;
+  width: calc(var(--mm) * var(--page-w)); height: calc(var(--mm) * 210);
+  /* Hundreds of sheets: draw only those on screen. */
+  content-visibility: auto; contain-intrinsic-size: 148mm 210mm;
+}
+.voucher-page-a5 { --page-w: 148; --mm: min(1mm, calc(100cqw / 148)); }
+.voucher-page-a4 { --page-w: 297; --mm: min(1mm, calc(100cqw / 297)); grid-template-columns: 1fr 1fr; justify-items: center; }
+
+/* Where to cut an A4 page in two. */
+.voucher-crop { position: absolute; left: 50%; width: 0; height: calc(var(--mm) * 9); border-left: calc(var(--mm) * 0.25) solid #000; }
+.voucher-crop-top { top: 0; }
+.voucher-crop-bottom { bottom: 0; }
+
+.voucher-sheet {
+  display: flex; flex-direction: column; box-sizing: border-box; width: calc(var(--mm) * 148); height: calc(var(--mm) * 210);
+  padding: calc(var(--mm) * 6); color: #111; font-size: calc(var(--mm) * 3); line-height: 1.25; text-align: left;
+}
+.voucher-sheet p, .voucher-sheet h2, .voucher-sheet ol { margin: 0; }
+.voucher-sheet p, .voucher-sheet h2 { overflow-wrap: anywhere; }
+
+.vs-band { display: flex; align-items: center; gap: calc(var(--mm) * 4); min-height: calc(var(--mm) * 28); padding: calc(var(--mm) * 3); color: #fff; background-color: var(--band); border-radius: calc(var(--mm) * 2); }
+.vs-logo { display: grid; place-items: center; flex: none; width: calc(var(--mm) * 24); height: calc(var(--mm) * 22); padding: calc(var(--mm) * 1); background-color: #fff; border-radius: calc(var(--mm) * 1.5); }
+.vs-logo img { max-width: 100%; max-height: calc(var(--mm) * 20); object-fit: contain; }
+.vs-title { font-size: calc(var(--mm) * 6.4); font-weight: 900; line-height: 1.08; }
+.vs-title-long { font-size: calc(var(--mm) * 5); }
+.vs-for { font-weight: 700; }
+.vs-headline { display: inline-block; margin-top: calc(var(--mm) * 1.5) !important; padding: calc(var(--mm) * 0.8) calc(var(--mm) * 2.4); font-size: calc(var(--mm) * 4.4); font-weight: 900; line-height: 1.1; color: var(--band); background-color: #fff; border-radius: calc(var(--mm) * 0.8); }
+
+.vs-strips { flex: 1; display: grid; grid-template-rows: repeat(var(--per), 1fr); min-height: 0; margin-top: calc(var(--mm) * 2.5) !important; padding: 0; list-style: none; }
+.vs-strip { position: relative; display: flex; align-items: center; gap: calc(var(--mm) * 3); min-height: 0; border-top: calc(var(--mm) * 0.35) dashed #444; break-inside: avoid; }
+.vs-strip:last-child { border-bottom: calc(var(--mm) * 0.35) dashed #444; }
+.vs-scissors { position: absolute; left: 0; top: calc(var(--mm) * -2.1); width: calc(var(--mm) * 4.6); height: calc(var(--mm) * 4); padding-right: calc(var(--mm) * 0.6); background-color: #fff; color: #444; }
+.vs-offer { flex: 1; min-width: 0; padding-left: calc(var(--mm) * 1); }
+.vs-value { font-size: calc(var(--mm) * 7.6 * var(--k)); font-weight: 900; line-height: 1; color: var(--band); }
+.vs-badge { display: inline-block; margin-right: calc(var(--mm) * 2); padding: calc(var(--mm) * 0.7) calc(var(--mm) * 1.6); font-size: calc(var(--mm) * 2.7); font-weight: 800; line-height: 1.2; vertical-align: middle; color: #fff; background-color: #111; border-radius: calc(var(--mm) * 0.6); }
+.vs-name { margin-top: calc(var(--mm) * 0.8 * var(--k)) !important; font-size: calc(var(--mm) * 3.4 * var(--k)); font-weight: 700; line-height: 1.15; }
+.vs-dates { margin-top: calc(var(--mm) * 0.6 * var(--k)) !important; font-size: calc(var(--mm) * 3 * var(--k)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.vs-rules { font-size: calc(var(--mm) * 2.6 * var(--k)); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.vs-code { margin-top: calc(var(--mm) * 0.8 * var(--k)) !important; font: 800 calc(var(--mm) * 6.4) / 1.1 ui-monospace, Consolas, 'Courier New', monospace; white-space: nowrap; }
+/* 26mm of code inside 3mm of white on every side. */
+.vs-qr { flex: none; width: calc(var(--mm) * 32); text-align: center; background-color: #fff; }
+.vs-qr svg { display: block; width: 100%; height: calc(var(--mm) * 32); }
+.vs-qr p { margin-top: calc(var(--mm) * -1.2); font-size: calc(var(--mm) * 2.7); font-weight: 700; line-height: 1; }
+
+.vs-foot { margin-top: calc(var(--mm) * 2); font-size: calc(var(--mm) * 2.2); line-height: 1.25; text-align: center; color: #333; }
+.vs-foot strong { color: #111; }
+
+@page voucher-a5 { size: A5 portrait; margin: 0; }
+@page voucher-a4 { size: A4 landscape; margin: 0; }
+
+@media print {
+  /* Only the sheets, in normal flow. globals.css sets the page up for the 80mm till roll and
+     strips every background, so both are put back here. */
+  html:has(.voucher-print), body:has(.voucher-print) { width: auto !important; }
+  body:has(.voucher-print) *:not(:has(.voucher-print), .voucher-print, .voucher-print *) { display: none !important; }
+  body :has(.voucher-print) { display: block !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+
+  .voucher-print, .voucher-print * { visibility: visible !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .voucher-print .voucher-pages { display: block !important; container-type: normal; }
+  .voucher-print .voucher-page { --mm: 1mm; content-visibility: visible; break-inside: avoid; page-break-after: always; break-after: page; }
+  .voucher-print .voucher-page:last-child { page-break-after: auto; break-after: auto; }
+  .voucher-print .voucher-page-a5 { page: voucher-a5; }
+  .voucher-print .voucher-page-a4 { page: voucher-a4; }
+  .voucher-print .vs-band { background-color: var(--band) !important; }
+  .voucher-print .vs-badge { background-color: #111 !important; }
+  .voucher-print :is(.vs-logo, .vs-headline, .vs-scissors, .vs-qr) { background-color: #fff !important; }
+}

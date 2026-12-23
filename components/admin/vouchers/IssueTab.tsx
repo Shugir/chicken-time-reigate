@@ -2,19 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
+import type { Booklet } from '@/lib/vouchers/booklet'
 import type { Campaign } from '@/lib/vouchers/campaign'
-import type { BatchSummary } from '@/lib/vouchers/issuing'
+import type { BatchSummary, IssueRequest } from '@/lib/vouchers/issuing'
 import { BatchHistory } from './BatchHistory'
 import { IssueWizard } from './IssueWizard'
 import { api, messageOf } from './shared'
 
 export interface Sending { batchId: string; name: string; sent: number; failed: number }
+/** What an "Issue" button chose. A new request starts the form again. */
+export interface IssueFor { source: IssueRequest['source']; request: number }
 interface SendAnswer { run: string; taken: number; sent: number; failed: number; dryRun: boolean; batch: BatchSummary }
 
-export function IssueTab({ campaigns, issueFor, onIssued }: {
+export function IssueTab({ campaigns, booklets, issueFor, onIssued }: {
   campaigns: Campaign[] | null
-  /** Set when "Issue codes" is pressed on a campaign: a new request starts the form again. */
-  issueFor: { campaignId: string; request: number }
+  booklets: Booklet[] | null
+  issueFor: IssueFor
   onIssued: () => Promise<void>
 }) {
   const [batches, setBatches] = useState<BatchSummary[] | null>(null)
@@ -81,7 +84,7 @@ export function IssueTab({ campaigns, issueFor, onIssued }: {
 
   return (
     <div className="space-y-8">
-      <IssueWizard key={issueFor.request} campaigns={campaigns} startWith={issueFor.campaignId} onIssued={(batch) => void issued(batch)} busy={!!sending} />
+      <IssueWizard key={issueFor.request} campaigns={campaigns} booklets={booklets} startWith={issueFor.source} onIssued={(batch) => void issued(batch)} busy={!!sending} />
       <BatchHistory batches={batches} error={error} notice={notice} sending={sending} reload={load} onSend={(batch) => void send(batch)} onChanged={replace} />
     </div>
   )

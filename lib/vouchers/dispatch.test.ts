@@ -9,9 +9,12 @@ let clock: number
 let brokenVouchers: boolean
 let brokenUpdate: boolean
 const send = vi.fn()
+const sendBooklet = vi.fn()
+/** What each customer holds in the batch. */
+let rows: (userId: string) => Record<string, unknown>[]
 const tick = () => new Date((clock += 1000)).toISOString()
 
-vi.mock('@/lib/email', () => ({ sendVoucherEmail: (...args: unknown[]) => send(...args) }))
+vi.mock('@/lib/email', () => ({ sendVoucherEmail: (...args: unknown[]) => send(...args), sendBookletEmail: (...args: unknown[]) => sendBooklet(...args) }))
 vi.mock('@/lib/supabase-admin', () => ({
   supabaseAdmin: {
     async rpc(fn: string, args: { p_run: string; p_limit: number; p_ids: string[] }) {
@@ -24,7 +27,7 @@ vi.mock('@/lib/supabase-admin', () => ({
     from: (table: string) => table === 'vouchers'
       ? { select: () => ({ eq: () => ({ in: async (_: string, ids: string[]) => brokenVouchers
           ? { data: null, error: { code: 'XX000' } }
-          : { data: ids.filter((id) => id !== 'gone').map((id) => ({ code: '000000000018', assigned_user_id: id, expires_at: '2027-01-01T00:00:00Z', voucher_campaigns: { customer_title: '£5 OFF', customer_subtitle: null, min_order_pence: 0 } })), error: null } }) }) }
+          : { data: ids.flatMap(rows), error: null } }) }) }
       : { update: (patch: Partial<Log>) => ({ eq: (_: string, id: string) => ({ eq: async (_k: string, status: string) => {
           if (brokenUpdate) return { error: { code: 'XX000' } }
           logs.filter((l) => l.id === id && l.status === status).forEach((l) => Object.assign(l, patch))
@@ -34,6 +37,12 @@ vi.mock('@/lib/supabase-admin', () => ({
 }))
 
 import { dispatchBatchEmails } from './dispatch'
+
+const row = (userId: string, over: Record<string, unknown> = {}) => ({
+  code: '000000000018', assigned_user_id: userId, status: 'active', valid_from: '2026-12-22T00:00:00Z', expires_at: '2027-01-01T00:00:00Z', slot_order: null, slot_label: null,
+  voucher_campaigns: { customer_title: '£5 OFF', customer_subtitle: null, offer_type: 'fixed_cart', discount_pence: 500, min_order_pence: 0, valid_days_of_week: [0, 1, 2, 3, 4, 5, 6] },
+  voucher_batches: { voucher_booklets: null }, ...over,
+})
 
 /** What the browser does: one run, called until nothing is left. */
 async function pass() {
@@ -51,6 +60,8 @@ const statuses = () => logs.map((l) => l.status)
 beforeEach(() => {
   clock = Date.parse('2026-12-22T12:00:00Z')
   brokenVouchers = brokenUpdate = false
+  rows = (id) => [row(id)]
+  sendBooklet.mockReset().mockResolvedValue({ ok: true, id: 'msg' })
   logs = ['u1', 'u2', 'u3'].map((u) => ({ id: `log-${u}`, user_id: u, recipient_email: `${u}@example.com`, status: 'queued', first_attempt_at: null, last_attempt_at: null }))
   send.mockReset().mockResolvedValue({ ok: true, id: 'msg' })
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -63,6 +74,21 @@ describe('dispatchBatchEmails', () => {
     expect(recipients()).toEqual(['u1@example.com', 'u2@example.com', 'u3@example.com'])
     expect(send.mock.calls[0]).toEqual(['u1@example.com', expect.objectContaining({ userId: 'u1', name: 'Name u1', title: '£5 OFF' }), 'voucher-email/log-u1'])
     expect(logs[0]).toMatchObject({ status: 'sent', provider_message_id: 'msg' })
+  })
+
+  it('sends a booklet as one email per customer, in slot order, without the vouchers switched off since', async () => {
+    const cover = { title: 'Winter booklet' }
+    rows = (id) => [
+      row(id, { code: '3', slot_order: 3, slot_label: 'WEEK 3' }), row(id, { code: '1', slot_order: 1, slot_label: 'WEEK 1' }),
+      row(id, { code: '2', slot_order: 2, status: 'revoked' }),
+    ].map((r) => ({ ...r, voucher_batches: { voucher_booklets: cover } }))
+    expect(await pass()).toMatchObject({ sent: 3 })
+    expect(await pass()).toMatchObject({ sent: 0 })
+    expect(send).not.toHaveBeenCalled()
+    expect(sendBooklet).toHaveBeenCalledTimes(3)
+    const [to, booklet, key] = sendBooklet.mock.calls[0]
+    expect([to, key]).toEqual(['u1@example.com', 'voucher-email/log-u1'])
+    expect(booklet).toMatchObject({ userId: 'u1', name: 'Name u1', cover, strips: [{ code: '1', badge: 'WEEK 1' }, { code: '3', badge: 'WEEK 3' }] })
   })
 
   it('works through more than one chunk', async () => {

@@ -35,7 +35,7 @@ export const DELETE = voucherAdminRoute<{ id: string }>(async ({ params }) => {
   if (!isUuid(params.id)) return refuse(404, 'Campaign not found.')
   const { data, error } = await supabaseAdmin.from('voucher_campaigns').delete().eq('id', params.id).select('id')
   if (error?.code === '23503') {
-    return refuse(409, 'This campaign has issued codes, so it cannot be deleted. Switch it off to stop new ones.')
+    return refuse(409, 'This campaign has issued codes or is part of a booklet, so it cannot be deleted. Switch it off to stop new ones.')
   }
   if (error) throw error
   if (!data?.length) return refuse(404, 'Campaign not found.')

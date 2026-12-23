@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { batchCsv, checkIssueRequest, validityWindow, type ExportRow } from './issuing'
+import { batchCsv, checkIssueRequest, type ExportRow } from './issuing'
+import { validityWindow } from './booklet'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const now = new Date('2026-12-22T20:00:00Z')
@@ -20,13 +21,21 @@ describe('checkIssueRequest', () => {
   })
 
   it.each([
-    [{ id: 'x' }, /not valid/], [{ name: '' }, /name/], [{ source: { type: 'booklet', id: ID } }, /campaign/],
+    [{ id: 'x' }, /not valid/], [{ name: '' }, /name/], [{ source: { type: 'deal', id: ID } }, /campaign/], [{ source: { type: 'booklet', id: 'x' } }, /booklet/],
+    [{ source: { type: 'booklet', id: ID }, validFrom: '2026-12-21' }, /in the past/], [{ source: { type: 'booklet', id: ID }, validFrom: '' }, /first day/],
     [{ target: { type: 'segment', segment: "all' or 1=1" } }, /group/], [{ target: null }, /who/],
     [{ target: { type: 'print', quantity: 5001, maxUses: 1 }, delivery: 'print' }, /5,000/],
     [{ target: { type: 'print', quantity: 5, maxUses: 1 }, delivery: 'email' }, /no owner/], [{ delivery: 'print' }, /no owner/],
     [{ validUntil: '2026-12-21', validFrom: '2026-12-01' }, /past/], [{ validFrom: '2027-02-01' }, /before the first/],
     [{ validUntil: '2026-02-30' }, /first and last day/], [{ validUntil: '2030-01-01' }, /two years/],
   ])('refuses %j', (over, message) => expect(error(over)).toMatch(message))
+})
+
+describe('issuing a booklet', () => {
+  it('needs only a first day: its vouchers set their own last days', () => {
+    const r = checkIssueRequest({ ...base, source: { type: 'booklet', id: ID }, validUntil: undefined }, now)
+    expect(r).toMatchObject({ ok: true, value: { source: { type: 'booklet', id: ID }, validFrom: '2026-12-22', validUntil: null } })
+  })
 })
 
 describe('validityWindow', () => {

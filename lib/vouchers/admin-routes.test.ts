@@ -16,7 +16,8 @@ let tableAnswers: Record<string, Answer>
 vi.mock('@/lib/get-user-permissions', async (original) => ({
   ...(await original<typeof import('@/lib/get-user-permissions')>()), getUserPermissions: async () => perms,
 }))
-vi.mock('@/lib/email', () => ({ sendVoucherEmail: vi.fn() }))
+vi.mock('@/lib/email', () => ({ sendVoucherEmail: vi.fn(), sendBookletEmail: vi.fn() }))
+vi.mock('@/lib/marketing-settings-server', () => ({ getStoreBasics: async () => ({ store_address: '1 High St', contact_phone: null, logo_url: null }) }))
 vi.mock('@/lib/supabase-admin', () => ({
   supabaseAdmin: {
     from(table: string) {
@@ -44,6 +45,10 @@ import * as batches from '@/app/api/admin/vouchers/batches/route'
 import * as sendRoute from '@/app/api/admin/vouchers/batches/[id]/send/route'
 import * as revoke from '@/app/api/admin/vouchers/batches/[id]/revoke/route'
 import * as exportRoute from '@/app/api/admin/vouchers/batches/[id]/export/route'
+import * as printRoute from '@/app/api/admin/vouchers/batches/[id]/print/route'
+import * as booklets from '@/app/api/admin/vouchers/booklets/route'
+import * as booklet from '@/app/api/admin/vouchers/booklets/[id]/route'
+import * as analytics from '@/app/api/admin/vouchers/analytics/route'
 import * as audience from '@/app/api/admin/vouchers/audience/route'
 import * as lookup from '@/app/api/admin/vouchers/lookup/route'
 import * as voucher from '@/app/api/admin/vouchers/[code]/route'
@@ -74,10 +79,10 @@ beforeEach(() => {
 })
 
 describe('who may use the voucher admin', () => {
-  const handlers = Object.entries({ campaigns, campaign, signup, batches, send: sendRoute, revoke, export: exportRoute, audience, lookup, voucher })
+  const handlers = Object.entries({ campaigns, campaign, signup, batches, send: sendRoute, revoke, export: exportRoute, print: printRoute, booklets, booklet, analytics, audience, lookup, voucher })
     .flatMap(([name, route]) => Object.entries(route).filter(([, h]) => typeof h === 'function').map(([method, h]) => [`${method} ${name}`, h] as const))
 
-  it('covers every route', () => expect(handlers).toHaveLength(15))
+  it('covers every route', () => expect(handlers).toHaveLength(21))
 
   it.each(handlers)('%s refuses visitors and staff without the permission, before touching the database', async (_name, handler) => {
     perms = null
@@ -195,6 +200,93 @@ describe('issuing', () => {
     const [args] = argsOf('issue_voucher_batch')
     expect(args).toMatchObject({ p_mode: 'anonymous_print', p_quantity: 25, p_max_uses: 4, p_email: false, p_user_id: null })
     expect(args.p_codes).toHaveLength(25)
+  })
+})
+
+describe('booklets', () => {
+  const slot = { campaign_id: ID, label: 'WEEK 1', start_offset_days: 0, duration_days: 7 }
+  const input = { title: 'Winter', theme_key: 'brand_red', is_active: true, slots: [slot, { ...slot, label: null, start_offset_days: 7 }] }
+  const request = { ...issue, source: { type: 'booklet', id: ID }, validFrom: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), validUntil: undefined }
+  beforeEach(() => { tableAnswers.voucher_booklet_slots = { data: [slot, { ...slot, label: null, start_offset_days: 7 }] } })
+
+  it('lists them with their vouchers in order', async () => {
+    tableAnswers.voucher_booklets = { data: [{ id: ID, voucher_booklet_slots: [{ ...slot, slot_order: 2 }, { ...slot, slot_order: 1 }], voucher_batches: [{ count: 3 }] }] }
+    const [first] = (await (await call(booklets.GET)).json()).booklets
+    expect(first).toMatchObject({ id: ID, batches: 3, slots: [{ slot_order: 1 }, { slot_order: 2 }] })
+  })
+
+  it('saves the booklet and its vouchers in one database call', async () => {
+    rpcAnswers.save_voucher_booklet = () => ({ data: ID })
+    expect((await call(booklets.POST, { body: input })).status).toBe(201)
+    expect((await call(booklet.PATCH, { params: { id: ID }, body: input })).status).toBe(200)
+    expect(argsOf('save_voucher_booklet').map((a) => a.p_id)).toEqual([null, ID])
+    expect(argsOf('save_voucher_booklet')[0]).toMatchObject({ p_booklet: { title: 'Winter' }, p_slots: input.slots })
+
+    const bad = await call(booklets.POST, { body: { ...input, slots: [slot] } })
+    expect([bad.status, (await bad.json()).field]).toEqual([400, 'slots'])
+    rpcAnswers.save_voucher_booklet = () => ({ data: null })
+    expect((await call(booklet.PATCH, { params: { id: ID }, body: input })).status).toBe(404)
+    rpcAnswers.save_voucher_booklet = () => ({ error: { code: '23503' } })
+    expect((await call(booklets.POST, { body: input })).status).toBe(400)
+  })
+
+  it('switches one off alone, and will not delete one that was issued', async () => {
+    tableAnswers.voucher_booklets = { data: { id: ID } }
+    expect((await call(booklet.PATCH, { params: { id: ID }, body: { is_active: false } })).status).toBe(200)
+    expect(rpcs).toEqual([])
+    tableAnswers.voucher_booklets = { error: { code: '23503' } }
+    expect((await call(booklet.DELETE, { params: { id: ID } })).status).toBe(409)
+  })
+
+  it('issues one code per voucher per customer, each with its own dates', async () => {
+    rpcAnswers.voucher_segment_counts = () => ({ data: { customers: 10, emailable: 1 } })
+    expect((await call(batches.POST, { body: request })).status).toBe(201)
+    const [args] = argsOf('issue_voucher_batch')
+    expect(args).toMatchObject({ p_booklet_id: ID, p_campaign_id: null, p_email: true })
+    expect(new Set(args.p_codes as string[]).size).toBeGreaterThanOrEqual(20)
+    const [one, two] = args.p_offers as { slot_label: string | null; valid_from: string; expires_at: string }[]
+    expect([one.slot_label, two.slot_label]).toEqual(['WEEK 1', null])
+    expect(Date.parse(one.expires_at)).toBeLessThan(Date.parse(two.valid_from))
+  })
+
+  it('limits a print run by codes, and explains a booklet that cannot be issued', async () => {
+    const print = (quantity: number) => call(batches.POST, { body: { ...request, delivery: 'print', target: { type: 'print', quantity, maxUses: 1 } } })
+    const tooMany = await print(2501)
+    expect([tooMany.status, (await tooMany.json()).error]).toEqual([400, expect.stringContaining('2,500')])
+    expect((await print(2500)).status).toBe(201)
+    expect(argsOf('issue_voucher_batch')[0].p_codes).toHaveLength(5000)
+    for (const [code, message] of [['VA004', /campaigns in that booklet/], ['VA006', /booklet is switched off/]] as const) {
+      rpcAnswers.issue_voucher_batch = () => ({ error: { code } })
+      const res = await print(1)
+      expect([res.status, (await res.json()).error]).toEqual([409, expect.stringMatching(message)])
+    }
+    tableAnswers.voucher_booklet_slots = { data: [] }
+    expect((await print(1)).status).toBe(409)
+  })
+})
+
+describe('printing', () => {
+  it('lays a print batch out, and refuses what cannot be printed', async () => {
+    rpcAnswers.voucher_batch_summaries = () => ({ data: [{ ...batch, issuance_mode: 'anonymous_print', revoked: 0 }] })
+    rpcAnswers.voucher_batch_print = () => ({ data: { batch_name: 'Winter', issuance_mode: 'anonymous_print', booklet: null, left_out: 2, vouchers: [
+      { code: CODE, group_id: null, slot_label: null, valid_from: '2026-12-22', expires_at: '2027-01-31', customer_name: null, campaign: rules }] } })
+    const res = await call(printRoute.GET, { params: { id: ID } })
+    expect(await res.json()).toMatchObject({ name: 'Winter', leftOut: 2, sheets: [{ strips: [{ code: CODE }] }], shop: { address: '1 High St' } })
+
+    rpcAnswers.voucher_batch_summaries = () => ({ data: [{ ...batch, revoked: 0 }] })
+    expect((await call(printRoute.GET, { params: { id: ID } })).status).toBe(409)
+    expect((await call(printRoute.GET, { params: { id: 'x' } })).status).toBe(404)
+  })
+})
+
+describe('analytics', () => {
+  it('asks for the chosen period only', async () => {
+    const none = { orders: 0, revenue_pence: 0 }
+    rpcAnswers.voucher_analytics = () => ({ data: { channels: [], top: [], orders: { voucher: none, regular: none } } })
+    expect(await (await call(analytics.GET, { url: 'http://x/?range=all' })).json()).toMatchObject({ range: 'all', total: { issued: 0 } })
+    await call(analytics.GET)
+    expect(argsOf('voucher_analytics').map((a) => a.p_from)).toEqual([null, expect.stringMatching(/T/)])
+    expect((await call(analytics.GET, { url: 'http://x/?range=1y' })).status).toBe(400)
   })
 })
 

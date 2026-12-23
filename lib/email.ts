@@ -2,6 +2,7 @@ import { Resend } from 'resend'
 import { getStoreBasics } from '@/lib/marketing-settings-server'
 import { penceToGbp, vatBreakdownGbp, vatDisplay, type VatDisplay } from '@/lib/vat'
 import { brandLogo, DEFAULT_EMAIL_LOGO } from '@/lib/brand-logo'
+import { buildBookletHtml, type EmailBooklet } from '@/lib/vouchers/booklet-email'
 import { formatVoucherCode } from '@/lib/vouchers/code'
 import { createUnsubscribeToken } from '@/lib/marketing/unsubscribe-token'
 
@@ -349,4 +350,13 @@ export async function sendVoucherEmail(to: string, voucher: EmailVoucher, idempo
   return sendPromotion('voucher', { email: to, userId: voucher.userId }, voucher.expiresAt,
     `${voucher.title} – a voucher from Chicken Time`,
     (unsubscribeUrl) => buildVoucherHtml(voucher, basics.logo_url, GIFT, unsubscribeUrl), idempotencyKey)
+}
+
+/** A booklet: every voucher the customer was given, in one email. */
+export async function sendBookletEmail(to: string, booklet: EmailBooklet & { userId: string }, idempotencyKey: string): Promise<SendOutcome> {
+  const basics = await getStoreBasics()
+  const lastDay = booklet.strips.map((s) => s.expiresAt).reduce((a, b) => (Date.parse(a) > Date.parse(b) ? a : b))
+  return sendPromotion('voucher booklet', { email: to, userId: booklet.userId }, lastDay,
+    `${booklet.cover.title} – vouchers from Chicken Time`,
+    (unsubscribeUrl) => buildBookletHtml(booklet, emailLogoUrl(basics.logo_url), unsubscribeUrl), idempotencyKey)
 }

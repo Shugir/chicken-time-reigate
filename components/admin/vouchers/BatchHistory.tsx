@@ -1,9 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { Ban, Download, Loader2, MailCheck } from 'lucide-react'
+import { Ban, Download, Loader2, MailCheck, Printer } from 'lucide-react'
 import type { BatchSummary } from '@/lib/vouchers/issuing'
+import { isPrintable } from '@/lib/vouchers/print'
 import type { Sending } from './IssueTab'
 import { Alert, api, ConfirmDialog, dangerButton, Empty, Notice, plural, quietButton, Skeleton, ukDay } from './shared'
 
@@ -64,7 +66,7 @@ export function BatchHistory({ batches, error, notice, sending, reload, onSend, 
                   <tr key={b.id} className="grid grid-cols-2 gap-x-3 gap-y-1 px-4 py-4 md:table-row md:p-0">
                     <td className="col-span-2 min-w-0 md:px-4 md:py-3 md:align-top">
                       <strong className="break-words">{b.batch_name}</strong>
-                      <span className="block break-words text-xs text-zinc-400">{b.offer_name} · {ukDay(b.created_at)}</span>
+                      <span className="block break-words text-xs text-zinc-400">{b.booklet_id && 'Booklet: '}{b.offer_name} · {ukDay(b.created_at)}</span>
                       {emailText(b) && <span className="mt-0.5 block text-xs tabular-nums text-zinc-400">Emails: {emailText(b)}</span>}
                       {b.revoked > 0 && <span className="mt-0.5 block text-xs font-semibold tabular-nums text-red-300">{live === 0 ? 'All revoked' : `${b.revoked.toLocaleString('en-GB')} revoked`}</span>}
                     </td>
@@ -74,6 +76,7 @@ export function BatchHistory({ batches, error, notice, sending, reload, onSend, 
                     <td className="col-span-2 pt-2 md:px-4 md:py-2.5">
                       <div className="flex flex-wrap gap-2 md:justify-end">
                         {canSend && <button type="button" className={quietButton} disabled={!!sending} onClick={() => onSend(b)} aria-label={`Resume emails for ${b.batch_name}`}><MailCheck className="h-4 w-4" aria-hidden="true" />Resume emails</button>}
+                        {isPrintable(b) && <Link className={quietButton} href={`/admin/vouchers/print/${b.id}`} prefetch={false} aria-label={`Print ${b.batch_name} on A5 or A4`}><Printer className="h-4 w-4" aria-hidden="true" />Print A5 / A4</Link>}
                         {b.issued > 0 && <a className={quietButton} href={`/api/admin/vouchers/batches/${b.id}/export`} download aria-label={`Export ${b.batch_name} as CSV`}><Download className="h-4 w-4" aria-hidden="true" />Export CSV</a>}
                         {live > 0 && <button type="button" className={dangerButton} onClick={() => setRevoking(b)} aria-label={`Revoke ${b.batch_name}`}><Ban className="h-4 w-4" aria-hidden="true" />Revoke</button>}
                       </div>

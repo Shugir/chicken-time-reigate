@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 
-/** Small pieces shared by the three voucher tabs. */
+/** Small pieces shared by the voucher screens. */
 
 export class ApiError extends Error {
   constructor(message: string, readonly field?: string) { super(message) }
@@ -26,6 +26,8 @@ export const primaryButton = `${button} bg-brand-red text-white hover:bg-red-700
 export const quietButton = `${button} border border-white/10 text-zinc-200 hover:bg-white/5`
 export const dangerButton = `${button} border border-red-500/40 text-red-300 hover:bg-red-500/10`
 
+const segment = (on: boolean) => `min-h-11 rounded-lg border px-3.5 text-sm font-semibold transition-colors ${focus} ${on ? 'border-brand-red bg-brand-red text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'}`
+
 export const ukDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric' })
 export const ukTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
@@ -42,6 +44,40 @@ export const Empty = ({ children }: { children: ReactNode }) => (
 export const Skeleton = () => (
   <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-white/5" />)}</div>
 )
+
+/** Tabs with arrow-key movement. The panel is `{prefix}-panel-{id}`, labelled by `{prefix}-tab-{id}`. */
+export function TabList<T extends string>({ label, prefix, tabs, value, onChange }: {
+  label: string; prefix: string; tabs: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void
+}) {
+  function onKey(e: KeyboardEvent) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    const next = tabs[(tabs.findIndex((t) => t.id === value) + step + tabs.length) % tabs.length].id
+    onChange(next)
+    document.getElementById(`${prefix}-tab-${next}`)?.focus()
+  }
+  return (
+    <div role="tablist" aria-label={label} onKeyDown={onKey} className="flex flex-wrap gap-2">
+      {tabs.map((t) => (
+        <button key={t.id} id={`${prefix}-tab-${t.id}`} type="button" role="tab" aria-selected={value === t.id} aria-controls={`${prefix}-panel-${t.id}`}
+          tabIndex={value === t.id ? 0 : -1} onClick={() => onChange(t.id)} className={segment(value === t.id)}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** One of a few settings, as a row of buttons. */
+export function Segmented<T extends string>({ label, options, value, onChange }: {
+  label: string; options: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((o) => <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)} className={segment(value === o.id)}>{o.label}</button>)}
+    </div>
+  )
+}
 
 /** A labelled choice of one, or of several, with a full-size touch target. */
 export function Choice({ type, name, checked, onChange, disabled, title, hint }: {

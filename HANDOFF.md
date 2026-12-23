@@ -1,5 +1,16 @@
 STATUS: IN PROGRESS
 
+## Vouchers, Phase 5: booklets, A5/A4 print, booklet email, analytics (2026-12-23), committed locally, not pushed
+- What was built and why: "Built in Phase 5" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
+- New migration `supabase/migrations/20270102000000_voucher_booklets.sql`, local only. Prod needs all five voucher migrations, in order, before this code is deployed.
+- Checkout route and UI, the flash-deal files and `profiles` policies are untouched.
+- Checks: tsc 0, eslint 0 on touched files, vitest 2712/2712 (without `.claude/worktrees`, which holds another branch), next build 0, all five SQL test files pass. `e2e/admin-vouchers.spec.ts` 15/15 at 1440, 768 and 375, including PDF page counts and sizes; `e2e/vouchers.spec.ts` 14/14 at 1440 and 375; `e2e/marketing-consent.spec.ts` 3/3 at all three.
+- Real local run through the API: a 5,000-code booklet batch showed in 13 seconds, and longest-allowed text fits every strip. Its data was removed.
+- Not tested: a real booklet email, a sheet on real paper, or a QR code scanned with a phone (its modules are checked against the `qrcode` library).
+- Other specs at 1440, failing in code this phase did not touch: the ones listed under Phase 4.5, plus `admin-marketing` "invalid social link", which expects an error before the field is left while the form shows it afterwards.
+- Build trap again: an empty stray `route.fulfill(answer({` in the project root broke the build and was moved out. `{` in a file extension breaks it as well as `[`.
+- Next: the pre-go-live checklist in the spec.
+
 ## Vouchers, Phase 4.5: marketing opt-in and one-click unsubscribe (2026-12-22), committed locally, not pushed
 - What was built and why: "Built in Phase 4.5" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
 - New migration `supabase/migrations/20261230000000_marketing_consent.sql`, local only. Prod needs all four voucher migrations, in order, before this code is deployed.
@@ -9,7 +20,6 @@ STATUS: IN PROGRESS
 - Checks: tsc 0, eslint 0 on touched files, vitest 2663/2663, next build 0, four SQL test files pass. At 1440, 768 and 375: `e2e/marketing-consent.spec.ts` 3/3 (real local accounts), `e2e/admin-vouchers.spec.ts` 11/11 (stubbed routes). Not tested: a real email, or a real Gmail/Yahoo unsubscribe.
 - Older specs that fail in code this phase did not touch: `signup-and-history` declined order, `addresses` address book, `seo-head` (`/terms` canonical, `/about` title), `maintenance-mode` ("preview page" link; the closed-shop checks before it pass). `seo-routes` robots fails only when the server is not on port 3000.
 - Found, not changed: `authenticated` may update every column of its own `profiles` row, so a customer could apparently set their own `loyalty_points`. Read from the grants and policies, not reproduced.
-- Next: Phase 5, booklets, print layouts and analytics.
 
 ## Vouchers, Phase 4: admin, issuing, bulk email, inspector (2026-12-22), committed locally, not pushed
 - What was built and why: "Built in Phase 4" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`.
@@ -20,7 +30,6 @@ STATUS: IN PROGRESS
 - Real local run, email in dry run: 1,200-code print batch, full CSV, group issue, overrides and batch revoke all worked; its data was removed. Not tested: a real email.
 - Marketing consent and unsubscribe: added in Phase 4.5.
 - Next build trap: an empty stray file with `[` in its name in the project root (left by a mis-parsed shell command) breaks Tailwind's scan and the build. Delete it.
-- Next: Phase 5, booklets, print layouts and analytics.
 
 ## Vouchers, Phase 3: welcome offer, wallet, checkout UI, give-back (2026-12-22), committed locally, not pushed
 - What was built and why: "Built in Phase 3" in `docs/superpowers/specs/2026-12-22-vouchers-design.md`. No new migration; the Phase 1 and 2 migrations are still **not on prod** and must be applied before this code is deployed.

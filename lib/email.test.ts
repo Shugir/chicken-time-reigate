@@ -5,7 +5,7 @@ vi.mock('@/lib/marketing-settings-server', () => ({ getStoreBasics: async () => 
 const resend = vi.fn()
 vi.mock('resend', () => ({ Resend: class { emails = { send: resend } } }))
 
-import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, sendVoucherEmail, sendWelcomeVoucherEmail, trackingUrl } from './email'
+import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, sendBookletEmail, sendVoucherEmail, sendWelcomeVoucherEmail, trackingUrl } from './email'
 import { readUnsubscribeToken } from './marketing/unsubscribe-token'
 
 describe('buildStaffAddedHtml', () => {
@@ -92,6 +92,11 @@ describe('sendVoucherEmail', () => {
   it.each([
     ['a staff-issued voucher', () => sendVoucherEmail('a@b.test', voucher, 'key-1')],
     ['the welcome voucher', () => sendWelcomeVoucherEmail('a@b.test', voucher)],
+    ['a booklet', () => sendBookletEmail('a@b.test', {
+      userId: 'user-1', name: 'Jo', cover: { title: 'Winter', subtitle: null, headline_savings_text: null, theme_key: 'brand_red', footer_terms: null },
+      // The link must outlive the last voucher, whichever slot that is.
+      strips: ['2027-01-31T23:59:59Z', '2027-01-07T23:59:59Z'].map((expiresAt) => ({ code: '000000000018', badge: null, value: '£5 OFF', title: null, subtitle: null, validFrom: '2026-12-22T00:00:00Z', expiresAt, rules: 'No minimum' })),
+    }, 'key-1')],
   ])('can be unsubscribed from in one click: %s', async (_name, go) => {
     vi.stubEnv('RESEND_API_KEY', 'test')
     resend.mockResolvedValue({ data: { id: 'm1' }, error: null })

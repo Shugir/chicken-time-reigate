@@ -1,12 +1,13 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
 
 /**
- * Voucher admin (/admin/vouchers): campaigns, issuing and emailing, batches, code inspector.
+ * Voucher admin (/admin/vouchers): campaigns, booklets, issuing and emailing, batches, printing,
+ * analytics and the code inspector.
  *
  * The access checks hit the real routes. Everything else stubs them with the shapes they
  * really return, because issued vouchers cannot be deleted and would pile up in the local
  * database. The routes are covered by lib/vouchers/*.test.ts and the database functions by
- * supabase/tests/voucher_admin.sql.
+ * supabase/tests/voucher_admin.sql and voucher_booklets.sql.
  */
 
 const EMAIL = process.env.E2E_ADMIN_EMAIL
@@ -23,7 +24,7 @@ const campaign = (over: Body = {}) => ({
   is_active: true, is_signup_offer: false, created_at: at(-DAY), issued: 0, ...over,
 })
 const batch = (over: Body = {}) => ({
-  id: uuid(5), batch_name: 'Spring leaflets', issuance_mode: 'anonymous_print', offer_name: 'Autumn £5', created_at: at(-DAY), issued: 250, redeemed: 12, revoked: 0,
+  id: uuid(5), batch_name: 'Spring leaflets', issuance_mode: 'anonymous_print', booklet_id: null, offer_name: 'Autumn £5', created_at: at(-DAY), issued: 250, redeemed: 12, revoked: 0,
   emails_sent: 0, emails_unsent: 0, emails_failed: 0, emails_unconfirmed: 0, ...over,
 })
 const voucher = (over: Body = {}) => ({
@@ -34,12 +35,36 @@ const voucher = (over: Body = {}) => ({
     { id: 'r1', order_id: 'o1', state: 'redeemed', discount_pence: 500, source_channel: 'manual', reserved_until: at(-DAY), redeemed_at: at(-DAY), created_at: at(-DAY), orders: { short_ref: 'e470a1', status: 'delivered', total_amount: 18.5 } },
   ], ...over,
 })
+const FREE_DELIVERY = campaign({ id: uuid(2), name: 'Free drop', customer_title: 'Free delivery on us', offer_type: 'free_delivery', discount_pence: null, min_order_pence: 1500, order_channel: 'delivery' })
+const booklet = (over: Body = {}) => ({
+  id: uuid(8), title: 'Winter booklet', subtitle: null, headline_savings_text: 'WORTH £18', theme_key: 'brand_red', footer_terms: null, is_active: true, batches: 0,
+  slots: [{ campaign_id: uuid(1), label: 'WEEK 1', start_offset_days: 0, duration_days: 7 }, { campaign_id: uuid(2), label: 'WEEK 2', start_offset_days: 7, duration_days: 7 }], ...over,
+})
+/** What the print API answers: `count` booklets of `each` vouchers. */
+const printJob = (count: number, each: number) => ({
+  name: 'Winter leaflets', leftOut: 1, shop: { address: '12 High Street, Reigate RH2 9AY', phone: '01737 123456', logoUrl: null },
+  sheets: Array.from({ length: count }, (_, i) => ({
+    cover: { title: 'Winter booklet', subtitle: 'A little thank you', headline_savings_text: 'WORTH £18', theme_key: 'brand_red', footer_terms: null },
+    firstName: i === 0 ? 'Jane' : null, perSheet: each,
+    strips: Array.from({ length: each }, (_, n) => ({
+      code: '000000000018', badge: `WEEK ${n + 1}`, value: n % 2 ? 'FREE DELIVERY' : '£5 OFF', title: 'Any bucket meal for the whole family', subtitle: null,
+      validFrom: at(n * 7 * DAY), expiresAt: at((n + 1) * 7 * DAY), rules: 'Min £20.00 · Up to £4.50 · Collection only · Mon, Tue, Wed 12:00–17:00 · First order only',
+    })),
+  })),
+})
+const performance = (over: Body = {}) => ({ issued: 0, used: 0, redeemed: 0, discount_pence: 0, revenue_pence: 0, rate: null, roi: null, ...over })
+const analytics = (over: Body = {}) => ({
+  total: performance({ issued: 1250, used: 150, redeemed: 163, discount_pence: 81500, revenue_pence: 366750, rate: 12, roi: 4.5 }),
+  channels: ['Auto signup', 'Single / segment email', 'Booklet email', 'Anonymous A5 print'].map((label, i) => ({ ...performance(i ? { issued: 10, redeemed: 1, rate: 10, discount_pence: 500, revenue_pence: 2000, roi: 4 } : {}), id: `c${i}`, label })),
+  top: [{ ...performance({ issued: 40, redeemed: 9, rate: 20, discount_pence: 4500, revenue_pence: 21000, roi: 4.7 }), id: 't1', is_booklet: true, name: 'Winter booklet' }],
+  aov: { voucher: 2250, regular: 1800, voucherOrders: 163, regularOrders: 900, upliftPercent: 25 }, ...over,
+})
 const DEALS = [{ id: uuid(3), name: 'Family Bucket', price: 22.99, is_active: true }, { id: uuid(4), name: 'Single Platter', price: 20.99, is_active: true }]
 const ITEMS = [{ id: uuid(6), name: 'Fries', category: 'sides', price: 2.5, is_available: true }]
 
 /** A stand-in for /api/admin/vouchers that remembers what it was told. */
-async function stubApi(page: Page, start: { campaigns?: Body[]; batches?: Body[]; vouchers?: Body[]; send?: (call: number) => Body } = {}) {
-  const state = { campaigns: start.campaigns ?? [campaign()], batches: start.batches ?? [batch()], vouchers: start.vouchers ?? [voucher()], calls: [] as { key: string; body: Body }[] }
+async function stubApi(page: Page, start: { campaigns?: Body[]; booklets?: Body[]; batches?: Body[]; vouchers?: Body[]; send?: (call: number) => Body } = {}) {
+  const state = { campaigns: start.campaigns ?? [campaign()], booklets: start.booklets ?? [], batches: start.batches ?? [batch()], vouchers: start.vouchers ?? [voucher()], calls: [] as { key: string; body: Body }[] }
   let sends = 0
   await page.route('**/api/admin/vouchers/**', async (route: Route) => {
     const request = route.request()
@@ -54,6 +79,12 @@ async function stubApi(page: Page, start: { campaigns?: Body[]; batches?: Body[]
     if (key === 'POST campaigns') { state.campaigns.unshift(campaign({ ...body, id: uuid(2) })); return reply({}, 201) }
     if (key === 'PUT campaigns/signup') { state.campaigns = state.campaigns.map((c) => ({ ...c, is_signup_offer: c.id === body.campaign_id })); return reply({}) }
     if (key.startsWith('PATCH campaigns/')) { state.campaigns = state.campaigns.map((c) => (path.endsWith(String(c.id)) ? { ...c, ...body } : c)); return reply({}) }
+    if (key === 'GET booklets') return reply({ booklets: state.booklets })
+    if (key === 'POST booklets') { state.booklets.unshift(booklet({ ...body })); return reply({ id: uuid(8) }, 201) }
+    if (key.startsWith('PATCH booklets/')) { state.booklets = state.booklets.map((b) => (path.endsWith(String(b.id)) ? { ...b, ...body } : b)); return reply({ id: uuid(8) }) }
+    if (key.startsWith('DELETE booklets/')) { state.booklets = state.booklets.filter((b) => !path.endsWith(String(b.id))); return reply({ deleted: true }) }
+    if (key === 'GET analytics') return reply(url.searchParams.get('range') === '7d' ? analytics({ total: performance(), top: [] }) : analytics())
+    if (path.endsWith('/print')) return reply(printJob(3, 4))
     if (key === 'GET batches') return reply({ batches: state.batches })
     if (key === 'POST batches') {
       const email = body.delivery === 'email'
@@ -114,6 +145,8 @@ test.describe('Voucher admin', () => {
     expect((await page.request.get('/api/admin/vouchers/campaigns')).status()).toBe(200)
     expect((await page.request.get('/api/admin/vouchers/batches')).status()).toBe(200)
     expect((await page.request.get('/api/admin/vouchers/audience?segment=all')).status()).toBe(200)
+    expect((await page.request.get('/api/admin/vouchers/booklets')).status()).toBe(200)
+    expect((await page.request.get('/api/admin/vouchers/analytics?range=all')).status()).toBe(200)
     await stubApi(page)
     await page.goto('/admin/vouchers')
     await expect(page.locator('a[href="/admin/vouchers"]').first()).toBeAttached()
@@ -223,7 +256,7 @@ test.describe('Voucher admin', () => {
     const wizard = page.getByRole('region', { name: 'Issue vouchers' })
     const next = wizard.getByRole('button', { name: 'Next' })
     const email = wizard.getByRole('radio', { name: /Add to wallet and email/ })
-    await wizard.getByLabel('Campaign').selectOption({ index: 1 })
+    await wizard.getByLabel('Campaign', { exact: true }).selectOption({ index: 1 })
     await next.click()
 
     // Chosen for a group that has some, then changed to one that has none.
@@ -259,7 +292,7 @@ test.describe('Voucher admin', () => {
     await page.goto('/admin/vouchers?tab=issue')
     const wizard = page.getByRole('region', { name: 'Issue vouchers' })
     const next = wizard.getByRole('button', { name: 'Next' })
-    await wizard.getByLabel('Campaign').selectOption({ index: 1 })
+    await wizard.getByLabel('Campaign', { exact: true }).selectOption({ index: 1 })
     await next.click()
     await wizard.getByText('Print batch').click()
     await wizard.getByLabel('How many codes?').fill('5001')
@@ -272,7 +305,7 @@ test.describe('Voucher admin', () => {
     await wizard.getByRole('button', { name: 'Create codes' }).click()
     await expect(page.getByRole('row', { name: /Leaflets/ })).toBeVisible()
 
-    await wizard.getByLabel('Campaign').selectOption({ index: 1 })
+    await wizard.getByLabel('Campaign', { exact: true }).selectOption({ index: 1 })
     await next.click()
     await wizard.getByText('One customer').click()
     await wizard.getByLabel('Find the customer').fill('07700 900123')
@@ -288,6 +321,158 @@ test.describe('Voucher admin', () => {
     expect(print).toMatchObject({ name: 'Leaflets', delivery: 'print', target: { type: 'print', quantity: 250, maxUses: 3 } })
     expect(one).toMatchObject({ delivery: 'wallet', target: { type: 'customer', userId: uuid(7) } })
     expect(one.id).not.toBe(print.id)
+  })
+
+  test('builds a booklet with print and email previews', async ({ page }) => {
+    const api = await stubApi(page, { campaigns: [campaign(), FREE_DELIVERY] })
+    await page.goto('/admin/vouchers')
+    await page.getByRole('tab', { name: 'Booklets' }).click()
+    await page.getByRole('button', { name: 'New booklet' }).click()
+    const form = page.getByRole('form', { name: 'New booklet' })
+    const preview = page.getByRole('complementary', { name: 'Live preview' })
+    const slot = (n: number) => form.getByRole('group', { name: `Voucher ${n}` })
+
+    await form.getByRole('button', { name: 'Create booklet' }).click()
+    await expect(form.getByLabel('Title', { exact: true })).toBeFocused()
+    await form.getByLabel('Title', { exact: true }).fill('Winter booklet')
+    await form.getByLabel(/^Savings headline/).fill('WORTH £18')
+    await slot(1).getByLabel('Campaign').selectOption({ index: 1 })
+    await form.getByRole('button', { name: 'Create booklet' }).click()
+    await expect(form.getByText('Choose a campaign for voucher 2.')).toBeVisible()
+    await slot(2).getByLabel('Campaign').selectOption({ index: 2 })
+    await slot(2).getByLabel('Lasts (days)').fill('14')
+
+    await expect(preview.getByText('WORTH £18')).toBeVisible()
+    await expect(preview.locator('.voucher-page-a5')).toHaveCount(1)
+    await expect(preview.getByRole('img', { name: /^QR code/ })).toHaveCount(2)
+    await shot(page, 'booklet-a5')
+    // The preview is the A5 page in miniature, whatever the width of the screen.
+    const box = (await preview.locator('.voucher-page').boundingBox())!
+    expect(box.height / box.width).toBeCloseTo(210 / 148, 1)
+
+    await preview.getByRole('tab', { name: 'A4 2-Up Print' }).click()
+    await expect(preview.locator('.voucher-page-a4 .voucher-sheet')).toHaveCount(2)
+    await shot(page, 'booklet-a4')
+    await preview.getByRole('tab', { name: 'Customer Email' }).click()
+    const email = preview.frameLocator('iframe')
+    await expect(email.getByRole('link', { name: 'Apply Offer Now' })).toHaveCount(2)
+    await expect(email.getByText('0000-0000-0018').first()).toBeVisible()
+    await shot(page, 'booklet-email')
+
+    // Order is what the customer sees, so moving a voucher moves its dates and label with it.
+    await form.getByRole('button', { name: 'Move voucher 2 up' }).click()
+    await expect(slot(1).getByLabel(/^Label/)).toHaveValue('NEXT WEEK')
+    await form.getByRole('button', { name: 'Create booklet' }).click()
+    await expect(page.getByRole('heading', { name: 'Winter booklet' })).toBeVisible()
+    expect(api.calls.find((c) => c.key === 'POST booklets')?.body).toMatchObject({
+      title: 'Winter booklet', headline_savings_text: 'WORTH £18', theme_key: 'brand_red',
+      slots: [{ campaign_id: uuid(2), label: 'NEXT WEEK', start_offset_days: 7, duration_days: 14 }, { campaign_id: uuid(1), label: 'THIS WEEK', start_offset_days: 0, duration_days: 7 }],
+    })
+    await shot(page, 'booklets')
+  })
+
+  test('issues a booklet to print, and links the batch to its print page', async ({ page }) => {
+    const api = await stubApi(page, { campaigns: [campaign(), FREE_DELIVERY], booklets: [booklet(), booklet({ id: uuid(9), title: 'Resting', is_active: false })] })
+    await page.goto('/admin/vouchers?tab=issue')
+    const wizard = page.getByRole('region', { name: 'Issue vouchers' })
+    const next = wizard.getByRole('button', { name: 'Next' })
+    await wizard.getByRole('radio', { name: /^Booklet/ }).check()
+    await next.click()
+    await expect(wizard.getByRole('alert')).toContainText('Choose a booklet.')
+    await expect(wizard.getByLabel('Choose the booklet').getByRole('option', { name: /Resting/ })).toHaveCount(0)
+    await wizard.getByLabel('Choose the booklet').selectOption({ index: 1 })
+    await next.click()
+    await wizard.getByText('Print batch').click()
+    await wizard.getByLabel('How many booklets?').fill('2501')
+    await next.click()
+    await expect(wizard.getByRole('alert')).toContainText('2,500')
+    await wizard.getByLabel('How many booklets?').fill('50')
+    await next.click()
+    await expect(wizard.getByText('Creates 100 codes in 50 booklets.')).toBeVisible()
+    await expect(wizard.getByRole('list', { name: 'Voucher dates' }).getByRole('listitem')).toHaveCount(2)
+    await expect(wizard.getByLabel('Last day')).toHaveCount(0)
+    await shot(page, 'issue-booklet')
+    await wizard.getByRole('button', { name: 'Create codes' }).click()
+    await expect.poll(() => api.calls.find((c) => c.key === 'POST batches')?.body).toMatchObject({
+      source: { type: 'booklet', id: uuid(8) }, target: { type: 'print', quantity: 50, maxUses: 1 }, delivery: 'print', validUntil: null,
+    })
+    await expect(page.getByRole('link', { name: 'Print Spring leaflets on A5 or A4' })).toHaveAttribute('href', `/admin/vouchers/print/${uuid(5)}`)
+  })
+
+  test('prints a batch on A5 or two to an A4 page', async ({ page }) => {
+    await stubApi(page)
+    await page.addInitScript(() => { window.print = () => { document.title = 'PRINTED' } })
+    await page.goto(`/admin/vouchers/print/${uuid(5)}`)
+    const paper = page.getByRole('group', { name: 'Paper' })
+    const [a5, a4] = [paper.getByRole('button', { name: /^A5 Portrait/ }), paper.getByRole('button', { name: /^A4 Landscape/ })]
+    await expect(a5).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.voucher-page-a5')).toHaveCount(3)
+    await expect(page.getByText('1 code is not printed')).toBeVisible()
+    await expect(page.locator('.voucher-sheet').first()).toContainText('For Jane')
+
+    // Real inline SVG, one per voucher, black on white.
+    const codes = page.locator('.voucher-sheet svg[role="img"]')
+    await expect(codes).toHaveCount(12)
+    await expect(codes.first()).toHaveAttribute('aria-label', 'QR code for voucher 0000-0000-0018')
+    expect((await codes.first().locator('path').getAttribute('d'))!.length).toBeGreaterThan(500)
+    await shot(page, 'print-a5')
+
+    // On paper: one page per sheet at true size, with nothing else and nothing cut off.
+    const paperCheck = async (pages: number, width: number, height: number) => {
+      const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1')
+      expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(pages)
+      const [, w, h] = pdf.match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/)!
+      expect(Math.abs((Number(w) / 72) * 25.4 - width)).toBeLessThan(1)
+      expect(Math.abs((Number(h) / 72) * 25.4 - height)).toBeLessThan(1)
+      await page.emulateMedia({ media: 'print' })
+      await expect(page.getByRole('button', { name: 'Print / Save PDF' })).toBeHidden()
+      const sizes = await page.evaluate(() => {
+        const mm = (el: Element) => (el.getBoundingClientRect().width / 96) * 25.4
+        const inside = (el: Element, outer: Element) => {
+          const [a, b] = [el.getBoundingClientRect(), outer.getBoundingClientRect()]
+          return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.left >= b.left - 1 && a.right <= b.right + 1
+        }
+        const strips = [...document.querySelectorAll('.vs-strip')]
+        return {
+          sheet: mm(document.querySelector('.voucher-sheet')!), qr: mm(document.querySelector('.vs-qr svg path')!), band: getComputedStyle(document.querySelector('.vs-band')!).backgroundColor,
+          cutOff: strips.filter((s) => ![...s.querySelectorAll('.vs-offer, .vs-qr')].every((el) => inside(el, s))).length,
+          feet: [...document.querySelectorAll('.vs-foot')].every((f) => inside(f, f.closest('.voucher-page')!)),
+        }
+      })
+      expect(sizes.sheet).toBeCloseTo(148, 0)
+      expect(sizes.qr).toBeCloseTo(26, 0)
+      expect(sizes).toMatchObject({ band: 'rgb(198, 0, 37)', cutOff: 0, feet: true })
+      await page.emulateMedia({ media: null })
+    }
+    await paperCheck(3, 148, 210)
+
+    await a4.click()
+    await expect(a4).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.voucher-page-a4')).toHaveCount(2)
+    await expect(page.locator('.voucher-page-a4').first().locator('.voucher-sheet')).toHaveCount(2)
+    await expect(page.locator('.voucher-page-a4').first().locator('.voucher-crop')).toHaveCount(2)
+    await shot(page, 'print-a4')
+    await paperCheck(2, 297, 210)
+
+    await page.getByRole('button', { name: 'Print / Save PDF' }).click()
+    await expect(page).toHaveTitle('PRINTED')
+  })
+
+  test('shows what vouchers cost and bring in, for the chosen period', async ({ page }) => {
+    const api = await stubApi(page)
+    await page.goto('/admin/vouchers')
+    expect(api.calls.some((c) => c.key === 'GET analytics')).toBe(false)
+    await page.getByRole('tab', { name: 'Analytics & ROI' }).click()
+    const panel = page.getByRole('region', { name: 'Analytics and ROI' })
+    await expect(panel).toContainText('£3,667.50')
+    await expect(panel).toContainText('4.5× the discount given')
+    await expect(panel).toContainText('12% of the codes issued have been used')
+    await expect(panel).toContainText('+25%')
+    await expect(panel.getByRole('table', { name: 'Performance by channel' }).getByRole('row')).toHaveCount(5)
+    await expect(panel.getByRole('row', { name: /Winter booklet/ })).toContainText('£210.00')
+    await shot(page, 'analytics')
+    await panel.getByRole('button', { name: 'Last 7 days' }).click()
+    await expect(panel).toContainText('No vouchers were issued or used in this period.')
   })
 
   test('revokes a whole batch only after a confirmation', async ({ page }) => {
@@ -344,6 +529,9 @@ test('staff without the permission cannot open it', async ({ page }) => {
   test.skip(!PASSWORD, 'E2E_ADMIN_PASSWORD not set')
   await signIn(page, 'kitchen-e2e@chickentime.local')
   expect((await page.request.get('/api/admin/vouchers/batches')).status()).toBe(403)
+  expect((await page.request.get('/api/admin/vouchers/analytics')).status()).toBe(403)
+  await page.goto(`/admin/vouchers/print/${uuid(5)}`)
+  await expect(page.getByText(/access denied|don.t have permission/i).first()).toBeVisible()
   await page.goto('/admin/vouchers')
   await expect(page.getByText(/access denied|don.t have permission/i).first()).toBeVisible()
 })
