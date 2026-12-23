@@ -6,6 +6,7 @@ const resend = vi.fn()
 vi.mock('resend', () => ({ Resend: class { emails = { send: resend } } }))
 
 import { buildOrderConfirmedHtml, buildContactHtml, buildStaffAddedHtml, sendBookletEmail, sendVoucherEmail, sendWelcomeVoucherEmail, trackingUrl } from './email'
+import { buildOrderReceipt } from './orders/email-receipt'
 import { readUnsubscribeToken } from './marketing/unsubscribe-token'
 
 describe('buildStaffAddedHtml', () => {
@@ -20,7 +21,8 @@ describe('buildStaffAddedHtml', () => {
   })
 })
 
-const order = { id: 'abc-123-def456', customer_name: 'Sam <b>', total_amount: 12.5, delivery_address: null, items: [] }
+const noSources = { vouchers: [], promo: null, reward: null }
+const order = { id: 'abc-123-def456', customer_name: 'Sam <b>', total_amount: 12.5, delivery_address: null, receipt: buildOrderReceipt({ total_amount: 12.5 }, noSources) }
 
 describe('buildOrderConfirmedHtml', () => {
   it('shows the logo by absolute URL and links to the live tracking page', () => {
@@ -67,7 +69,7 @@ describe('buildOrderConfirmedHtml logo', () => {
 })
 
 describe('buildOrderConfirmedHtml VAT', () => {
-  const withItems = { ...order, total_amount: 12, items: [{ name: 'Zinger', quantity: 1 }] }
+  const withItems = { ...order, total_amount: 12, receipt: buildOrderReceipt({ total_amount: 12, order_items: [{ id: 'z', item_name: 'Zinger', quantity: 1, unit_price: 12 }] }, noSources) }
   it('shows the included VAT under the total and the VAT number in the footer when on', () => {
     const html = buildOrderConfirmedHtml(withItems, null, { rate: 20, number: 'GB 123 456 789' })
     expect(html).toContain('Includes VAT (20%)')

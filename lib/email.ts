@@ -5,13 +5,14 @@ import { brandLogo, DEFAULT_EMAIL_LOGO } from '@/lib/brand-logo'
 import { buildBookletHtml, emailLogoBox, type EmailBooklet } from '@/lib/vouchers/booklet-email'
 import { formatVoucherCode } from '@/lib/vouchers/code'
 import { createUnsubscribeToken } from '@/lib/marketing/unsubscribe-token'
+import type { OrderReceipt } from '@/lib/orders/email-receipt'
 
 export interface EmailOrderData {
   id: string
   customer_name: string | null
   total_amount: number
   delivery_address: string | null
-  items?: Array<{ name: string; quantity: number }>
+  receipt: OrderReceipt
 }
 
 // Absolute so Gmail and other clients can load the logo and follow the link.
@@ -41,6 +42,48 @@ export function emailLogoUrl(logoUrl: string | null | undefined): string {
   return src.startsWith('/') ? `${SITE}${src}` : src
 }
 
+const priceOrFree = (pence: number) => (pence === 0 ? 'Free' : penceToGbp(pence))
+
+/** The rows between the items and the total, as both versions of the email show them. */
+function breakdownOf(r: OrderReceipt): { label: string; amount: string; saving?: boolean }[] {
+  if (r.lines.length === 0) return []
+  return [
+    { label: 'Food Subtotal', amount: penceToGbp(r.subtotalPence) },
+    ...r.discounts.map((d) => ({ label: d.label, amount: `-${penceToGbp(d.pence)}`, saving: true })),
+    ...(r.delivery ? [{ label: r.delivery.label, amount: priceOrFree(r.delivery.pence) }] : []),
+    ...(r.otherPence > 0 ? [{ label: 'Other charges', amount: penceToGbp(r.otherPence) }] : []),
+  ]
+}
+
+const progressLine = (r: OrderReceipt) =>
+  `Good news: the kitchen has confirmed your order and is getting it ready. Follow its live progress${r.pickup ? '' : ', from the kitchen to your door,'} on your tracking page.`
+
+function receiptHtml(r: OrderReceipt, vatRow: string): string {
+  const row = (left: string, right: string, style: string) => `<tr>
+           <td style="${style}text-align:left;vertical-align:top;">${left}</td>
+           <td style="${style}text-align:right;vertical-align:top;white-space:nowrap;padding-left:16px;">${right}</td>
+         </tr>`
+  const details = (list: string[]) => list.map((d) => `<div style="font-size:13px;font-weight:400;color:#6b7280;line-height:1.5;padding-left:14px;">${escapeHtml(d)}</div>`).join('')
+
+  const items = r.lines.map((line) => row(
+    `${line.quantity}× ${escapeHtml(line.name)}${details(line.details)}${line.contents.map((c) =>
+      `<div style="font-size:13px;font-weight:400;color:#374151;line-height:1.5;padding:3px 0 0 14px;">${c.quantity}× ${escapeHtml(c.name)}${details(c.details)}</div>`).join('')}`,
+    priceOrFree(line.pence),
+    'font-size:15px;font-weight:700;color:#111827;line-height:1.4;padding:12px 0;border-bottom:1px solid #e5e7eb;',
+  )).join('')
+  const breakdown = breakdownOf(r).map((b, i) => row(
+    escapeHtml(b.label), b.amount, `font-size:14px;color:${b.saving ? '#15803d' : '#374151'};line-height:1.5;padding:${i === 0 ? 14 : 3}px 0 3px;`,
+  )).join('')
+
+  return `<table width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:0 0 22px;">
+         <tr><td colspan="2" style="background:#111;padding:10px 14px;font-size:13px;font-weight:700;color:#fff;border-bottom:3px solid #dc2626;">Your order</td></tr>
+         ${items}${breakdown}
+         <tr><td colspan="2" style="font-size:0;line-height:0;height:12px;border-bottom:2px solid #111;">&nbsp;</td></tr>
+         ${row('Total Paid', `<span style="color:#dc2626;">${penceToGbp(r.totalPence)}</span>`, 'font-size:18px;font-weight:800;color:#111827;padding:12px 0 2px;')}
+         ${vatRow}
+       </table>`
+}
+
 export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | null, vat: VatDisplay | null = null, logoUrl: string | null = null): string {
   const vatInfo = vatBreakdownGbp(vat, order.total_amount)
   const vatRow = vatInfo
@@ -54,31 +97,7 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
     : ''
   const ref   = `#${order.id.slice(-6).toUpperCase()}`
   const name  = escapeHtml(order.customer_name ?? 'Valued Customer')
-  const total = `£${Number(order.total_amount).toFixed(2)}`
   const track = trackingUrl(order.id)
-
-  const itemRows = order.items && order.items.length > 0
-    ? order.items.map((i) =>
-        `<tr>
-           <td style="font-size:14px;color:#374151;padding:7px 0;border-bottom:1px solid #f3f4f6;">${escapeHtml(i.name)}</td>
-           <td style="font-size:14px;color:#374151;padding:7px 0;border-bottom:1px solid #f3f4f6;text-align:right;">×${i.quantity}</td>
-         </tr>`,
-      ).join('')
-    : ''
-
-  const itemsSection = itemRows
-    ? `<table style="width:100%;border-collapse:collapse;margin:0 0 20px;">
-         <thead><tr>
-           <td style="font-size:11px;font-weight:700;color:#9ca3af;text-transform:uppercase;padding:6px 0;border-bottom:1px solid #e5e7eb;">Item</td>
-           <td style="font-size:11px;font-weight:700;color:#9ca3af;text-transform:uppercase;padding:6px 0;border-bottom:1px solid #e5e7eb;text-align:right;">Qty</td>
-         </tr></thead>
-         <tbody>${itemRows}</tbody>
-         <tfoot><tr>
-           <td style="font-size:15px;font-weight:700;color:#111827;padding:10px 0 2px;">Total</td>
-           <td style="font-size:15px;font-weight:700;color:#dc2626;padding:10px 0 2px;text-align:right;">${total}</td>
-         </tr>${vatRow}</tfoot>
-       </table>`
-    : `<p style="font-size:14px;color:#6b7280;margin:0 0 20px;">Order ${ref} &middot; ${total}${vatInfo ? ` &middot; ${vatInfo.label}: ${penceToGbp(vatInfo.vatPence)}` : ''}</p>`
 
   const addrLine = order.delivery_address
     ? `<p style="margin:4px 0 0;font-size:13px;color:#6b7280;">${escapeHtml(order.delivery_address)}</p>`
@@ -107,7 +126,7 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
 
       <tr><td style="padding:28px 32px;">
         <p style="margin:0 0 6px;font-size:16px;color:#111827;">Hi ${name},</p>
-        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">Good news: the kitchen has confirmed your order and is getting it ready. Follow its live progress, from the kitchen to your door, on your tracking page.</p>
+        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">${progressLine(order.receipt)}</p>
 
         <table cellpadding="0" cellspacing="0" style="margin:0 auto 24px;"><tr><td align="center" style="border-radius:8px;background:#dc2626;">
           <a href="${track}" target="_blank" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:700;color:#fff;text-decoration:none;border-radius:8px;">Track Your Order</a>
@@ -119,7 +138,7 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
           ${addrLine}
         </div>
 
-        ${itemsSection}
+        ${receiptHtml(order.receipt, vatRow)}
 
         <p style="margin:0 0 6px;font-size:13px;color:#9ca3af;">Button not working? Open <a href="${track}" style="color:#dc2626;">${track}</a></p>
         <p style="margin:0;font-size:13px;color:#9ca3af;">Questions? ${callLine}</p>
@@ -136,6 +155,39 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
 </table>
 </body>
 </html>`
+}
+
+const TEXT_WIDTH = 48
+
+/** The same email for clients that do not show HTML. */
+export function buildOrderConfirmedText(order: EmailOrderData, phone: string | null, vat: VatDisplay | null = null): string {
+  const r = order.receipt
+  const row = (left: string, right: string) => `${left.padEnd(TEXT_WIDTH - right.length - 2)}  ${right}`
+  const rule = '-'.repeat(TEXT_WIDTH)
+  const vatInfo = vatBreakdownGbp(vat, order.total_amount)
+
+  return [
+    'ORDER CONFIRMED - CHICKEN TIME REIGATE', '',
+    `Hi ${order.customer_name ?? 'Valued Customer'},`, '',
+    progressLine(r), '',
+    `Track your order: ${trackingUrl(order.id)}`, '',
+    `Order reference: #${order.id.slice(-6).toUpperCase()}`,
+    ...(order.delivery_address ? [order.delivery_address] : []), '',
+    rule,
+    ...r.lines.flatMap((line) => [
+      row(`${line.quantity}× ${line.name}`, priceOrFree(line.pence)),
+      ...line.details.map((d) => `   ${d}`),
+      ...line.contents.flatMap((c) => [`   ${c.quantity}× ${c.name}`, ...c.details.map((d) => `      ${d}`)]),
+    ]),
+    ...(r.lines.length > 0 ? [rule] : []),
+    ...breakdownOf(r).map((b) => row(b.label, b.amount)),
+    row('Total Paid', penceToGbp(r.totalPence)),
+    ...(vatInfo ? [row(vatInfo.label, penceToGbp(vatInfo.vatPence))] : []),
+    rule, '',
+    `Questions? ${phone?.trim() ? `Call ${phone.trim()} or reply to this email.` : 'Reply to this email.'}`, '',
+    'Chicken Time, Reigate, Surrey', 'newchickentime.com',
+    ...(vatInfo?.numberLine ? [vatInfo.numberLine] : []),
+  ].join('\n')
 }
 
 export interface SendOutcome {
@@ -214,6 +266,7 @@ export async function sendOrderConfirmedEmail(
     to:      [recipientEmail],
     subject: SUBJECT,
     html:    buildOrderConfirmedHtml(order, basics.contact_phone, vatDisplay(basics), basics.logo_url),
+    text:    buildOrderConfirmedText(order, basics.contact_phone, vatDisplay(basics)),
   })
 }
 

@@ -1,5 +1,11 @@
 STATUS: IN PROGRESS
 
+## Order confirmation email as a receipt (2026-12-23), committed locally, not pushed
+- No migration. `lib/orders/email-receipt.ts` builds the receipt from the shared ticket model; `lib/email.ts` draws it as HTML and, new, as plain text; `lib/checkout/confirmation-email.ts` loads the order, its vouchers, reward and promo code.
+- A deal shows at the price paid, upgrades included, so Food Subtotal is after deal savings. The printed receipt still shows menu value and then a deal saving.
+- A promo code and a flash deal are saved as one figure. The email splits them using the promotion's current value, so editing the promotion before the order is accepted could move pence between the two lines, never the total.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3104/3104 (without `.claude`), next build 0 with Supabase pointed at the local stack. All local orders were rendered and add up. Not tested: a real send through Resend, or in Gmail or Outlook.
+
 ## Delivery/Collection bar removed from Home (2026-12-23), committed locally, not pushed
 - `components/SiteChrome.tsx` now shows the bar only under `/order` and `/deals`, deal pages included. The basket (also when opened on Home) and checkout keep their own choice. Order-mode rules and header tabs are unchanged.
 - There is no `/menu` page: the header's Menu tab is `/order`.
