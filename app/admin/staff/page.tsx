@@ -150,7 +150,8 @@ export default function StaffPage() {
 
   async function handleDelete() {
     if (!deleteTarget) return
-    await fetch(`/api/admin/staff/${deleteTarget.id}`, { method: 'DELETE' })
+    const res = await fetch(`/api/admin/staff/${deleteTarget.id}`, { method: 'DELETE' })
+    if (!res.ok) toast.error((await res.json().catch(() => ({}))).error ?? 'Could not remove this staff member')
     setDeleteTarget(null)
     await fetchStaff()
   }

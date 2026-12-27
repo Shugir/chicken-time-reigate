@@ -36,6 +36,11 @@ export function ownerRoleError(callerRole: string, role: unknown): string | null
   return role === 'owner' && callerRole !== 'owner' ? 'Only an owner can make someone an owner' : null
 }
 
+/** Only an owner may edit or remove an owner's account: the reason to refuse, or null. */
+export function ownerAccountError(callerRole: string, targetRole: string): string | null {
+  return targetRole === 'owner' && callerRole !== 'owner' ? 'Only an owner can change or remove an owner' : null
+}
+
 /**
  * Why `caller` may not hand out this role/permission set, or null when they may.
  * Owners may grant anything. Anyone else may not create an owner, nor grant a

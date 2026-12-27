@@ -1,9 +1,14 @@
 STATUS: IN PROGRESS
 
+## Only an Owner can change or remove an Owner (2026-12-27), committed locally, not pushed
+- No migration. `PATCH` and `DELETE /api/admin/staff/[id]` answer 403 when an Admin targets an Owner's account (role, permissions or removal). The rule is `ownerAccountError` in `lib/staff/promote.ts`. Both now answer 404 for a staff member who no longer exists.
+- User Control now shows a message when a removal is refused; before, it closed the dialog and said nothing.
+- Not changed: an Admin can give permissions they do not hold themselves when editing staff or inviting a new email. An Owner can still demote or remove the last Owner, themselves included.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3162/3162 (without `.claude`), next build 0 with Supabase pointed at the local stack. In a browser on the production build, an Admin is refused with a message when demoting or removing an Owner and can still remove other staff; an Owner can demote another Owner.
+
 ## Only an Owner can give the Owner role (2026-12-27), committed locally, not pushed
 - **New migration `supabase/migrations/20270108000000_staff_permissions_server_writes.sql`**, applied to local only. It stops signed-in users writing `staff_permissions` directly; the app only writes it through the server role, so it can go to prod before or after this code. Until it is applied, an Admin can still add an Owner row straight through the Supabase API.
 - Three ways in were closed: changing a role (`PATCH /api/admin/staff/[id]`), inviting a new email (`POST /api/admin/staff`), and the direct database write. Promoting an existing customer was already checked. The rule is `ownerRoleError` in `lib/staff/promote.ts`.
-- Not changed: an Admin can still demote or remove an Owner, and can give permissions they do not hold themselves when editing staff or inviting a new email.
 - Checks: tsc 0, eslint 0 on touched files, vitest 3155/3155 (without `.claude`), all twelve `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. In a browser on the production build, an Admin is refused with a message and an Owner succeeds.
 
 ## Admin sidebar groups and order management in `/admin/orders` (2026-12-27), committed locally, not pushed

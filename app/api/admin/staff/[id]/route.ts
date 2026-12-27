@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { ownerRoleError } from '@/lib/staff/promote'
+import { ownerAccountError, ownerRoleError } from '@/lib/staff/promote'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +23,20 @@ async function getStaffAdmin() {
   return (perms?.role === 'owner' || perms?.role === 'admin') ? { role: perms.role as string } : null
 }
 
+/** The staff member being changed, or the response to send when `callerRole` may not change them. */
+async function getTarget(callerRole: string, id: string): Promise<{ email: string } | NextResponse> {
+  const { data, error } = await supabaseAdmin
+    .from('staff_permissions')
+    .select('email, role')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
+  const blocked = ownerAccountError(callerRole, data.role)
+  if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
+  return { email: data.email }
+}
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -35,6 +49,9 @@ export async function PATCH(
 
   const blocked = ownerRoleError(caller.role, role)
   if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
+
+  const target = await getTarget(caller.role, id)
+  if (target instanceof NextResponse) return target
 
   const update: Record<string, unknown> = {}
   if (role        !== undefined) update.role        = role
@@ -61,12 +78,9 @@ export async function DELETE(
 
   const { id } = await params
 
-  // Get email before deleting record
-  const { data: record } = await supabaseAdmin
-    .from('staff_permissions')
-    .select('email')
-    .eq('id', id)
-    .single()
+  // Read before deleting: the email finds the auth user below.
+  const target = await getTarget(caller.role, id)
+  if (target instanceof NextResponse) return target
 
   const { error } = await supabaseAdmin
     .from('staff_permissions')
@@ -76,9 +90,9 @@ export async function DELETE(
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   // Delete auth user if found
-  if (record?.email) {
+  if (target.email) {
     const { data: { users } } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
-    const authUser = users.find((u) => u.email === record.email)
+    const authUser = users.find((u) => u.email === target.email)
     if (authUser) await supabaseAdmin.auth.admin.deleteUser(authUser.id)
   }
 
