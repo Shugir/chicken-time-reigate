@@ -45,3 +45,29 @@ describe('retrieveCheckoutSession', () => {
     })
   })
 })
+
+describe('refunds', () => {
+  it('are labelled for the webhook and read back with what the payment took', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 're_1', status: 'succeeded' })
+    const retrieve = vi.fn().mockResolvedValue({
+      id: 're_1', amount: 500, status: null, reason: null, created: 1_766_224_800, metadata: null,
+      payment_intent: { id: 'pi_1', amount_received: 2300 },
+    })
+    vi.resetModules()
+    vi.doMock('stripe', () => ({ default: class { refunds = { create, retrieve } } }))
+    process.env.STRIPE_SECRET_KEY = 'sk_test_fake'
+    const adapter = await import('./stripe-adapter')
+
+    await adapter.createStripeRefund('pi_1', 500, 'key-1')
+    expect(create).toHaveBeenLastCalledWith(
+      { payment_intent: 'pi_1', amount: 500, metadata: { refund_key: 'key-1' } }, { idempotencyKey: 'manual-refund:key-1' })
+    await adapter.livePaymentApi().refund('pi_1')
+    expect(create).toHaveBeenLastCalledWith({ payment_intent: 'pi_1', metadata: { source: 'kitchen_reject' } })
+
+    expect(await adapter.retrieveStripeRefund('re_1')).toEqual({
+      id: 're_1', amountPence: 500, status: 'pending', reason: null, failureReason: null,
+      createdAt: '2025-12-20T10:00:00.000Z', paymentIntentId: 'pi_1', receivedPence: 2300, metadata: {},
+    })
+    expect(retrieve).toHaveBeenCalledWith('re_1', { expand: ['payment_intent'] })
+  })
+})

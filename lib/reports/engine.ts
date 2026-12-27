@@ -272,8 +272,6 @@ export function earlierRefundNote(input: Pick<ReportInput, 'refunds' | 'range'>)
 }
 const feeNote = (n: number) => `${n} paid order${n === 1 ? ' has' : 's have'} no Stripe fee synced yet; fee totals exclude them. Use "Sync missing Stripe fees".`
 
-export const STRIPE_DASHBOARD_NOTE = 'Refunds made directly in the Stripe dashboard are not recorded here and are not taken off these figures. Issue refunds from the Refunds page.'
-
 const discountRows = (by: DiscountSplit) => [
   { source: 'Deals', amount: by.deals },
   { source: 'Vouchers', amount: by.vouchers },
@@ -368,7 +366,6 @@ export function salesReport(input: ReportInput): ReportDoc {
     notes: [
       ...earlierRefundNote(input),
       'Sales count orders where money was taken (not abandoned checkouts, card holds awaiting acceptance, or rejected orders whose card hold was released). An order cancelled after it was charged counts, and its refund is taken off. Refunds are counted on the day they were issued.',
-      STRIPE_DASHBOARD_NOTE,
       'A free-delivery loyalty reward is not in the discounts: the fee it waived is not recorded.',
       vat ? `Prices are VAT-inclusive; VAT shown is the ${input.vatRate}% portion already inside each charge and refund.` : 'VAT display is off in Store Settings, so no VAT is shown.',
     ],
@@ -479,7 +476,7 @@ export function refundsReport(input: ReportInput): ReportDoc {
         total: { when: 'Total', amount: sales.refunds }, empty: 'No refunds in this period.',
       },
     ],
-    notes: ['Only refunds Stripe confirmed (succeeded) are included, dated when they were issued.', STRIPE_DASHBOARD_NOTE],
+    notes: ['Only refunds Stripe confirmed (succeeded) are included, dated when they were issued. Refunds made in the Stripe dashboard are included and shown as issued by "Stripe dashboard".'],
   }
 }
 
@@ -539,7 +536,6 @@ export function stripeReport(input: ReportInput): ReportDoc {
       'Fees are the actual amounts Stripe charged (from each charge\'s balance transaction), never estimated. The effective rate uses synced orders only.',
       ...(missing ? [feeNote(missing)] : []),
       ...(offCard.length ? [`${offCard.length} paid order${offCard.length === 1 ? '' : 's'} (${formatCell(offCard.reduce((s, o) => s + toPence(o.total_amount), 0), 'money')}) ${offCard.length === 1 ? 'has' : 'have'} no Stripe payment on record. Sales figures include ${offCard.length === 1 ? 'it' : 'them'}; this report does not.`] : []),
-      STRIPE_DASHBOARD_NOTE,
     ],
     missingFees: missing,
   }

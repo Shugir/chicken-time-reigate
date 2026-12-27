@@ -57,7 +57,7 @@ function rpc(fn: string, a: Row) {
   }
   if (fn === 'finalize_refund') {
     const row = refunds.find((r) => r.id === a.p_refund_id)!
-    Object.assign(row, { status: a.p_status, stripe_refund_id: a.p_stripe_refund_id ?? row.stripe_refund_id, error: a.p_error })
+    if (!(row.status === 'failed' && row.stripe_refund_id)) Object.assign(row, { status: a.p_status, stripe_refund_id: a.p_stripe_refund_id ?? row.stripe_refund_id, error: a.p_error })
     const order = orders.find((o) => o.id === row.order_id)!
     const done = refunds.filter((r) => r.order_id === order.id && r.status === 'succeeded').reduce((s, r) => s + (r.amount_pence as number), 0)
     order.refunded_amount = done / 100
@@ -175,6 +175,18 @@ describe('POST /api/admin/refunds', () => {
     stripeRefund.mockResolvedValueOnce({ id: 're_x', status: 'failed' })
     expect((await post({ type: 'full' })).status).toBe(502)
     expect(takeBack).not.toHaveBeenCalled()
+  })
+
+  it('believes the webhook when it reported the refund as failed first', async () => {
+    stripeRefund.mockImplementationOnce(async () => {
+      Object.assign(refunds[0], { status: 'failed', stripe_refund_id: 're_x', error: 'Stripe refund failed: declined' })
+      return { id: 're_x', status: 'succeeded' }
+    })
+    const res = await post({ type: 'full' })
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: 'Stripe refund failed: declined' })
+    expect(takeBack).not.toHaveBeenCalled()
+    expect(voucher.state).toBe('redeemed')
   })
 
   it('a full refund gives the voucher back, once, however often it is asked', async () => {

@@ -38,9 +38,9 @@ export async function awardOrderPoints(orderId: string): Promise<void> {
  *
  * Safe to repeat. It works from what is still owed for the order, and the ledger row takes
  * the refund's own id, so one refund can never be charged twice. Logs a failure and never
- * throws: the customer has their money by now.
+ * throws: the customer has their money by now. False means it did not finish.
  */
-export async function takeBackPoints(orderId: string, refundId: string): Promise<void> {
+export async function takeBackPoints(orderId: string, refundId: string): Promise<boolean> {
   try {
     const [order, refunds, ledger] = await Promise.all([
       supabaseAdmin.from('orders').select('total_amount, delivery_fee').eq('id', orderId).maybeSingle(),
@@ -52,24 +52,24 @@ export async function takeBackPoints(orderId: string, refundId: string): Promise
 
     const rows = ledger.data ?? []
     const userId = rows.find((r) => r.type === 'earn')?.user_id
-    if (!order.data || !userId) return
+    if (!order.data || !userId) return true
     const sum = (type: string) => rows.filter((r) => r.type === type).reduce((s, r) => s + r.points, 0)
 
     const foodPence = Math.round((Number(order.data.total_amount) - Number(order.data.delivery_fee ?? 0)) * 100)
     const refundedPence = (refunds.data ?? []).filter((r) => r.refund_type !== 'delivery').reduce((s, r) => s + r.amount_pence, 0)
-    if (refundedPence === 0) return
+    if (refundedPence === 0) return true
     const undone = refundedPence >= foodPence ? sum('earn') : Math.floor((sum('earn') * refundedPence) / foodPence)
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('profiles').select('loyalty_points').eq('id', userId).maybeSingle()
     if (profileError) throw new Error(profileError.message)
     const points = Math.min(undone + sum('admin_debit'), profile?.loyalty_points ?? 0)
-    if (points <= 0) return
+    if (points <= 0) return true
 
     const { error: insertError } = await supabaseAdmin.from('loyalty_transactions').insert({
       id: refundId, user_id: userId, order_id: orderId, points: -points, type: 'admin_debit', note: 'Order refunded',
     })
-    if (insertError?.code === '23505') return // this refund's points are already taken
+    if (insertError?.code === '23505') return true // this refund's points are already taken
     if (insertError) throw new Error(insertError.message)
 
     const { error: debitError } = await supabaseAdmin.rpc('adjust_loyalty', { uid: userId, delta: -points })
@@ -77,8 +77,36 @@ export async function takeBackPoints(orderId: string, refundId: string): Promise
       await supabaseAdmin.from('loyalty_transactions').delete().eq('id', refundId)
       throw new Error(debitError.message)
     }
+    return true
   } catch (err) {
     console.error('Loyalty points could not be taken back', orderId, refundId, err)
+    return false
+  }
+}
+
+/**
+ * Undoes takeBackPoints for a refund that failed after it was recorded: the customer never got
+ * the money. Safe to repeat: whoever removes the ledger row returns its points. False means it
+ * did not finish and the caller should have it retried.
+ */
+export async function giveBackPoints(refundId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('loyalty_transactions').delete().eq('id', refundId).eq('type', 'admin_debit').select('*')
+    if (error) throw new Error(error.message)
+    const taken = data?.[0]
+    if (!taken) return true
+
+    // Not adjust_loyalty: that would also add these to the lifetime total.
+    const { error: creditError } = await supabaseAdmin.rpc('redeem_loyalty_points', { uid: taken.user_id, cost: taken.points })
+    if (creditError) {
+      await supabaseAdmin.from('loyalty_transactions').insert(taken)
+      throw new Error(creditError.message)
+    }
+    return true
+  } catch (err) {
+    console.error('Loyalty points could not be given back', refundId, err)
+    return false
   }
 }
 

@@ -180,6 +180,8 @@ export async function POST(request: NextRequest) {
       p_error: failed ? `Stripe refund ${refund.status}` : null,
     })
     if (failed) return NextResponse.json({ error: `Stripe reported the refund as ${refund.status}.` }, { status: 502 })
+    // The webhook may already have recorded a failure newer than the answer above.
+    if (final?.status === 'failed') return NextResponse.json({ error: final.error ?? 'Stripe declined this refund.' }, { status: 502 })
     await takeBackPoints(claimed.order_id, claimed.id)
     await reinstateVoucherOnFullRefund(claimed.order_id)
     return NextResponse.json({ refund: final ?? { ...claimed, status: 'succeeded', stripe_refund_id: refund.id } })

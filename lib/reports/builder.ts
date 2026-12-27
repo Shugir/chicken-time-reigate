@@ -4,7 +4,7 @@
 
 import type { Kpi, ReportDoc, Section, StoreHeader } from './doc'
 import {
-  STRIPE_DASHBOARD_NOTE, dealStats, discountSection, driverSection, driverStats, loyaltyReport, pointsLiability, upgradeSection, upgradeStats, voucherReport, earlierRefundNote, itemSections, pnlStatement, profitAndLoss, refundsReport, salesByBucket, salesSection,
+  dealStats, discountSection, driverSection, driverStats, loyaltyReport, pointsLiability, upgradeSection, upgradeStats, voucherReport, earlierRefundNote, itemSections, pnlStatement, profitAndLoss, refundsReport, salesByBucket, salesSection,
   stripeReport, dealsReport, vatBox, type ReportInput,
 } from './engine'
 import { categoryLabel } from './expenses'
@@ -278,7 +278,7 @@ function cap(s: Section, n: number): Section {
 export function composeReport(config: BuilderConfig, parts: BuilderParts, store: StoreHeader): { doc: ReportDoc; store: StoreHeader } {
   const sections: Section[] = []
   const moneyBlocks = config.blocks.some((b) => ['kpis', 'sales', 'pnl', 'refunds'].includes(b.type))
-  const notes: string[] = moneyBlocks ? [...(parts.earlierRefundNote ?? []), STRIPE_DASHBOARD_NOTE] : []
+  const notes: string[] = moneyBlocks ? [...(parts.earlierRefundNote ?? [])] : []
   let kpis: Kpi[] = []
   let usesFees = false
   for (const b of config.blocks) {

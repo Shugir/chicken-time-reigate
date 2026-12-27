@@ -6,6 +6,7 @@ import { isAuthorisedSession } from '@/lib/checkout/confirmation'
 import { markPaid } from '@/lib/checkout/confirmation-email'
 import { returnReward } from '@/lib/loyalty/award'
 import { retrieveCheckoutSession } from '@/lib/kitchen/stripe-adapter'
+import { syncStripeRefund } from '@/lib/refunds/stripe-sync'
 import { commitVoucherForSession, releaseVoucherForSession } from '@/lib/vouchers/lifecycle'
 
 export const dynamic = 'force-dynamic'
@@ -65,6 +66,11 @@ export async function POST(req: Request) {
     const orderId = session.metadata?.orderId
     if (orderId && !(await returnReward(orderId))) {
       return NextResponse.json({ error: 'Reward return failed' }, { status: 500 })
+    }
+  } else if (event.type === 'refund.created' || event.type === 'refund.updated' || event.type === 'refund.failed') {
+    // Every refund on the account, including the ones made in this app.
+    if (!(await syncStripeRefund(event.data.object.id, event.type === 'refund.created'))) {
+      return NextResponse.json({ error: 'Refund sync failed' }, { status: 500 })
     }
   }
 

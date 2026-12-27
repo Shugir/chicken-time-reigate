@@ -5,6 +5,9 @@
 import Stripe from 'stripe'
 import type { PaymentIntentApi, IntentSnapshot } from './stripe-capture'
 
+/** Marks a refund made by the kitchen rejecting a charged order, for the refund webhook. */
+export const KITCHEN_REJECT_SOURCE = 'kitchen_reject'
+
 function adapterOf(stripe: Stripe): PaymentIntentApi {
   return {
     async retrieve(id) {
@@ -25,7 +28,7 @@ function adapterOf(stripe: Stripe): PaymentIntentApi {
     },
     refund(id) {
       // Refund the whole captured amount: a rejected order is never part-refunded.
-      return stripe.refunds.create({ payment_intent: id })
+      return stripe.refunds.create({ payment_intent: id, metadata: { source: KITCHEN_REJECT_SOURCE } })
     },
   }
 }
@@ -51,14 +54,38 @@ function clientFor(): { stripe: Stripe; api: PaymentIntentApi } {
 
 /**
  * A partial or full refund for a manual refund. The idempotency key makes a retried or
- * double-submitted request return the same Stripe refund instead of a second one.
+ * double-submitted request return the same Stripe refund instead of a second one. The same key
+ * travels in the metadata so the refund webhook can match it to our row.
  */
 export async function createStripeRefund(paymentIntentId: string, amountPence: number, idempotencyKey: string) {
   const refund = await clientFor().stripe.refunds.create(
-    { payment_intent: paymentIntentId, amount: amountPence },
+    { payment_intent: paymentIntentId, amount: amountPence, metadata: { refund_key: idempotencyKey } },
     { idempotencyKey: `manual-refund:${idempotencyKey}` },
   )
   return { id: refund.id, status: refund.status ?? 'pending' }
+}
+
+/** A refund as it stands now, with how much its payment actually took from the card. */
+export async function retrieveStripeRefund(refundId: string) {
+  const refund = await clientFor().stripe.refunds.retrieve(refundId, { expand: ['payment_intent'] })
+  const intent = refund.payment_intent && typeof refund.payment_intent === 'object' ? refund.payment_intent : null
+  return {
+    id: refund.id,
+    amountPence: refund.amount,
+    status: refund.status ?? 'pending',
+    reason: refund.reason,
+    failureReason: refund.failure_reason ?? null,
+    createdAt: new Date(refund.created * 1000).toISOString(),
+    paymentIntentId: intent?.id ?? null,
+    receivedPence: intent?.amount_received ?? 0,
+    metadata: refund.metadata ?? {},
+  }
+}
+
+/** The order a payment was for, from the Checkout Session that took it. */
+export async function orderIdOfPayment(paymentIntentId: string): Promise<string | null> {
+  const { data } = await clientFor().stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 })
+  return data[0]?.metadata?.orderId ?? null
 }
 
 /**
