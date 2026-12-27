@@ -1,5 +1,9 @@
 STATUS: IN PROGRESS
 
+## New homepage hero picture (2026-12-27), committed locally, not pushed
+- `app/page.tsx` shows `public/hero-menu.webp` (1774x887, supplied by the owner) instead of the Unsplash photo. The clock logo in it sits behind the headline, so a shade behind the text keeps the text readable. `sizes` accounts for the picture filling the height, which stops it looking blurry on phones and tablets.
+- Checks: tsc 0, eslint 0 on `app/page.tsx`, vitest 3321/3321 (without `.claude`), next build 0 with Supabase pointed at the local stack. Looked at on that build at 375, 768 and 1440: no overflow. No migration.
+
 ## Failed refunds raise an alert; refunds on deleted orders stop retrying (2026-12-27), committed locally, not pushed
 - **New migration `supabase/migrations/20270113000000_refund_settled.sql`** (`refunds.settled_at`, `settled_by`), applied to local only. Apply it to prod after `20270112000000` and before deploying this code: without it the alert never shows and the Failed refunds list cannot load.
 - A refund Stripe accepted and later failed now shows on the Dashboard, for staff with the Refunds permission, until someone marks the customer as repaid in Refunds > Failed refunds. Nothing clears it automatically: a later refund on the order may be for something else, so the list shows how much was refunded since instead. `lib/refunds/failed.ts`; `GET ?view=failed` and `PATCH` in `app/api/admin/refunds/route.ts`.

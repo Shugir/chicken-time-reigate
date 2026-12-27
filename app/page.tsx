@@ -112,16 +112,25 @@ export default function LandingPage() {
 
         {/* Background food photo */}
         <Image
-          src="https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?w=1600&q=90"
-          alt="Crispy fried chicken"
+          src="/hero-menu.webp"
+          alt="Chicken Time burgers, grilled chicken, wings, buckets, rice boxes, fries and drinks"
           fill
           priority
-          sizes="100vw"
+          sizes="max(100vw, 200vh)" // twice as wide as tall, and it fills the height
           className="object-cover object-center"
         />
 
         {/* Dark charcoal gradient overlay — heavier at bottom so text pops */}
         <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-black/65 to-black/30" />
+
+        {/* Shade behind the text, so it reads over the logo and food. The sides stay bright. */}
+        <div
+          className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-full min-w-[52rem] pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(ellipse 50% 75% at 50% 45%, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.6) 50%, transparent 100%)',
+          }}
+        />
 
         {/* Subtle red heat glow from bottom */}
         <div
