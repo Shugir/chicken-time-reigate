@@ -1,5 +1,12 @@
 STATUS: IN PROGRESS
 
+## Simultaneous refunds no longer take loyalty points twice (2026-12-27), committed locally, not pushed
+- **New migration `supabase/migrations/20270112000000_refund_points_lock.sql`**, applied to local only. Apply it to prod after `20270111000000` and **before deploying this code**: without it no refund takes points back, and Stripe refund events answer 500 and are retried.
+- Two part refunds on one order handled at the same moment each took the points for both. `takeBackPoints` now calls `take_back_refund_points`, which works out what is owed and takes it with the order and balance locked. The amounts are unchanged, and a refund that has failed by then takes nothing.
+- The rules for how many points are taken moved from `lib/loyalty/take-back.test.ts` to `supabase/tests/refund_points.sql`, along with the code they test.
+- Known, not changed: no alert when a refund fails later, and a refund event for a deleted order answers 500 until Stripe stops retrying.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3315/3315 (without `.claude`), all sixteen `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. Against the local database, 25 orders with two refunds each sent at once, every one twice, lost exactly the 200 points they earned. Not tested: a real event from Stripe.
+
 ## Refunds made in the Stripe dashboard are recorded (2026-12-27), committed locally, not pushed
 - **New migration `supabase/migrations/20270111000000_stripe_refund_sync.sql`**, applied to local only. **Apply it to prod before deploying this code**: without it every refund event answers 500 and Stripe retries it for up to three days. It adds `record_stripe_refund` and updates `finalize_refund`.
 - **Switch on three events for the webhook endpoint in Stripe: `refund.created`, `refund.updated` and `refund.failed`.** `charge.refunded` and `charge.refund.updated` are not needed. Until they are on, dashboard refunds are still missed, and the reports no longer carry a note saying so.

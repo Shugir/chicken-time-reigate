@@ -56,8 +56,19 @@ async function rpc(fn: string, a: Row) {
     Object.assign(order(), { refunded_amount: done / 100, refund_status: done === 0 ? null : done >= 2300 ? 'full' : 'partial' })
     return { data: { ...row }, error: null }
   }
-  if (fn === 'adjust_loyalty') tables.profiles[0].loyalty_points = Math.max(0, (balance() as number) + (a.delta as number))
-  else if (fn === 'redeem_loyalty_points') tables.profiles[0].loyalty_points = (balance() as number) - (a.cost as number)
+  if (fn === 'take_back_refund_points') {
+    // The £20 of food earned 200 points. The real rules are tested in supabase/tests/refund_points.sql.
+    const ledger = tables.loyalty_transactions
+    if (ledger.some((r) => r.id === a.p_refund_id) || !refundsOf('succeeded').some((r) => r.id === a.p_refund_id)) return { data: 0, error: null }
+    const refunded = refundsOf('succeeded').reduce((s, r) => s + (r.amount_pence as number), 0)
+    const taken = ledger.filter((r) => r.type === 'admin_debit').reduce((s, r) => s - (r.points as number), 0)
+    const points = Math.min(Math.floor(Math.min(refunded / 2000, 1) * 200) - taken, balance() as number)
+    if (points <= 0) return { data: 0, error: null }
+    ledger.push({ id: a.p_refund_id, user_id: 'u1', order_id: a.p_order_id, points: -points, type: 'admin_debit' })
+    tables.profiles[0].loyalty_points = (balance() as number) - points
+    return { data: points, error: null }
+  }
+  if (fn === 'redeem_loyalty_points') tables.profiles[0].loyalty_points = (balance() as number) - (a.cost as number)
   else if (fn === 'reinstate_voucher') voucherState = 'refunded'
   else throw new Error(`unexpected rpc ${fn}`)
   return { data: null, error: null }
@@ -206,7 +217,7 @@ describe('/api/webhook refunds', () => {
     expect(tables.refunds).toHaveLength(0)
   })
 
-  it.each(['stripe', 'orders', 'record_stripe_refund', 'adjust_loyalty', 'reinstate_voucher'])('has Stripe try again when %s is down, then finishes', async (part) => {
+  it.each(['stripe', 'orders', 'record_stripe_refund', 'take_back_refund_points', 'reinstate_voucher'])('has Stripe try again when %s is down, then finishes', async (part) => {
     stripeHas('re_1', 2300)
     down = part
     expect(await send('refund.created', 're_1')).toBe(500)
