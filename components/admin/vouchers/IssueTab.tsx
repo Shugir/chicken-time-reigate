@@ -5,15 +5,14 @@ import toast from 'react-hot-toast'
 import type { Booklet } from '@/lib/vouchers/booklet'
 import type { Campaign } from '@/lib/vouchers/campaign'
 import type { BatchSummary, IssueRequest } from '@/lib/vouchers/issuing'
-import { sendNotice } from '@/lib/vouchers/send-notice'
 import { BatchHistory } from './BatchHistory'
 import { IssueWizard } from './IssueWizard'
+import { sendBatch } from './send-batch'
 import { api, messageOf } from './shared'
 
 export interface Sending { batchId: string; name: string; sent: number; failed: number }
 /** What an "Issue" button chose. A new request starts the form again. */
 export interface IssueFor { source: IssueRequest['source']; request: number }
-interface SendAnswer { run: string; taken: number; sent: number; failed: number; dryRun: boolean; error?: string; batch: BatchSummary }
 
 export function IssueTab({ campaigns, booklets, issueFor, onIssued, canDelete, deletions, onDeleted }: {
   campaigns: Campaign[] | null
@@ -48,34 +47,19 @@ export function IssueTab({ campaigns, booklets, issueFor, onIssued, canDelete, d
 
   const replace = (batch: BatchSummary) => setBatches((all) => all?.map((b) => (b.id === batch.id ? batch : b)) ?? null)
 
-  /** One pass over the batch, a few emails per request, until nothing is left to try. */
   async function send(batch: BatchSummary) {
-    const total: Sending = { batchId: batch.id, name: batch.batch_name, sent: 0, failed: 0 }
-    setSending({ ...total })
+    const about = { batchId: batch.id, name: batch.batch_name }
+    setSending({ ...about, sent: 0, failed: 0 })
     setNotice(null)
     // Said twice: a message that pops up now, and one that stays by the batch list.
     const tell = (ok: boolean, text: string) => { setNotice({ ok, text }); if (ok) toast.success(text); else toast.error(text) }
     try {
-      let failure: string | undefined
-      let run: string | undefined
-      while (!gone.current) {
-        const answer = await api<SendAnswer>(`batches/${batch.id}/send`, 'POST', { run })
-        run = answer.run
-        total.sent += answer.sent
-        total.failed += answer.failed
-        failure = answer.error ?? failure
-        replace(answer.batch)
-        setSending({ ...total })
-        if (answer.dryRun) {
-          tell(false, 'Email is not set up on this server, so nothing was sent. The vouchers are in the customers’ wallets and the emails stay unsent.')
-          return
-        }
-        if (answer.taken === 0) {
-          const { ok, text } = sendNotice({ ...total, error: failure }, answer.batch)
-          tell(ok, text)
-          return
-        }
-      }
+      const outcome = await sendBatch(batch.id, (totals, latest) => {
+        replace(latest)
+        setSending({ ...about, ...totals })
+        return !gone.current
+      })
+      if (outcome) tell(outcome.ok, outcome.text)
     } catch (err) {
       tell(false, `Sending stopped: ${messageOf(err)} Nobody is emailed twice, so it is safe to resume.`)
       void load()

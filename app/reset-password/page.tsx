@@ -7,7 +7,7 @@ import { ArrowLeft, Lock, Eye, EyeOff, Loader2, AlertCircle, ChevronRight } from
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase-browser'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { MIN_PASSWORD_LENGTH, newPasswordProblem } from '@/lib/auth/password-reset'
+import { MIN_PASSWORD_LENGTH, newPasswordProblem, recoveryFromHash } from '@/lib/auth/password-reset'
 
 const INPUT =
   'w-full pl-10 pr-11 py-3 rounded-xl border border-gray-200 text-sm text-brand-dark placeholder:text-gray-400 focus:outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/10 transition dark:bg-zinc-900 dark:border-zinc-700 dark:text-white dark:placeholder:text-zinc-600'
@@ -24,6 +24,15 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let active = true
+    const recovery = recoveryFromHash(window.location.hash)
+    if (recovery) {
+      // The link opens an account, so it must not stay in the address bar or history.
+      window.history.replaceState(null, '', window.location.pathname)
+      const opened = recovery === 'invalid' ? Promise.resolve(false)
+        : supabase.auth.setSession(recovery).then(({ error }) => !error, () => false)
+      opened.then((ok) => { if (active) setState(ok ? 'ready' : 'invalid') })
+      return () => { active = false }
+    }
     // getSession waits for the client's own URL handling (PKCE code exchange) to finish.
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return

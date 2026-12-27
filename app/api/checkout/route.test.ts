@@ -37,6 +37,9 @@ let currentTierId: string | null = null
 let tiers: Record<string, { multiplier: number }> = {}
 let rates: LoyaltyRates | null = null
 let maintenanceMode = false
+/** The answer from the database, or a failed check. */
+let suspended: boolean | 'broken' = false
+let suspensionChecks: Record<string, unknown>[] = []
 let orderMode: Record<string, unknown> | null = {}
 let authEmail: string | null = 'a@b.test'
 let staffEmails: Set<string> = new Set()
@@ -153,6 +156,10 @@ vi.mock('@/lib/supabase-admin', () => ({
           balance = Math.max(0, balance + (args.delta as number))
           return { data: null, error: null }
         }
+        if (fn === 'ordering_suspended') {
+          suspensionChecks.push(args)
+          return suspended === 'broken' ? { data: null, error: { message: 'down' } } : { data: suspended, error: null }
+        }
         if (fn !== 'redeem_reward') throw new Error(`unexpected rpc: ${fn}`)
         if (rewardFailureCode) {
           return { data: null, error: { code: rewardFailureCode, message: 'rejected' } }
@@ -243,6 +250,8 @@ function resetFixtures() {
   currentTierId = null
   tiers = { std: { multiplier: 1 }, gold: { multiplier: 1.5 } }
   maintenanceMode = false
+  suspended = false
+  suspensionChecks = []
   orderMode = {}
   authEmail = 'a@b.test'
   staffEmails = new Set(['admin@b.test'])
@@ -871,6 +880,33 @@ describe('POST /api/checkout — maintenance guard', () => {
     authEmail = 'someone@b.test'
 
     expect((await POST(checkoutRequest({}))).status).toBe(503)
+  })
+})
+
+describe('POST /api/checkout — suspended accounts', () => {
+  beforeEach(resetFixtures)
+
+  it('refuses the order before it is saved or paid for', async () => {
+    suspended = true
+    const res = await POST(checkoutRequest({ customer_email: 'typed@b.test' }))
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toMatch(/call the shop/i)
+    // Both the account and the email typed in, so signing out is no way round it.
+    expect(suspensionChecks).toEqual([{ p_user_id: USER_ID, p_email: 'typed@b.test' }])
+    expect(orderRows.size).toBe(0)
+    expect(stripeSessionCreated).toBe(false)
+  })
+
+  it('checks a guest by email alone', async () => {
+    authEmail = null
+    await POST(checkoutRequest({ customer_email: 'typed@b.test' }))
+    expect(suspensionChecks).toEqual([{ p_user_id: null, p_email: 'typed@b.test' }])
+  })
+
+  it('still takes orders when the check itself fails', async () => {
+    suspended = 'broken'
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await POST(checkoutRequest({}))).status).toBe(200)
   })
 })
 

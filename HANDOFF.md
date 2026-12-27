@@ -1,5 +1,18 @@
 STATUS: IN PROGRESS
 
+## Customer console in `/admin/customers` (2026-12-27), committed locally, not pushed
+- **New migration `supabase/migrations/20270109000000_customer_console.sql`**, applied to local only. **Apply it to prod before deploying this code**: without it the page does not load and the suspension check lets every order through. It adds `internal_notes`, `is_suspended` and `tier_is_manual` to `profiles`, the audit table `customer_admin_actions`, and the search and update functions, which only the server role can run.
+- The migration also replaces the table-wide read on `profiles` with a list of the nine original columns, so customers cannot read the new ones. A new `profiles` column that customers should see now needs its own `grant select`, and `select('*')` on `profiles` fails for signed-in users.
+- New permission `Customers` in User Control. Owner and Admin always hold it; existing Managers do not until someone ticks it. Points and tier also need `Loyalty`, giving vouchers needs `Vouchers`, and the receipt and refund links need `Receipts` and `Refunds`. Staff accounts are listed, but only an Owner or Admin can change one, and only an Owner can change an Owner.
+- Every change made in the panel, and each CSV export, is recorded with who made it. Vouchers go through the existing issuing API, so its unsubscribe rules and issue record apply.
+- A tier set by hand stays, whatever the customer earns, until it is set back to "Follow lifetime points".
+- Suspending blocks checkout for the signed-in account and for a guest order using its email. `items[]` is unchanged. Limits: a guest using a different email can still order, a Stripe page already open can still be paid, and if the check itself fails the order goes through and the error is logged.
+- "Orders" counts everything except pending, cancelled and failed, and VIP means five or more. Spend is paid sales less refunds. Guest orders belong to no account, so they are not counted.
+- The reset email uses Supabase's own template and link. `/reset-password` now also accepts that kind of link. Prod's Supabase redirect allow-list must contain the site's `/reset-password` address.
+- `/admin/refunds?q=<ref>` now opens on that order. The email sending loop moved unchanged from `IssueTab.tsx` to `components/admin/vouchers/send-batch.ts`, shared by both pages.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3251/3251 (without `.claude`), all thirteen `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. Playwright on the production build: new `admin-customers` 6/6 at each of 1440, 768 and 375, `admin-kitchen-responsive` 7/7, `admin-orders`, `loyalty-rates`, `profile-grants` and `vouchers` pass. `admin-vouchers` passes 18/19: "staff without the permission cannot open it" signs in as `kitchen-e2e@chickentime.local` with the owner's test password, which was not available. The reset email was followed from the local mail catcher to a new password.
+- Not tested: a real voucher email through Resend, or a reset email from the production project.
+
 ## Only an Owner can change or remove an Owner (2026-12-27), committed locally, not pushed
 - No migration. `PATCH` and `DELETE /api/admin/staff/[id]` answer 403 when an Admin targets an Owner's account (role, permissions or removal). The rule is `ownerAccountError` in `lib/staff/promote.ts`. Both now answer 404 for a staff member who no longer exists.
 - User Control now shows a message when a removal is refused; before, it closed the dialog and said nothing.

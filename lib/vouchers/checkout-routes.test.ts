@@ -73,6 +73,7 @@ vi.mock('@/lib/supabase-admin', () => ({
       return q
     },
     async rpc(fn: string, args: Row) {
+      if (fn === 'ordering_suspended') return { data: false, error: null }
       ops.push(fn)
       if (fn === 'reserve_vouchers') { held = args; return { data: null, error: reserveError } }
       if (fn === 'begin_voucher_attempt') return { data: blocked ? null : 'attempt', error: null }

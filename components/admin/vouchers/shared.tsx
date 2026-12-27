@@ -9,9 +9,12 @@ export class ApiError extends Error {
   constructor(message: string, readonly field?: string) { super(message) }
 }
 
-/** Calls /api/admin/vouchers/{path}. Throws an ApiError with a sentence fit to show. */
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const res = await fetch(`/api/admin/vouchers/${path}`, {
+/** Calls /api/admin/vouchers/{path}. */
+export const api = <T,>(path: string, method = 'GET', body?: unknown) => request<T>(`/api/admin/vouchers/${path}`, method, body)
+
+/** Sends and reads JSON. Throws an ApiError with a sentence fit to show. */
+export async function request<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
+  const res = await fetch(url, {
     method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   }).catch(() => { throw new ApiError('No connection. Check the internet and try again.') })
   const data = await res.json().catch(() => ({}))

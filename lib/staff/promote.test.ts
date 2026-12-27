@@ -36,7 +36,7 @@ describe('role helpers', () => {
 
 describe('effectivePermissions', () => {
   it('always lets an admin see and manage orders', () => {
-    expect(effectivePermissions('admin', ['Deals'])).toEqual(['Deals', 'Orders', 'OrdersDispatch'])
+    expect(effectivePermissions('admin', ['Deals'])).toEqual(['Deals', 'Orders', 'OrdersDispatch', 'Customers'])
   })
   it('gives everyone else only what is ticked, and managing orders includes seeing them', () => {
     expect(effectivePermissions('manager', ['Orders'])).toEqual(['Orders'])

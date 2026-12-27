@@ -34,6 +34,7 @@ const ALL_PERMISSIONS = [
   { key: 'Driver',             label: 'Driver',              desc: 'Access the driver delivery dashboard' },
   { key: 'UserControl',        label: 'User Control',        desc: 'Manage staff accounts and permissions' },
   { key: 'Loyalty',            label: 'Loyalty Points',      desc: 'View and adjust customer loyalty balances' },
+  { key: 'Customers',          label: 'Customers',           desc: 'Find and export customers, edit their details, suspend accounts and send password resets (Owner and Admin always can)' },
   { key: 'Orders',             label: 'Orders',              desc: 'View live and past orders in Order Management' },
   { key: 'OrdersDispatch',     label: 'Manage Orders & Dispatch', desc: 'Accept, move along and cancel orders and assign drivers inside Orders (Owner and Admin always can)' },
   { key: 'Receipts',           label: 'Receipts',            desc: 'View full order history, receipts and CSV export' },

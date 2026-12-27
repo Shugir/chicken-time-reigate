@@ -15,9 +15,11 @@ export function isStaffRole(value: unknown): value is StaffRole {
 export const ORDERS_PERMISSION = 'Orders'
 /** Move orders along and assign drivers inside Order Management > Orders. */
 export const ORDERS_DISPATCH_PERMISSION = 'OrdersDispatch'
+/** Customers & Loyalty > Customers: the directory, contact details, suspending and exporting. */
+export const CUSTOMERS_PERMISSION = 'Customers'
 
 /** What an admin always holds, whatever is ticked for them. Owners hold everything. */
-export const ADMIN_GRANTS: readonly string[] = [ORDERS_PERMISSION, ORDERS_DISPATCH_PERMISSION]
+export const ADMIN_GRANTS: readonly string[] = [ORDERS_PERMISSION, ORDERS_DISPATCH_PERMISSION, CUSTOMERS_PERMISSION]
 
 /** The permissions a staff row really gives. Managing orders includes seeing them. */
 export function effectivePermissions(role: string, permissions: string[]): string[] {

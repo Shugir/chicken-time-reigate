@@ -19,6 +19,7 @@ const PAGES = [
   { permission: 'Reports',            href: '/admin/reports'    },
   { permission: 'Analytics',          href: '/admin/analytics'  },
   { permission: 'Loyalty',            href: '/admin/loyalty'    },
+  { permission: 'Customers',          href: '/admin/customers'  },
   { permission: 'Marketing',          href: '/admin/marketing'  },
   { permission: 'PriceBooster',       href: '/admin/price-booster' },
 ]

@@ -12,6 +12,7 @@ import { loadPromotions } from '@/lib/checkout/flash-deal'
 import { saveCheckoutAddressSafely } from '@/lib/account/checkout-address-save'
 import { getStaffUser } from '@/lib/maintenance/staff'
 import { voucherAddressKey, voucherPhoneKey } from '@/lib/vouchers/identity'
+import { isOrderingSuspended, ORDERING_SUSPENDED_MESSAGE } from '@/lib/customers/suspension'
 import { formatVoucherCode } from '@/lib/vouchers/code'
 import { refusalResponse } from '@/lib/vouchers/refusals'
 import { releaseVoucher, VOUCHER_METADATA_KEY } from '@/lib/vouchers/lifecycle'
@@ -100,6 +101,12 @@ export async function POST(request: NextRequest) {
     const { items: rawItems, postcode, promo_code, reward_promotion_id, customer_name, customer_phone, customer_email, delivery_address, delivery_postcode, customer_notes, order_type, scheduled_for } = bodyRaw
     // The deals the page showed. Only checked against the database, never charged from.
     const pendingDeals = Array.isArray(bodyRaw.deals) ? bodyRaw.deals : []
+
+    // An account staff have suspended, or its email used as a guest. The message does not say why:
+    // a guest may have typed somebody else's email.
+    if (await isOrderingSuspended(userId, customer_email)) {
+      return NextResponse.json({ error: ORDERING_SUSPENDED_MESSAGE }, { status: 403 })
+    }
 
     // Store status guard
     // Delivery, collection or everything switched off (scheduled orders included)

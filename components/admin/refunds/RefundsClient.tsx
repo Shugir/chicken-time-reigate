@@ -64,9 +64,9 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 
 const newKey = () => crypto.randomUUID()
 type StripeState = { status: string; receivedPence: number; refundablePence: number } | null
 
-export function RefundsClient() {
+export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }) {
   const [filter, setFilter] = useState<Filter>('today')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(initialSearch)
   const [orders, setOrders] = useState<Order[]>([])
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [loading, setLoading] = useState(true)

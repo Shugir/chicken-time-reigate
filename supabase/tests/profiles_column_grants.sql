@@ -39,7 +39,8 @@ begin
 
   -- Editing contact details works, by upsert and by plain update.
   execute format(save, me);
-  select * into p from profiles where id = me;
+  -- By name: staff-only columns are not theirs to read (customer_console.sql).
+  select full_name, phone, address into p.full_name, p.phone, p.address from profiles where id = me;
   assert p.full_name = 'New Name' and p.phone = '07700 900222' and p.address = '1 High St', 'upsert';
   update profiles set phone = '07700 900333' where id = me;
   assert (select phone from profiles where id = me) = '07700 900333', 'update';

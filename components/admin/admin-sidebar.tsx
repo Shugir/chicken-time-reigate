@@ -8,7 +8,7 @@ import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
   Megaphone, Ticket, Gauge, Undo2, ChartPie, Wallet, Blocks, Search, Sparkles,
-  Menu, X, ChefHat, ClipboardList,
+  Menu, X, ChefHat, ClipboardList, Contact,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
@@ -62,6 +62,7 @@ export const NAV_GROUPS = [
   {
     label: 'Customers & Loyalty',
     items: [
+      { id: 'customers', label: 'Customers', icon: Contact, href: '/admin/customers', permission: 'Customers' },
       { id: 'loyalty', label: 'Loyalty Points', icon: Star, href: '/admin/loyalty', permission: 'Loyalty' },
       { id: 'tiers', label: 'Loyalty Tiers', icon: Trophy, href: '/admin/loyalty/tiers', permission: 'Loyalty' },
     ],
