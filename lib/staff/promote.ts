@@ -31,6 +31,11 @@ export interface Grantor {
   permissions: string[]
 }
 
+/** Only an owner may give the owner role: the reason to refuse, or null. */
+export function ownerRoleError(callerRole: string, role: unknown): string | null {
+  return role === 'owner' && callerRole !== 'owner' ? 'Only an owner can make someone an owner' : null
+}
+
 /**
  * Why `caller` may not hand out this role/permission set, or null when they may.
  * Owners may grant anything. Anyone else may not create an owner, nor grant a
@@ -38,7 +43,8 @@ export interface Grantor {
  */
 export function escalationError(caller: Grantor, role: StaffRole, permissions: string[]): string | null {
   if (caller.role === 'owner') return null
-  if (role === 'owner') return 'Only an owner can make someone an owner'
+  const ownerError = ownerRoleError(caller.role, role)
+  if (ownerError) return ownerError
   const extra = permissions.filter((p) => !caller.permissions.includes(p))
   if (extra.length > 0) return `You cannot grant permissions you do not have yourself: ${extra.join(', ')}`
   return null

@@ -1,5 +1,11 @@
 STATUS: IN PROGRESS
 
+## Only an Owner can give the Owner role (2026-12-27), committed locally, not pushed
+- **New migration `supabase/migrations/20270108000000_staff_permissions_server_writes.sql`**, applied to local only. It stops signed-in users writing `staff_permissions` directly; the app only writes it through the server role, so it can go to prod before or after this code. Until it is applied, an Admin can still add an Owner row straight through the Supabase API.
+- Three ways in were closed: changing a role (`PATCH /api/admin/staff/[id]`), inviting a new email (`POST /api/admin/staff`), and the direct database write. Promoting an existing customer was already checked. The rule is `ownerRoleError` in `lib/staff/promote.ts`.
+- Not changed: an Admin can still demote or remove an Owner, and can give permissions they do not hold themselves when editing staff or inviting a new email.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3155/3155 (without `.claude`), all twelve `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. In a browser on the production build, an Admin is refused with a message and an Owner succeeds.
+
 ## Admin sidebar groups and order management in `/admin/orders` (2026-12-27), committed locally, not pushed
 - **No migration.** `staff_permissions.permissions` is free-form jsonb, so the two new keys need no schema change.
 - New permissions in User Control: `Orders` (see the list and detail panel) and `OrdersDispatch` (move, cancel and assign; includes `Orders`). Owner and Admin always hold both. Existing Managers and Dispatchers hold neither until someone turns them on. `DispatchController` was not reused, because that would have given its holders new powers.
@@ -9,7 +15,7 @@ STATUS: IN PROGRESS
 - Sidebar: ten numbered groups in `components/admin/admin-sidebar.tsx`. Kitchen Display opens `/ops?view=kitchen` and Live Dispatch `/ops?view=dispatch`, each in a new tab.
 - Checks: tsc 0, eslint 0 errors on touched files, vitest 3151/3151 (without `.claude`), all eleven `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. Playwright: `admin-orders` at 1440, 768 and 375, kitchen-routes and kitchen-acceptance pass under `next dev`. `admin-kitchen-responsive` passes except the admin drawer test, which fails under `next dev` and passes on the production build.
 - Also on the production build at 1440: `vouchers` 17/17, and switching "Manage Orders & Dispatch" on and off in User Control saves correctly. Not tested: accepting an order from `/admin/orders` with a real Stripe payment (the shared code was tested through the kitchen route in Stripe test mode).
-- Found, not changed: Prev/Next on `/admin/receipts` does nothing, because `setParam` always deletes `page`. `PATCH /api/admin/staff/[id]` does not stop an Admin from giving someone the Owner role.
+- Found, not changed: Prev/Next on `/admin/receipts` does nothing, because `setParam` always deletes `page`.
 
 ## Order confirmation email as a receipt (2026-12-23), committed locally, not pushed
 - No migration. `lib/orders/email-receipt.ts` builds the receipt from the shared ticket model; `lib/email.ts` draws it as HTML and, new, as plain text; `lib/checkout/confirmation-email.ts` loads the order, its vouchers, reward and promo code.

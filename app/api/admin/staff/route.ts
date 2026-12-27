@@ -9,6 +9,7 @@ import {
   effectivePermissions,
   escalationError,
   isStaffRole,
+  ownerRoleError,
   permissionsForRole,
   portalForRole,
 } from '@/lib/staff/promote'
@@ -101,6 +102,9 @@ export async function POST(request: NextRequest) {
   if (authUser) {
     return promoteCustomer(auth, authUser, normalEmail, role, permissions, confirmPromote === true)
   }
+
+  const blocked = ownerRoleError(auth.role, role)
+  if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
 
   const { data: authData, error: authError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalEmail)
 

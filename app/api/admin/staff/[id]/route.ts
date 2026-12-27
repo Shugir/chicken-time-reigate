@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { ownerRoleError } from '@/lib/staff/promote'
 
 export const dynamic = 'force-dynamic'
 
-async function getStaffAdminUser() {
+async function getStaffAdmin() {
   const cookieStore = await cookies()
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -19,18 +20,21 @@ async function getStaffAdminUser() {
     .select('role')
     .eq('email', user.email!)
     .maybeSingle()
-  return (perms?.role === 'owner' || perms?.role === 'admin') ? user : null
+  return (perms?.role === 'owner' || perms?.role === 'admin') ? { role: perms.role as string } : null
 }
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await getStaffAdminUser()
-  if (!user) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const caller = await getStaffAdmin()
+  if (!caller) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const { id } = await params
   const { role, permissions } = await request.json()
+
+  const blocked = ownerRoleError(caller.role, role)
+  if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
 
   const update: Record<string, unknown> = {}
   if (role        !== undefined) update.role        = role
@@ -52,8 +56,8 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await getStaffAdminUser()
-  if (!user) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const caller = await getStaffAdmin()
+  if (!caller) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const { id } = await params
 

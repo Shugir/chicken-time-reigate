@@ -224,4 +224,12 @@ describe('POST /api/admin/staff, brand-new email', () => {
     expect(h.staffRows.get('new@example.com')).toMatchObject({ role: 'kitchen', user_id: 'new-1' })
     expect(h.sendStaffAddedEmail).not.toHaveBeenCalled()
   })
+
+  it('403 when a non-owner admin invites a new owner, and sends no invite', async () => {
+    signedInAs('admin@example.com', { role: 'admin', permissions: ['UserControl'] })
+    const res = await post({ email: 'new@example.com', role: 'owner' })
+    expect(res.status).toBe(403)
+    expect(h.inviteUserByEmail).not.toHaveBeenCalled()
+    expect(h.writes).toEqual([])
+  })
 })
