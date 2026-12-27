@@ -1,5 +1,9 @@
 STATUS: IN PROGRESS
 
+## Released (2026-12-27)
+- Everything up to `6066e058` is on GitHub and deployed by Vercel. The owner reports migrations `20270108000000` to `20270113000000` applied to prod. This replaces the "not pushed" and "applied to local only" notes in the entries below.
+- Still to do by the owner: check the staff pages on the live site; look for refunds still "pending" and do not retry them, because the new code sends Stripe different details under the same key; turn on `refund.created`, `refund.updated` and `refund.failed` in Stripe; switch Maintenance Mode off.
+
 ## New homepage hero picture (2026-12-27), committed locally, not pushed
 - `app/page.tsx` shows `public/hero-menu.webp` (1774x887, supplied by the owner) instead of the Unsplash photo. The clock logo in it sits behind the headline, so a shade behind the text keeps the text readable. `sizes` accounts for the picture filling the height, which stops it looking blurry on phones and tablets.
 - Checks: tsc 0, eslint 0 on `app/page.tsx`, vitest 3321/3321 (without `.claude`), next build 0 with Supabase pointed at the local stack. Looked at on that build at 375, 768 and 1440: no overflow. No migration.
