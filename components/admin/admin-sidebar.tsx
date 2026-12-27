@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
-  Megaphone, Ticket, Gauge, Undo2, ChartPie, Wallet, Blocks, Search, Sparkles,
+  Megaphone, Ticket, Gauge, Undo2, ChartPie, ChartLine, Wallet, Blocks, Search, Sparkles,
   Menu, X, ChefHat, ClipboardList, Contact,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
@@ -78,6 +78,7 @@ export const NAV_GROUPS = [
   {
     label: 'Marketing & Growth',
     items: [
+      { id: 'marketing-overview', label: 'Marketing Overview', icon: ChartLine, href: '/admin/marketing/overview', permission: 'Marketing' },
       { id: 'marketing', label: 'Social & Tracking', icon: Megaphone, href: '/admin/marketing', permission: 'Marketing' },
       { id: 'seo', label: 'SEO, AEO & GEO', icon: Search, href: '/admin/marketing/seo', permission: 'Marketing' },
       { id: 'visibility', label: 'AI Visibility Check', icon: Sparkles, href: '/admin/marketing/visibility', permission: 'Marketing' },

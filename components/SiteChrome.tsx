@@ -8,6 +8,7 @@ import { FulfillmentBar } from '@/components/fulfillment/FulfillmentSwitch'
 import { Footer } from '@/components/Footer'
 import { FloatingWhatsApp } from '@/components/marketing/FloatingWhatsApp'
 import { MarketingChrome } from '@/components/marketing/MarketingChrome'
+import { VisitBeacon } from '@/components/marketing/VisitBeacon'
 import { VoucherBootstrap } from '@/components/vouchers/VoucherBootstrap'
 import { InstallAppPrompt } from '@/components/pwa/InstallAppPrompt'
 
@@ -48,6 +49,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       <Footer />
       <FloatingWhatsApp />
       <MarketingChrome />
+      <VisitBeacon />
     </>
   )
 }

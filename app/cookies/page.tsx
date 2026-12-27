@@ -53,7 +53,7 @@ export default async function CookiesPage() {
       <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
         <h1 className="font-heading font-black text-4xl text-brand-dark mb-2">Cookie Policy</h1>
         <p className="text-sm text-gray-500 mb-10">
-          What is stored on your device when you use this site. Last updated November 2026.
+          What is stored on your device when you use this site. Last updated December 2026.
         </p>
 
         <div className="space-y-10 text-[15px] leading-relaxed text-gray-700">
@@ -112,6 +112,17 @@ export default async function CookiesPage() {
                 If analytics is enabled in future, this page and the banner will reflect it.
               </p>
             )}
+          </section>
+
+          <section>
+            <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Counting visits without cookies</h2>
+            <p>
+              We count how many people visit each part of the site. This stores nothing on your device
+              and is not shared with anyone. Your network address and browser type are turned into a
+              scrambled code that changes every day, and we do not keep the address itself. You are
+              not counted if you decline analytics in the cookie banner, or if your browser sends a
+              Do Not Track or Global Privacy Control signal.
+            </p>
           </section>
 
           <section>

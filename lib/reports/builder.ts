@@ -4,7 +4,7 @@
 
 import type { Kpi, ReportDoc, Section, StoreHeader } from './doc'
 import {
-  driverSection, driverStats, earlierRefundNote, itemSections, pnlStatement, profitAndLoss, refundsReport, salesByBucket, salesSection,
+  STRIPE_DASHBOARD_NOTE, dealStats, discountSection, driverSection, driverStats, loyaltyReport, pointsLiability, upgradeSection, upgradeStats, voucherReport, earlierRefundNote, itemSections, pnlStatement, profitAndLoss, refundsReport, salesByBucket, salesSection,
   stripeReport, dealsReport, vatBox, type ReportInput,
 } from './engine'
 import { categoryLabel } from './expenses'
@@ -12,7 +12,7 @@ import { HUB_PRESETS, defaultHubPeriod, isYmd, type HubPeriod, type HubPreset } 
 
 // ---- Layout -----------------------------------------------------------------------
 
-export const BLOCK_TYPES = ['kpis', 'sales', 'vat', 'expenses', 'pnl', 'stripe', 'refunds', 'deals', 'drivers', 'top_products', 'signoff'] as const
+export const BLOCK_TYPES = ['kpis', 'sales', 'vat', 'expenses', 'pnl', 'stripe', 'refunds', 'deals', 'discounts', 'upgrades', 'vouchers', 'loyalty', 'drivers', 'top_products', 'signoff'] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
 
 export const BLOCK_LABELS: Record<BlockType, string> = {
@@ -24,6 +24,10 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   stripe: 'Payment gateway & Stripe charges',
   refunds: 'Refunds audit',
   deals: 'Offers & deals performance',
+  discounts: 'Discounts by source',
+  upgrades: 'Paid extras & upgrades',
+  vouchers: 'Vouchers & booklets',
+  loyalty: 'Loyalty points & rewards',
   drivers: 'Drivers performance',
   top_products: 'Top selling products',
   signoff: 'Notes & sign-off box',
@@ -32,12 +36,17 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
 export const KPI_KEYS = [
   'gross_sales', 'net_sales', 'refunds', 'stripe_fees', 'expenses', 'net_profit', 'vat_collected', 'order_count',
   'deliveries', 'delivery_fees', 'refused', 'failed',
+  'discounts', 'voucher_discounts', 'vouchers_redeemed', 'reward_discounts', 'deal_revenue', 'deal_savings', 'upgrade_revenue',
+  'points_awarded', 'points_liability',
 ] as const
 export type KpiKey = (typeof KPI_KEYS)[number]
 export const KPI_LABELS: Record<KpiKey, string> = {
   gross_sales: 'Gross sales (inc. VAT)', net_sales: 'Net sales (inc. VAT)', refunds: 'Refunds', stripe_fees: 'Stripe fees', expenses: 'Expenses',
   net_profit: 'Net profit', vat_collected: 'VAT collected (net)', order_count: 'Orders', deliveries: 'Deliveries completed',
   delivery_fees: 'Delivery fees', refused: 'Driver refusals', failed: 'Failed/returned',
+  discounts: 'All discounts', voucher_discounts: 'Voucher discounts', vouchers_redeemed: 'Vouchers redeemed', reward_discounts: 'Loyalty reward discounts',
+  deal_revenue: 'Net deal revenue', deal_savings: 'Deal savings', upgrade_revenue: 'Paid upgrades (in sales)',
+  points_awarded: 'Points awarded (net)', points_liability: 'Points liability (today)',
 }
 export const DEFAULT_KPIS: KpiKey[] = ['gross_sales', 'net_sales', 'refunds', 'stripe_fees', 'expenses', 'net_profit']
 
@@ -216,9 +225,12 @@ export function builderParts(input: ReportInput): BuilderParts {
   const t = p.sales
   const drivers = driverStats(input)
   const sum = (k: 'completed' | 'refused' | 'failed') => drivers.reduce((s, d) => s + d[k], 0)
-  const k = (key: KpiKey, value: number, kind: Kpi['kind'] = 'money', strong = false): Kpi => ({ label: KPI_LABELS[key], value, kind, ...(strong ? { strong } : {}) })
+  const k = (key: KpiKey, value: number | string, kind: Kpi['kind'] = 'money', strong = false): Kpi => ({ label: KPI_LABELS[key], value, kind, ...(strong ? { strong } : {}) })
   const sales = (bucket: SalesBucket) => [salesSection(salesByBucket({ ...input, bucket }), vat, t, `Sales by ${bucket}`)]
   const [top, categories] = itemSections(input)
+  const deals = dealStats(input).deals
+  const vouchers = voucherReport(input)
+  const loyalty = loyaltyReport(input)
   return {
     vatRegistered: vat,
     missingFees: p.missingFees,
@@ -228,6 +240,11 @@ export function builderParts(input: ReportInput): BuilderParts {
       stripe_fees: k('stripe_fees', -p.stripeFees), expenses: k('expenses', -p.expensesTotal), net_profit: k('net_profit', p.profit, 'money', true),
       vat_collected: k('vat_collected', t.netVat), order_count: k('order_count', t.orders, 'int'), deliveries: k('deliveries', sum('completed'), 'int'),
       delivery_fees: k('delivery_fees', t.deliveryFees), refused: k('refused', sum('refused'), 'int'), failed: k('failed', sum('failed'), 'int'),
+      discounts: k('discounts', -t.discounts), voucher_discounts: k('voucher_discounts', -t.discountsBy.vouchers),
+      vouchers_redeemed: k('vouchers_redeemed', vouchers.kpis[0].value, 'int'), reward_discounts: k('reward_discounts', -t.discountsBy.rewards),
+      deal_revenue: k('deal_revenue', deals.reduce((s, d) => s + d.net, 0)), deal_savings: k('deal_savings', deals.reduce((s, d) => s + d.net - d.gross, 0)),
+      upgrade_revenue: k('upgrade_revenue', upgradeStats(input).total),
+      points_awarded: k('points_awarded', loyalty.kpis[0].value, 'int'), points_liability: k('points_liability', pointsLiability(input.loyalty) ?? '—'),
     },
     sections: {
       sales_day: sales('day'), sales_week: sales('week'), sales_month: sales('month'),
@@ -236,7 +253,11 @@ export function builderParts(input: ReportInput): BuilderParts {
       pnl: [pnlStatement(p, vat, input.vatRate)],
       stripe: stripeReport(input).sections,
       refunds: refundsReport(input).sections,
-      deals: dealsReport(input).sections,
+      deals: dealsReport(input).sections.filter((s) => s.id !== 'upgrades'),
+      discounts: [discountSection(t)],
+      upgrades: [upgradeSection(input)],
+      vouchers: vouchers.sections,
+      loyalty: loyalty.sections,
       drivers: [driverSection(input)],
       top_products: [top, categories],
     },
@@ -257,7 +278,7 @@ function cap(s: Section, n: number): Section {
 export function composeReport(config: BuilderConfig, parts: BuilderParts, store: StoreHeader): { doc: ReportDoc; store: StoreHeader } {
   const sections: Section[] = []
   const moneyBlocks = config.blocks.some((b) => ['kpis', 'sales', 'pnl', 'refunds'].includes(b.type))
-  const notes: string[] = moneyBlocks ? [...(parts.earlierRefundNote ?? [])] : []
+  const notes: string[] = moneyBlocks ? [...(parts.earlierRefundNote ?? []), STRIPE_DASHBOARD_NOTE] : []
   let kpis: Kpi[] = []
   let usesFees = false
   for (const b of config.blocks) {

@@ -47,7 +47,7 @@ const draftOf = (e: Expense): Draft => ({
   payment_method: e.payment_method, reference: e.reference ?? '', notes: e.notes ?? '',
 })
 
-export function ExpensesClient() {
+export function ExpensesClient({ vatRegistered }: { vatRegistered: boolean }) {
   const [period, setPeriod] = useState<PeriodPreset>('this_month')
   const [custom, setCustom] = useState<DateRange>(() => presetRange('this_month', new Date()))
   const [category, setCategory] = useState('')
@@ -88,10 +88,10 @@ export function ExpensesClient() {
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = rows.filter((r) => matchesSearch(r, q))
-  const totals = expenseTotals(shown)
+  const totals = expenseTotals(shown, vatRegistered)
 
   function exportCsv() {
-    const blob = new Blob([`﻿${expensesCsv(shown)}`], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob([`﻿${expensesCsv(shown, vatRegistered)}`], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -173,8 +173,8 @@ export function ExpensesClient() {
       <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           ['Total expenses (gross)', gbp(totals.grossPence)],
-          ['Reclaimable input VAT', gbp(totals.vatPence)],
-          ['Net ex-VAT expenses', gbp(totals.netPence)],
+          [vatRegistered ? 'Reclaimable input VAT' : 'VAT on invoices (not reclaimable)', gbp(totals.vatPence)],
+          [vatRegistered ? 'Net ex-VAT expenses' : 'Cost in Profit & Loss', gbp(totals.netPence)],
           ['Expense count', String(totals.count)],
         ].map(([label, value]) => (
           <div key={label} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 min-w-0">

@@ -33,7 +33,7 @@ export default async function PrivacyPage() {
       <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
         <h1 className="font-heading font-black text-4xl text-brand-dark mb-2">Privacy Policy</h1>
         <p className="text-sm text-gray-500 mb-10">
-          How we handle your personal information. Last updated November 2026.
+          How we handle your personal information. Last updated December 2026.
         </p>
 
         <div className="space-y-10 text-[15px] leading-relaxed text-gray-700">
@@ -63,8 +63,9 @@ export default async function PrivacyPage() {
                 number.
               </li>
               <li>
-                <strong>Technical data:</strong> only if analytics is enabled, and only after you
-                accept cookies. See the <Link href="/cookies" className="text-brand-red font-semibold hover:underline">cookie policy</Link>.
+                <strong>Technical data:</strong> anonymous daily counts of visits to our pages, made
+                without cookies and without keeping your network address. Other analytics run only if
+                enabled, and only after you accept cookies. See the <Link href="/cookies" className="text-brand-red font-semibold hover:underline">cookie policy</Link>.
               </li>
             </ul>
           </section>
@@ -81,11 +82,15 @@ export default async function PrivacyPage() {
                 stop at any time with the unsubscribe link in those emails or from your account page.
               </li>
               <li>To send new customers one welcome voucher by email after they create an account.</li>
-              <li>To improve the menu and site, only where you have consented to analytics.</li>
+              <li>
+                To improve the menu and site, using anonymous visit counts and, only where you have
+                consented, analytics.
+              </li>
             </ul>
             <p className="mt-3">
               Our legal bases are performance of a contract (fulfilling your order), legal
-              obligation (records we must keep), and consent (voucher emails you opted in to,
+              obligation (records we must keep), our legitimate interest in knowing how many people use the site
+              (anonymous visit counts), and consent (voucher emails you opted in to,
               and optional analytics).
             </p>
           </section>

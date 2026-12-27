@@ -16,6 +16,8 @@ const TABS: { id: ReportId; label: string }[] = [
   { id: 'refunds', label: 'Refunds' },
   { id: 'stripe', label: 'Stripe' },
   { id: 'deals', label: 'Offers & Deals' },
+  { id: 'vouchers', label: 'Vouchers' },
+  { id: 'loyalty', label: 'Loyalty' },
   { id: 'drivers', label: 'Drivers' },
 ]
 

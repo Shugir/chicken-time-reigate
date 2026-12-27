@@ -3,6 +3,7 @@
 
 import { earlierRefunds, isPaidSale } from '@/lib/admin/pipeline'
 import { includedVatPence } from '@/lib/vat'
+import { extraQty, type FreeCounts, type SelectedExtra } from '@/lib/order-modifiers'
 import { categoryLabel } from './expenses'
 import { formatCell, pct, type Column, type ReportDoc, type ReportId, type Section } from './doc'
 import { bucketKeys, bucketLabel, bucketOf, londonDayStartIso, londonTime, londonYmd, ukDate, type Bucket, type DateRange } from './periods'
@@ -17,6 +18,15 @@ export interface ReportOrderItem {
   deal_id: string | null
   deal_instance: number | null
   deal_unit_price: number | string | null
+  extras?: SelectedExtra[] | null
+}
+export interface ReportVoucher {
+  state: string
+  discount_pence: number
+  vouchers: {
+    voucher_campaigns: { name: string; offer_type: string } | null
+    voucher_batches: { issuance_mode: string; voucher_booklets: { title: string } | null } | null
+  } | null
 }
 export interface ReportOrder {
   id: string
@@ -37,6 +47,18 @@ export interface ReportOrder {
   /** `boxes` and `paid` (pounds, for all the boxes) are missing on orders placed before they were recorded. */
   applied_deals: { deal_id?: string; name?: string; savings?: number; boxes?: number; paid?: number }[] | null
   order_items?: ReportOrderItem[] | null
+  /** Promo code, flash deal and food vouchers together. Deals, rewards and delivery vouchers are not in it. */
+  discount_applied?: number | string | null
+  points_redeemed?: number | null
+  voucher_redemptions?: ReportVoucher[] | null
+}
+export interface ReportLoyalty {
+  transactions: { points: number; type: string; order_id: string | null }[]
+  /** What customers hold now, whatever the period. */
+  outstandingPoints: number
+  accounts: number
+  /** Points charged per £1 of a money-off reward; null when the rate could not be read. */
+  pointsPerPound: number | null
 }
 export interface ReportRefund {
   id: string
@@ -65,6 +87,9 @@ export interface ReportInput {
   driverNames: Record<string, string>
   dealNames: Record<string, string>
   itemCategories: Record<string, string>
+  /** By lower-case item name: checkout does not save which menu item a line was. */
+  menuByName?: Record<string, { category: string | null; free: FreeCounts | null }>
+  loyalty?: ReportLoyalty
 }
 
 // ---- Per-order money ----------------------------------------------------------------
@@ -88,6 +113,33 @@ export function orderMoney(o: ReportOrder) {
   return { total, delivery, grossFood, discount: grossFood - foodCharged }
 }
 
+/** The vouchers used on an order. A released one was freed because the order was never paid for. */
+const vouchersOn = (o: ReportOrder) => (o.voucher_redemptions ?? []).filter((v) => v.state !== 'released')
+const isDeliveryVoucher = (v: ReportVoucher) => v.vouchers?.voucher_campaigns?.offer_type === 'free_delivery'
+const sumPence = (vs: ReportVoucher[]) => vs.reduce((s, v) => s + v.discount_pence, 0)
+
+/** Where an order's discounts came from, in pence. `vouchers` includes `deliveryVouchers`. */
+export interface DiscountSplit { deals: number; vouchers: number; deliveryVouchers: number; promos: number; rewards: number; other: number }
+const noDiscounts = (): DiscountSplit => ({ deals: 0, vouchers: 0, deliveryVouchers: 0, promos: 0, rewards: 0, other: 0 })
+
+/**
+ * Splits `orderMoney().discount`, plus any delivery voucher, by source. The parts always add up
+ * to the whole: no source gets more than is left, and what the order does not explain is a
+ * reward when points were spent on it, else `other`.
+ */
+export function discountSplit(o: ReportOrder): DiscountSplit {
+  const used = vouchersOn(o)
+  const deliveryVouchers = sumPence(used.filter(isDeliveryVoucher))
+  const foodVouchers = sumPence(used) - deliveryVouchers
+  let left = orderMoney(o).discount
+  const take = (pence: number) => { const n = Math.min(left, Math.max(0, pence)); left -= n; return n }
+  const vouchers = take(foodVouchers)
+  const promos = take(toPence(o.discount_applied) - foodVouchers)
+  const deals = take(orderDeals(o).reduce((s, d) => s + d.gross - d.net, 0))
+  const reward = (o.points_redeemed ?? 0) > 0
+  return { deals, vouchers: vouchers + deliveryVouchers, deliveryVouchers, promos, rewards: reward ? left : 0, other: reward ? 0 : left }
+}
+
 const isSale = (o: ReportOrder) => isPaidSale(o)
 const isCollection = (o: ReportOrder) => o.order_type === 'pickup'
 const vatOf = (pence: number, rate: number | null) => (rate ? includedVatPence(pence, rate) : 0)
@@ -100,6 +152,8 @@ export interface SalesTotals {
   delivery: number
   grossSales: number
   discounts: number
+  /** `discounts` by source. */
+  discountsBy: DiscountSplit
   deliveryFees: number
   takings: number
   refunds: number
@@ -112,7 +166,7 @@ export interface SalesTotals {
 }
 
 const zeroSales = (): SalesTotals => ({
-  orders: 0, collection: 0, delivery: 0, grossSales: 0, discounts: 0, deliveryFees: 0, takings: 0,
+  orders: 0, collection: 0, delivery: 0, grossSales: 0, discounts: 0, discountsBy: noDiscounts(), deliveryFees: 0, takings: 0,
   refunds: 0, refundCount: 0, netSales: 0, outputVat: 0, refundVat: 0, netVat: 0, exVatNet: 0,
 })
 
@@ -121,8 +175,11 @@ function addOrder(t: SalesTotals, o: ReportOrder, rate: number | null) {
   t.orders += 1
   if (isCollection(o)) t.collection += 1
   else t.delivery += 1
-  t.grossSales += m.grossFood + m.delivery
-  t.discounts += m.discount
+  // The saved fee is what was left after a delivery voucher.
+  const by = discountSplit(o)
+  t.grossSales += m.grossFood + m.delivery + by.deliveryVouchers
+  t.discounts += m.discount + by.deliveryVouchers
+  for (const k of Object.keys(by) as (keyof DiscountSplit)[]) t.discountsBy[k] += by[k]
   t.deliveryFees += m.delivery
   t.takings += m.total
   // VAT per transaction, so period totals always equal the sum of their rows.
@@ -215,6 +272,23 @@ export function earlierRefundNote(input: Pick<ReportInput, 'refunds' | 'range'>)
 }
 const feeNote = (n: number) => `${n} paid order${n === 1 ? ' has' : 's have'} no Stripe fee synced yet; fee totals exclude them. Use "Sync missing Stripe fees".`
 
+export const STRIPE_DASHBOARD_NOTE = 'Refunds made directly in the Stripe dashboard are not recorded here and are not taken off these figures. Issue refunds from the Refunds page.'
+
+const discountRows = (by: DiscountSplit) => [
+  { source: 'Deals', amount: by.deals },
+  { source: 'Vouchers', amount: by.vouchers },
+  { source: 'Promo codes & flash deals', amount: by.promos },
+  { source: 'Loyalty rewards', amount: by.rewards },
+  { source: 'Other (source not recorded)', amount: by.other },
+]
+
+export function discountSection(t: SalesTotals): Section {
+  return {
+    id: 'discounts', title: 'Discounts by source', columns: [col('source', 'Source', 'text'), col('amount', 'Discount given')],
+    rows: discountRows(t.discountsBy), total: { source: 'Total', amount: t.discounts }, thermal: ['source', 'amount'],
+  }
+}
+
 export function salesSection(rows: { label: string; totals: SalesTotals }[], vat: boolean, total: SalesTotals, title = 'Period breakdown'): Section {
   const cols = [
     col('period', 'Period', 'text'), col('orders', 'Orders', 'int'), col('collection', 'Collection', 'int'), col('delivery', 'Delivery', 'int'),
@@ -248,15 +322,20 @@ function salesKpis(t: SalesTotals, vat: boolean): ReportDoc['kpis'] {
   ]
 }
 
+const menuItemOf = (input: ReportInput, i: ReportOrderItem) => input.menuByName?.[i.item_name?.trim().toLowerCase() ?? '']
+
 export function itemSections(input: ReportInput): Section[] {
   const items = new Map<string, { qty: number; value: number }>()
   const cats = new Map<string, { qty: number; value: number }>()
+  const all = { qty: 0, value: 0 }
   for (const o of input.orders) {
     if (!isSale(o)) continue
     for (const i of o.order_items ?? []) {
       const value = toPence(i.unit_price) * (i.quantity || 0)
       const name = i.item_name?.trim() || 'Unnamed item'
-      const cat = (i.menu_item_id && input.itemCategories[i.menu_item_id]) || 'Uncategorised'
+      const cat = (i.menu_item_id && input.itemCategories[i.menu_item_id]) || menuItemOf(input, i)?.category || 'Uncategorised'
+      all.qty += i.quantity || 0
+      all.value += value
       for (const [map, key] of [[items, name], [cats, cat]] as const) {
         const e = map.get(key) ?? { qty: 0, value: 0 }
         e.qty += i.quantity || 0
@@ -274,7 +353,7 @@ export function itemSections(input: ReportInput): Section[] {
     },
     {
       id: 'categories', title: 'Sales by category', columns: [col('category', 'Category', 'text'), col('qty', 'Qty sold', 'int'), col('value', 'Line value (before discounts)')],
-      rows: byCat.map(([category, e]) => ({ category, qty: e.qty, value: e.value })), empty: 'No items sold in this period.',
+      rows: byCat.map(([category, e]) => ({ category, qty: e.qty, value: e.value })), total: { category: 'Total', ...all }, empty: 'No items sold in this period.',
     },
   ]
 }
@@ -285,10 +364,12 @@ export function salesReport(input: ReportInput): ReportDoc {
   return {
     id: 'sales', title: 'Sales & HMRC VAT Report',
     kpis: salesKpis(total, vat),
-    sections: [salesSection(salesByBucket(input), vat, total), ...itemSections(input)],
+    sections: [salesSection(salesByBucket(input), vat, total), discountSection(total), ...itemSections(input)],
     notes: [
       ...earlierRefundNote(input),
       'Sales count orders where money was taken (not abandoned checkouts, card holds awaiting acceptance, or rejected orders whose card hold was released). An order cancelled after it was charged counts, and its refund is taken off. Refunds are counted on the day they were issued.',
+      STRIPE_DASHBOARD_NOTE,
+      'A free-delivery loyalty reward is not in the discounts: the fee it waived is not recorded.',
       vat ? `Prices are VAT-inclusive; VAT shown is the ${input.vatRate}% portion already inside each charge and refund.` : 'VAT display is off in Store Settings, so no VAT is shown.',
     ],
   }
@@ -297,7 +378,7 @@ export function salesReport(input: ReportInput): ReportDoc {
 export function pnlStatement(p: ProfitAndLoss, vat: boolean, vatRate: number | null = null): Section {
   const rows: Record<string, string | number>[] = [
     { line: 'Menu value (before discounts, incl. delivery fees)', amount: p.sales.grossSales },
-    { line: 'Less: Discounts & deals', amount: -p.sales.discounts },
+    ...discountRows(p.sales.discountsBy).filter((d) => d.amount !== 0).map((d) => ({ line: `Less: ${d.source}`, amount: -d.amount })),
     { line: 'Gross sales (inc. VAT)', amount: p.sales.takings },
     { line: 'Less: Refunds', amount: -p.sales.refunds },
     { line: 'Net sales (inc. VAT)', amount: p.netRevenue },
@@ -398,7 +479,7 @@ export function refundsReport(input: ReportInput): ReportDoc {
         total: { when: 'Total', amount: sales.refunds }, empty: 'No refunds in this period.',
       },
     ],
-    notes: ['Only refunds Stripe confirmed (succeeded) are included, dated when they were issued.'],
+    notes: ['Only refunds Stripe confirmed (succeeded) are included, dated when they were issued.', STRIPE_DASHBOARD_NOTE],
   }
 }
 
@@ -420,6 +501,7 @@ export function stripeReport(input: ReportInput): ReportDoc {
   }
   for (const r of input.refunds) for (const t of [at(r.created_at), total]) if (t) t.refunded += r.amount_pence
   const missing = paid.filter((o) => o.stripe_fee_pence === null).length
+  const offCard = input.orders.filter((o) => isSale(o) && !o.stripe_payment_intent_id)
   const row = (period: string, t: T) => ({
     period, charges: t.charges, gross: t.gross, fees: t.fees, rate: pct(t.fees, t.syncedGross), refunded: t.refunded, net: t.gross - t.fees - t.refunded,
   })
@@ -456,9 +538,49 @@ export function stripeReport(input: ReportInput): ReportDoc {
     notes: [
       'Fees are the actual amounts Stripe charged (from each charge\'s balance transaction), never estimated. The effective rate uses synced orders only.',
       ...(missing ? [feeNote(missing)] : []),
+      ...(offCard.length ? [`${offCard.length} paid order${offCard.length === 1 ? '' : 's'} (${formatCell(offCard.reduce((s, o) => s + toPence(o.total_amount), 0), 'money')}) ${offCard.length === 1 ? 'has' : 'have'} no Stripe payment on record. Sales figures include ${offCard.length === 1 ? 'it' : 'them'}; this report does not.`] : []),
+      STRIPE_DASHBOARD_NOTE,
     ],
     missingFees: missing,
   }
+}
+
+/** Each deal on one order: boxes sold, their contents at menu price, and what they sold for. */
+function orderDeals(o: ReportOrder): { id: string; name?: string; boxes: number; gross: number; net: number }[] {
+  const byDeal = new Map<string, { boxes: Map<number, number | null>; gross: number }>()
+  for (const i of o.order_items ?? []) {
+    if (!i.deal_id) continue
+    const e = byDeal.get(i.deal_id) ?? { boxes: new Map<number, number | null>(), gross: 0 }
+    const box = i.deal_instance ?? 1
+    // The price is on the first row of each box only.
+    e.boxes.set(box, e.boxes.get(box) ?? (toPence(i.deal_unit_price) || null))
+    e.gross += toPence(i.unit_price) * (i.quantity || 0)
+    byDeal.set(i.deal_id, e)
+  }
+  // Deals matched from loose items are only in applied_deals: no item row names them.
+  for (const a of o.applied_deals ?? []) if (a.deal_id && !byDeal.has(a.deal_id)) byDeal.set(a.deal_id, { boxes: new Map(), gross: 0 })
+  return [...byDeal].map(([id, e]) => {
+    const lines = (o.applied_deals ?? []).filter((a) => a.deal_id === id)
+    const saved = lines.reduce((s, a) => s + toPence(a.savings), 0)
+    let boxes: number
+    let net: number
+    if (lines.length > 0 && lines.every((a) => a.boxes && a.paid != null)) {
+      boxes = lines.reduce((s, a) => s + a.boxes!, 0)
+      net = lines.reduce((s, a) => s + toPence(a.paid), 0)
+      if (e.boxes.size === 0) e.gross = net + saved
+    } else if (e.boxes.size === 0) {
+      // An older order: only the saving was recorded, so its revenue is unknown.
+      boxes = lines.length
+      net = 0
+      e.gross = saved
+    } else {
+      const prices = [...e.boxes.values()]
+      const known = prices.find((p) => p !== null)
+      boxes = prices.length
+      net = known == null ? Math.max(0, e.gross - saved) : prices.reduce<number>((s, p) => s + (p ?? known), 0)
+    }
+    return { id, name: lines[0]?.name, boxes, gross: Math.max(e.gross, net), net }
+  })
 }
 
 /** Per deal: boxes sold, value of their contents at menu price, what they sold for. */
@@ -468,42 +590,9 @@ export function dealStats(input: ReportInput) {
   const deals = new Map<string, D>()
   const trend = new Map(bucketKeys(input.range, input.bucket).map((k) => [k, { redemptions: 0, discount: 0, net: 0 }]))
   for (const o of sales) {
-    const byDeal = new Map<string, { boxes: Map<number, number | null>; gross: number }>()
-    for (const i of o.order_items ?? []) {
-      if (!i.deal_id) continue
-      const e = byDeal.get(i.deal_id) ?? { boxes: new Map<number, number | null>(), gross: 0 }
-      const box = i.deal_instance ?? 1
-      // The price is on the first row of each box only.
-      e.boxes.set(box, e.boxes.get(box) ?? (toPence(i.deal_unit_price) || null))
-      e.gross += toPence(i.unit_price) * (i.quantity || 0)
-      byDeal.set(i.deal_id, e)
-    }
-    // Deals matched from loose items are only in applied_deals: no item row names them.
-    for (const a of o.applied_deals ?? []) if (a.deal_id && !byDeal.has(a.deal_id)) byDeal.set(a.deal_id, { boxes: new Map(), gross: 0 })
     const t = trend.get(bucketOf(londonYmd(o.created_at), input.bucket))
-    for (const [id, e] of byDeal) {
-      const lines = (o.applied_deals ?? []).filter((a) => a.deal_id === id)
-      const applied = lines[0]
-      const saved = lines.reduce((s, a) => s + toPence(a.savings), 0)
-      let boxes: number
-      let net: number
-      if (lines.length > 0 && lines.every((a) => a.boxes && a.paid != null)) {
-        boxes = lines.reduce((s, a) => s + a.boxes!, 0)
-        net = lines.reduce((s, a) => s + toPence(a.paid), 0)
-        if (e.boxes.size === 0) e.gross = net + saved
-      } else if (e.boxes.size === 0) {
-        // An older order: only the saving was recorded, so its revenue is unknown.
-        boxes = lines.length
-        net = 0
-        e.gross = saved
-      } else {
-        const prices = [...e.boxes.values()]
-        const known = prices.find((p) => p !== null)
-        boxes = prices.length
-        net = known == null ? Math.max(0, e.gross - saved) : prices.reduce<number>((s, p) => s + (p ?? known), 0)
-      }
-      const gross = Math.max(e.gross, net)
-      const d = deals.get(id) ?? { name: input.dealNames[id] ?? applied?.name ?? 'Unknown deal', redemptions: 0, gross: 0, net: 0, orders: new Set(), orderValue: 0 }
+    for (const { id, name, boxes, gross, net } of orderDeals(o)) {
+      const d = deals.get(id) ?? { name: input.dealNames[id] ?? name ?? 'Unknown deal', redemptions: 0, gross: 0, net: 0, orders: new Set(), orderValue: 0 }
       d.redemptions += boxes
       d.gross += gross
       d.net += net
@@ -515,9 +604,49 @@ export function dealStats(input: ReportInput) {
   return { totalOrders: sales.length, deals: [...deals.values()].sort((a, b) => b.redemptions - a.redemptions), trend }
 }
 
+/** The chosen extras the customer paid for: the dearest N in a "first N free" group cost nothing. */
+export function paidExtras(extras: SelectedExtra[] | null | undefined, free: FreeCounts | null | undefined): { name: string; pence: number; qty: number }[] {
+  const left: Record<string, number> = { ...free }
+  return [...(extras ?? [])].sort((a, b) => Number(b.price) - Number(a.price)).flatMap((e) => {
+    const waived = Math.min(extraQty(e), (e.category && left[e.category]) || 0)
+    if (waived) left[e.category!] -= waived
+    const line = { name: e.name, pence: toPence(e.price), qty: extraQty(e) - waived }
+    return line.pence > 0 && line.qty > 0 ? [line] : []
+  })
+}
+
+/** Paid extras and upgrades. Already inside item, deal and sales totals, so never added to them. */
+export function upgradeStats(input: ReportInput) {
+  const byName = new Map<string, { qty: number; value: number }>()
+  let total = 0
+  let inDeals = 0
+  for (const o of input.orders) {
+    if (!isSale(o)) continue
+    for (const i of o.order_items ?? []) for (const x of paidExtras(i.extras, menuItemOf(input, i)?.free)) {
+      const qty = x.qty * (i.quantity || 0)
+      const e = byName.get(x.name) ?? { qty: 0, value: 0 }
+      e.qty += qty
+      e.value += qty * x.pence
+      byName.set(x.name, e)
+      total += qty * x.pence
+      if (i.deal_id) inDeals += qty * x.pence
+    }
+  }
+  return { total, inDeals, rows: [...byName].map(([name, e]) => ({ name, ...e })).sort((a, b) => b.value - a.value) }
+}
+
+export function upgradeSection(input: ReportInput): Section {
+  const u = upgradeStats(input)
+  return {
+    id: 'upgrades', title: 'Paid extras & upgrades (already in sales)', columns: [col('name', 'Extra', 'text'), col('qty', 'Qty sold', 'int'), col('value', 'Revenue')],
+    rows: u.rows, total: { name: 'Total', qty: u.rows.reduce((s, r) => s + r.qty, 0), value: u.total }, thermal: ['name', 'value'], empty: 'No paid extras in this period.',
+  }
+}
+
 export function dealsReport(input: ReportInput): ReportDoc {
   const s = dealStats(input)
   const tot = s.deals.reduce((a, d) => ({ r: a.r + d.redemptions, g: a.g + d.gross, n: a.n + d.net }), { r: 0, g: 0, n: 0 })
+  const upgrades = upgradeStats(input)
   const withDeal = new Set(s.deals.flatMap((d) => [...d.orders])).size
   return {
     id: 'deals', title: 'Offers & Deals Report',
@@ -528,6 +657,8 @@ export function dealsReport(input: ReportInput): ReportDoc {
       { label: 'Value before discount', value: tot.g, kind: 'money' },
       { label: 'Discount given', value: -(tot.g - tot.n), kind: 'money' },
       { label: 'Net deal revenue', value: tot.n, kind: 'money', strong: true },
+      { label: 'Paid upgrades, all orders', value: upgrades.total, kind: 'money' },
+      { label: 'Of which inside deals', value: upgrades.inDeals, kind: 'money' },
     ],
     sections: [
       {
@@ -546,8 +677,122 @@ export function dealsReport(input: ReportInput): ReportDoc {
         columns: [col('period', 'Period', 'text'), col('redemptions', 'Redemptions', 'int'), col('discount', 'Discount given'), col('net', 'Net revenue')],
         rows: [...s.trend].map(([k, t]) => ({ period: bucketLabel(k, input.bucket), ...t })),
       },
+      upgradeSection(input),
     ],
-    notes: ['Value before discount is the deal contents at their menu prices; net revenue is what the deal boxes sold for.'],
+    notes: [
+      'Value before discount is the deal contents at their menu prices; net revenue is what the deal boxes sold for, before any voucher, promo code, reward or refund.',
+      'Paid upgrades are already inside net deal revenue and sales, so do not add them on. Free extras are left out using today\'s "first N free" settings.',
+      'Price booster uplift is part of the item prices charged and is not recorded separately.',
+    ],
+  }
+}
+
+const ISSUED: Record<string, string> = {
+  signup_auto: 'Sign-up offer', single_customer: 'Sent to customers', bulk_segment: 'Sent to a customer group', anonymous_print: 'Printed codes',
+}
+
+export function voucherReport(input: ReportInput): ReportDoc {
+  type V = { redeemed: number; discount: number; net: number }
+  const campaigns = new Map<string, V>()
+  const sources = new Map<string, V>()
+  const all: V = { redeemed: 0, discount: 0, net: 0 }
+  const withV = { orders: 0, net: 0 }
+  const without = { orders: 0, net: 0 }
+  let returned = 0
+  for (const o of input.orders) {
+    if (!isSale(o)) continue
+    const used = vouchersOn(o)
+    const net = toPence(o.total_amount) - toPence(o.refunded_amount)
+    const group = used.length ? withV : without
+    group.orders += 1
+    group.net += net
+    used.forEach((v, n) => {
+      // An order with several vouchers is shared between them, so no pound is counted twice.
+      const share = Math.floor(net / used.length) + (n < net % used.length ? 1 : 0)
+      const batch = v.vouchers?.voucher_batches
+      const source = batch?.voucher_booklets ? `Booklet: ${batch.voucher_booklets.title}` : ISSUED[batch?.issuance_mode ?? ''] ?? 'Other'
+      const name = v.vouchers?.voucher_campaigns?.name ?? 'Unknown campaign'
+      for (const [map, key] of [[campaigns, name], [sources, source]] as const) if (!map.has(key)) map.set(key, { redeemed: 0, discount: 0, net: 0 })
+      for (const t of [campaigns.get(name)!, sources.get(source)!, all]) { t.redeemed += 1; t.discount += v.discount_pence; t.net += share }
+      if (v.state === 'refunded') returned += 1
+    })
+  }
+  const avg = (g: typeof withV) => (g.orders ? Math.round(g.net / g.orders) : 0)
+  const table = (id: string, title: string, label: string, map: Map<string, V>): Section => ({
+    id, title, columns: [col('name', label, 'text'), col('redeemed', 'Redeemed', 'int'), col('discount', 'Discount given'), col('net', 'Net sales from these orders')],
+    rows: [...map].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.redeemed - a.redeemed || b.discount - a.discount),
+    total: { name: 'Total', ...all }, thermal: ['name', 'redeemed'], empty: 'No vouchers redeemed in this period.',
+  })
+  return {
+    id: 'vouchers', title: 'Vouchers & Booklets Report',
+    kpis: [
+      { label: 'Vouchers redeemed', value: all.redeemed, kind: 'int' },
+      { label: 'Orders with a voucher', value: withV.orders, kind: 'int' },
+      { label: '% of orders with a voucher', value: pct(withV.orders, withV.orders + without.orders), kind: 'pct' },
+      { label: 'Voucher discounts', value: -all.discount, kind: 'money' },
+      { label: 'Given back after a refund or cancellation', value: returned, kind: 'int' },
+      { label: 'Net sales from voucher orders', value: withV.net, kind: 'money', strong: true },
+    ],
+    sections: [
+      table('campaigns', 'By campaign', 'Campaign', campaigns),
+      table('sources', 'By booklet or how it was given out', 'Source', sources),
+      {
+        id: 'comparison', title: 'Voucher orders compared', columns: [col('group', 'Orders', 'text'), col('orders', 'Count', 'int'), col('net', 'Net sales'), col('aov', 'Avg order')],
+        rows: [{ group: 'With a voucher', ...withV, aov: avg(withV) }, { group: 'Without', ...without, aov: avg(without) }],
+      },
+    ],
+    notes: [
+      'Net sales here are what each order placed in the period was charged, less everything refunded on it since. The Sales report takes refunds off on the day they were issued, so the two can differ.',
+      'An order that used several vouchers has its sales shared equally between them.',
+      'A voucher given back after a refund or cancellation is still counted here, because its discount was given. Voucher Analytics leaves those out.',
+    ],
+  }
+}
+
+/** What the outstanding points would take off orders at the money-off rate, in pence. */
+export const pointsLiability = (l: ReportLoyalty | undefined) => (l?.pointsPerPound ? Math.round((l.outstandingPoints * 100) / l.pointsPerPound) : null)
+
+export function loyaltyReport(input: ReportInput): ReportDoc {
+  const l = input.loyalty ?? { transactions: [], outstandingPoints: 0, accounts: 0, pointsPerPound: null }
+  type Move = 'earned' | 'clawed' | 'spent' | 'returned' | 'added' | 'removed'
+  const m: Record<Move, { count: number; points: number }> = {
+    earned: { count: 0, points: 0 }, clawed: { count: 0, points: 0 }, spent: { count: 0, points: 0 },
+    returned: { count: 0, points: 0 }, added: { count: 0, points: 0 }, removed: { count: 0, points: 0 },
+  }
+  for (const t of l.transactions) {
+    // Staff changes have no order; a refund clawback or a returned reward does.
+    const key: Move = t.type === 'earn' ? 'earned' : t.type === 'admin_debit' ? (t.order_id ? 'clawed' : 'removed')
+      : t.type === 'admin_credit' ? (t.order_id ? 'returned' : 'added') : 'spent'
+    m[key].count += 1
+    m[key].points += t.points
+  }
+  const liability = pointsLiability(l)
+  const rewards = salesTotals(input).discountsBy.rewards
+  const row = (type: string, k: Move) => ({ type, ...m[k] })
+  return {
+    id: 'loyalty', title: 'Loyalty Points & Rewards Report',
+    kpis: [
+      { label: 'Points awarded (after refund clawbacks)', value: m.earned.points + m.clawed.points, kind: 'int' },
+      { label: 'Points spent on rewards', value: 0 - m.spent.points - m.returned.points, kind: 'int' },
+      { label: 'Reward discounts given', value: -rewards, kind: 'money' },
+      { label: 'Outstanding points (today)', value: l.outstandingPoints, kind: 'int' },
+      { label: 'Customers holding points', value: l.accounts, kind: 'int' },
+      ...(liability !== null ? [{ label: 'Points liability (today)', value: liability, kind: 'money' as const, strong: true }] : []),
+    ],
+    sections: [{
+      id: 'movements', title: 'Point movements in this period', columns: [col('type', 'Movement', 'text'), col('count', 'Entries', 'int'), col('points', 'Points', 'int')],
+      rows: [
+        row('Earned on orders', 'earned'), row('Taken back after a refund', 'clawed'), row('Spent on rewards', 'spent'),
+        row('Returned: reward order not paid', 'returned'), row('Added by staff', 'added'), row('Removed by staff', 'removed'),
+      ],
+      total: { type: 'Net change', count: l.transactions.length, points: l.transactions.reduce((s, t) => s + t.points, 0) }, thermal: ['type', 'points'],
+    }],
+    notes: [
+      l.pointsPerPound
+        ? `The liability is what every outstanding point would take off at today's rate of ${l.pointsPerPound.toLocaleString('en-GB')} points per £1. It is an estimate for information and is not deducted from profit.`
+        : 'The points rate could not be read, so no liability is shown.',
+      'Reward discounts are money-off rewards on paid orders. The value of free-delivery and free-item rewards is not recorded.',
+    ],
   }
 }
 
@@ -613,9 +858,9 @@ export function dayEndReport(input: ReportInput): ReportDoc {
   const p = profitAndLoss(input)
   const t = p.sales
   const sales = input.orders.filter(isSale).sort((a, b) => a.created_at.localeCompare(b.created_at))
-  const cancelled = input.orders.filter((o) => o.status === 'cancelled').length
+  const cancelled = input.orders.filter((o) => o.status === 'cancelled' && !isSale(o)).length
   const expensesGross = input.expenses.reduce((s, e) => s + e.amount_pence, 0)
-  const settlement = t.takings - p.stripeFees - t.refunds
+  const settlement = sales.reduce((s, o) => s + (o.stripe_payment_intent_id ? toPence(o.total_amount) : 0), 0) - p.stripeFees - t.refunds
   return {
     id: 'day_end', title: 'Day End Report (Z-Report)',
     kpis: [
@@ -625,8 +870,8 @@ export function dayEndReport(input: ReportInput): ReportDoc {
       { label: 'Collection', value: t.collection, kind: 'int' },
       { label: 'Delivery', value: t.delivery, kind: 'int' },
       { label: 'Cancelled/rejected', value: cancelled, kind: 'int' },
-      { label: 'Gross food sales', value: t.grossSales - t.deliveryFees, kind: 'money' },
-      { label: 'Deals & discounts', value: -t.discounts, kind: 'money' },
+      { label: 'Gross food sales', value: t.grossSales - t.deliveryFees - t.discountsBy.deliveryVouchers, kind: 'money' },
+      { label: 'Deals & discounts on food', value: t.discountsBy.deliveryVouchers - t.discounts, kind: 'money' },
       { label: 'Delivery fees collected', value: t.deliveryFees, kind: 'money' },
       { label: 'Gross sales (inc. VAT)', value: t.takings, kind: 'money' },
       { label: `Refunds processed (${t.refundCount})`, value: -t.refunds, kind: 'money' },
@@ -635,6 +880,7 @@ export function dayEndReport(input: ReportInput): ReportDoc {
       { label: 'Stripe fees', value: -p.stripeFees, kind: 'money' },
       { label: 'Est. Stripe settlement', value: settlement, kind: 'money' },
       { label: `Expenses logged (${input.expenses.length})`, value: -expensesGross, kind: 'money' },
+      ...(p.inputVat ? [{ label: 'Reclaimable VAT on expenses', value: p.inputVat, kind: 'money' as const }] : []),
       { label: 'Net profit (day)', value: p.profit, kind: 'money', strong: true },
     ],
     sections: [
@@ -656,4 +902,5 @@ export function dayEndReport(input: ReportInput): ReportDoc {
 
 export const BUILDERS: Record<ReportId, (input: ReportInput) => ReportDoc> = {
   day_end: dayEndReport, sales: salesReport, pnl: pnlReport, refunds: refundsReport, stripe: stripeReport, deals: dealsReport, drivers: driversReport,
+  vouchers: voucherReport, loyalty: loyaltyReport,
 }

@@ -32,7 +32,7 @@ export interface ReportDoc {
   signoff?: string
 }
 
-export const REPORT_IDS = ['day_end', 'sales', 'pnl', 'refunds', 'stripe', 'deals', 'drivers'] as const
+export const REPORT_IDS = ['day_end', 'sales', 'pnl', 'refunds', 'stripe', 'deals', 'vouchers', 'loyalty', 'drivers'] as const
 export type ReportId = (typeof REPORT_IDS)[number]
 export const isReportId = (v: unknown): v is ReportId => REPORT_IDS.includes(v as ReportId)
 

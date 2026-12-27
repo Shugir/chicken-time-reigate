@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  dayEndReport, dealStats, dealsReport, driverStats, orderMoney, pnlReport, profitAndLoss, refundsReport, salesByBucket, salesReport,
+  dayEndReport, discountSplit, loyaltyReport, paidExtras, upgradeStats, voucherReport, dealStats, dealsReport, driverStats, orderMoney, pnlReport, profitAndLoss, refundsReport, salesByBucket, salesReport,
   salesTotals, stripeReport, type ReportInput, type ReportOrder, type ReportRefund,
 } from './engine'
 
@@ -229,5 +229,148 @@ describe('day end', () => {
     expect(kpi(doc, 'Est. Stripe settlement')).toBe(2200 - 60 - 200)
     expect(kpi(doc, 'Expenses logged')).toBe(-1200)
     expect(doc.sections.map((s) => s.id)).toEqual(['expenses', 'drivers'])
+  })
+})
+
+// ---- Discounts by source, vouchers, upgrades and points --------------------------------
+
+const voucher = (discount_pence: number, offer_type = 'fixed_cart', p: { name?: string; booklet?: string; mode?: string; state?: string } = {}) => ({
+  state: p.state ?? 'redeemed', discount_pence,
+  vouchers: {
+    voucher_campaigns: { name: p.name ?? 'Welcome', offer_type },
+    voucher_batches: { issuance_mode: p.mode ?? 'single_customer', voucher_booklets: p.booklet ? { title: p.booklet } : null },
+  },
+})
+const line = (unit_price: number, p: Record<string, unknown> = {}) => ({
+  quantity: 1, unit_price, item_name: 'Wings', menu_item_id: null, deal_id: null, deal_instance: null, deal_unit_price: null, ...p,
+})
+
+describe('discounts by source', () => {
+  it('splits one order between deal, voucher, promo and reward, and the parts add up to the whole gap', () => {
+    // £50 of food: £5 deal, £4 voucher, £3 promo, £2 reward; £2.50 delivery less a £1 delivery voucher.
+    const o = order({
+      total_amount: 37.5, delivery_fee: 1.5, discount_applied: 7, points_redeemed: 200,
+      applied_deals: [{ deal_id: 'deal1', name: 'B', savings: 5, boxes: 1, paid: 25 }],
+      voucher_redemptions: [voucher(400), voucher(100, 'free_delivery')], order_items: [line(50)],
+    })
+    expect(discountSplit(o)).toEqual({ deals: 500, vouchers: 500, deliveryVouchers: 100, promos: 300, rewards: 200, other: 0 })
+    const t = salesTotals(input({ orders: [o] }))
+    expect(t).toMatchObject({ grossSales: 5250, discounts: 1500, takings: 3750, deliveryFees: 150 })
+    expect(t.grossSales - t.discounts).toBe(t.takings)
+  })
+  it('never attributes more than was taken off, and names what nothing explains', () => {
+    expect(discountSplit(order({ total_amount: 10, delivery_fee: 0, discount_applied: 9, order_items: [line(12)] }))).toMatchObject({ promos: 200, other: 0 })
+    expect(discountSplit(order({ total_amount: 10, delivery_fee: 0, order_items: [line(12)] }))).toMatchObject({ promos: 0, other: 200 })
+  })
+  it('the sales report and P&L list the sources, and they total the discounts', () => {
+    const i = input({ orders: [order({ total_amount: 8, delivery_fee: 0, discount_applied: 2, voucher_redemptions: [voucher(200)] })] })
+    const s = salesReport(i).sections.find((x) => x.id === 'discounts')!
+    expect(s.rows.find((r) => r.source === 'Vouchers')).toEqual({ source: 'Vouchers', amount: 200 })
+    expect(s.total!.amount).toBe(200)
+    const rows = pnlReport(i).sections[0].rows
+    expect(rows.find((r) => r.line === 'Less: Vouchers')!.amount).toBe(-200)
+    const upTo = rows.findIndex((r) => r.line === 'Gross sales (inc. VAT)')
+    expect(rows.slice(0, upTo).reduce((a, r) => a + (r.amount as number), 0)).toBe(rows[upTo].amount)
+  })
+  it('Day End lines add up to gross sales with a delivery voucher', () => {
+    const doc = dayEndReport(input({ orders: [order({ total_amount: 10.5, delivery_fee: 0.5, voucher_redemptions: [voucher(150, 'free_delivery')] })] }))
+    const from = doc.kpis.findIndex((k) => k.label === 'Gross food sales')
+    const to = doc.kpis.findIndex((k) => k.label === 'Gross sales (inc. VAT)')
+    expect(doc.kpis.slice(from, to).reduce((a, k) => a + (k.value as number), 0)).toBe(1050)
+  })
+})
+
+describe('sales by category', () => {
+  it('finds the category by item name, because checkout does not save the menu item id', () => {
+    const doc = salesReport(input({
+      orders: [order({ total_amount: 14, delivery_fee: 0, order_items: [line(9, { item_name: ' wings ' }), line(5, { item_name: 'Gone' })] })],
+      menuByName: { wings: { category: 'Chicken', free: null } },
+    }))
+    const s = doc.sections.find((x) => x.id === 'categories')!
+    expect(s.rows).toEqual([{ category: 'Chicken', qty: 1, value: 900 }, { category: 'Uncategorised', qty: 1, value: 500 }])
+    expect(s.total).toEqual({ category: 'Total', qty: 2, value: 1400 })
+  })
+})
+
+describe('paid upgrades', () => {
+  const extras = [{ name: 'BBQ', price: 1, qty: 2, category: 'dips' }, { name: 'Cheese', price: 0.5 }, { name: 'Salad', price: 0 }]
+  it('leaves out free units, dearest first, and zero-priced options', () => {
+    expect(paidExtras(extras, { dips: 1 })).toEqual([{ name: 'BBQ', pence: 100, qty: 1 }, { name: 'Cheese', pence: 50, qty: 1 }])
+    expect(paidExtras(null, null)).toEqual([])
+  })
+  it('totals upgrades by line quantity and says how much of it is inside deals', () => {
+    const s = upgradeStats(input({
+      orders: [
+        order({ order_items: [line(12, { quantity: 2, extras })] }),
+        order({ order_items: [line(12, { deal_id: 'deal1', extras: [{ name: 'Cheese', price: 0.5 }] })] }),
+        order({ status: 'pending_approval', order_items: [line(12, { extras })] }),
+      ],
+      menuByName: { wings: { category: null, free: { dips: 1 } } },
+    }))
+    expect(s.total).toBe(350)
+    expect(s.inDeals).toBe(50)
+    expect(s.rows[0]).toEqual({ name: 'BBQ', qty: 2, value: 200 })
+  })
+})
+
+describe('voucher report', () => {
+  const doc = voucherReport(input({
+    orders: [
+      order({ total_amount: 10.01, delivery_fee: 0, refunded_amount: 2, voucher_redemptions: [voucher(200), voucher(300, 'fixed_cart', { name: 'Page 2', booklet: 'Student book' })] }),
+      order({ total_amount: 20, delivery_fee: 0, refunded_amount: 20, voucher_redemptions: [voucher(100, 'fixed_cart', { state: 'refunded' })] }),
+      order(), order({ status: 'cancelled', voucher_redemptions: [voucher(900)] }),
+    ],
+  }))
+  it('counts redemptions on paid orders only and shares each order between its vouchers', () => {
+    expect(kpi(doc, 'Vouchers redeemed')).toBe(3)
+    expect(kpi(doc, 'Orders with a voucher')).toBe(2)
+    expect(kpi(doc, 'Voucher discounts')).toBe(-600)
+    expect(kpi(doc, 'Given back')).toBe(1)
+    const campaigns = doc.sections.find((s) => s.id === 'campaigns')!
+    expect(campaigns.rows.find((r) => r.name === 'Page 2')).toEqual({ name: 'Page 2', redeemed: 1, discount: 300, net: 400 })
+    expect(campaigns.total).toEqual({ name: 'Total', redeemed: 3, discount: 600, net: 801 })
+  })
+  it('groups by booklet, or by how the voucher was given out', () => {
+    const rows = doc.sections.find((s) => s.id === 'sources')!.rows
+    expect(rows.map((r) => r.name)).toEqual(expect.arrayContaining(['Booklet: Student book', 'Sent to customers']))
+  })
+})
+
+describe('loyalty report', () => {
+  const at = '2026-12-01T12:00:00Z'
+  const tx = (points: number, type: string, order_id: string | null = null) => ({ created_at: at, points, type, order_id })
+  const doc = loyaltyReport(input({
+    orders: [order({ total_amount: 9, delivery_fee: 0, points_redeemed: 100 })],
+    loyalty: {
+      transactions: [tx(500, 'earn', 'o1'), tx(-120, 'admin_debit', 'o1'), tx(-30, 'admin_debit'), tx(50, 'admin_credit'), tx(-300, 'reward_redeem', 'o2'), tx(300, 'admin_credit', 'o2'), tx(-100, 'reward_redeem', 'o3')],
+      outstandingPoints: 12_345, accounts: 7, pointsPerPound: 100,
+    },
+  }))
+  it('awards are net of refund clawbacks, spending net of returned rewards', () => {
+    expect(kpi(doc, 'Points awarded')).toBe(380)
+    expect(kpi(doc, 'Points spent')).toBe(100)
+    expect(kpi(doc, 'Reward discounts')).toBe(-100)
+    const rows = doc.sections.find((s) => s.id === 'movements')!.rows
+    expect(rows.reduce((a, r) => a + (r.points as number), 0)).toBe(500 - 120 - 30 + 50 - 300 + 300 - 100)
+  })
+  it('values what customers still hold at the money-off rate', () => {
+    expect(kpi(doc, 'Outstanding points')).toBe(12_345)
+    expect(kpi(doc, 'Points liability')).toBe(12_345)
+  })
+})
+
+describe('counts that must not overlap', () => {
+  it('Day End: a charged-then-cancelled order is a sale, not also a cancellation; settlement is card money only', () => {
+    const doc = dayEndReport(input({ orders: [
+      order({ status: 'cancelled', accepted_at: '2026-12-01T12:01:00Z', total_amount: 10 }), order({ status: 'cancelled' }),
+      order({ stripe_payment_intent_id: null, total_amount: 5 }),
+    ] }))
+    expect(kpi(doc, 'Orders')).toBe(2)
+    expect(kpi(doc, 'Cancelled')).toBe(1)
+    expect(kpi(doc, 'Est. Stripe settlement')).toBe(1000 - 30)
+  })
+  it('the Stripe report says when paid orders have no card payment on record', () => {
+    const notes = stripeReport(input({ orders: [order(), order({ stripe_payment_intent_id: null, total_amount: 5 })] })).notes.join(' ')
+    expect(notes).toContain('1 paid order (£5.00) has no Stripe payment on record')
   })
 })

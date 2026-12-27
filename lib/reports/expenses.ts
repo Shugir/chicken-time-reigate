@@ -135,10 +135,13 @@ export function parseExpense(body: unknown): Result {
 
 export interface ExpenseTotals { grossPence: number; vatPence: number; netPence: number; count: number }
 
-export function expenseTotals(rows: Pick<Expense, 'amount_pence' | 'vat_pence'>[]): ExpenseTotals {
+/** What the shop bears. As in Profit & Loss, only a VAT-registered shop gets input VAT back. */
+const costPence = (r: Pick<Expense, 'amount_pence' | 'vat_pence'>, vatRegistered: boolean) => r.amount_pence - (vatRegistered ? r.vat_pence : 0)
+
+export function expenseTotals(rows: Pick<Expense, 'amount_pence' | 'vat_pence'>[], vatRegistered = true): ExpenseTotals {
   const grossPence = rows.reduce((s, r) => s + r.amount_pence, 0)
   const vatPence = rows.reduce((s, r) => s + r.vat_pence, 0)
-  return { grossPence, vatPence, netPence: grossPence - vatPence, count: rows.length }
+  return { grossPence, vatPence, netPence: rows.reduce((s, r) => s + costPence(r, vatRegistered), 0), count: rows.length }
 }
 
 /** Case-insensitive match on supplier, description or reference. */
@@ -148,12 +151,12 @@ export function matchesSearch(row: Pick<Expense, 'supplier' | 'description' | 'r
   return [row.supplier, row.description, row.reference].some((f) => f?.toLowerCase().includes(needle))
 }
 
-export function expensesCsv(rows: Expense[]): string {
-  const header = ['Date', 'Category', 'Description', 'Supplier', 'Gross (GBP)', 'VAT reclaimable', 'Input VAT (GBP)', 'Net (GBP)', 'Payment method', 'Reference', 'Notes']
+export function expensesCsv(rows: Expense[], vatRegistered = true): string {
+  const header = ['Date', 'Category', 'Description', 'Supplier', 'Gross (GBP)', 'VAT reclaimable', 'Input VAT (GBP)', vatRegistered ? 'Net (GBP)' : 'Cost (GBP)', 'Payment method', 'Reference', 'Notes']
   const lines = rows.map((r) => [
     r.expense_date, categoryLabel(r.category), r.description, r.supplier,
     penceToPounds(r.amount_pence), r.vat_reclaimable ? 'Yes' : 'No', penceToPounds(r.vat_pence),
-    penceToPounds(r.amount_pence - r.vat_pence), paymentMethodLabel(r.payment_method), r.reference, r.notes,
+    penceToPounds(costPence(r, vatRegistered)), paymentMethodLabel(r.payment_method), r.reference, r.notes,
   ].map((v) => csvCell(v)).join(','))
   return [header.join(','), ...lines].join('\r\n')
 }

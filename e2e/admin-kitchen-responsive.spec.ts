@@ -46,6 +46,7 @@ const ROUTES = [
   '/admin/loyalty/tiers',
   '/admin/settings',
   '/admin/marketing',
+  '/admin/marketing/overview',
 ]
 
 async function signIn(page: Page) {

@@ -81,6 +81,13 @@ describe('totals, search and CSV', () => {
     expect(expenseTotals([])).toEqual({ grossPence: 0, vatPence: 0, netPence: 0, count: 0 })
   })
 
+  it('a shop that is not VAT registered bears the whole invoice, as in Profit & Loss', () => {
+    expect(expenseTotals([row({})], false)).toEqual({ grossPence: 1200, vatPence: 200, netPence: 1200, count: 1 })
+    const [header, line] = expensesCsv([row({})], false).split('\r\n')
+    expect(header).toContain('Input VAT (GBP),Cost (GBP),')
+    expect(line).toContain(',2.00,12.00,Card,')
+  })
+
   it('searches supplier, description and reference case-insensitively', () => {
     const r = row({ reference: 'INV-77' })
     expect(matchesSearch(r, 'book')).toBe(true)

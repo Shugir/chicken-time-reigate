@@ -126,6 +126,21 @@ describe('builderParts (combined aggregation)', () => {
     expect(parts.kpis).toMatchObject({ order_count: { value: 2 }, deliveries: { value: 1 }, refused: { value: 1 }, delivery_fees: { value: 400 } })
     expect(parts.missingFees).toBe(1)
   })
+  it('discount, deal, voucher, upgrade and points blocks and KPIs come from the same engine', () => {
+    const line = { quantity: 1, unit_price: 12, item_name: 'Wings', menu_item_id: 'm1', deal_id: null, deal_instance: null, deal_unit_price: null, extras: [{ name: 'Cheese', price: 2 }] }
+    const p = builderParts(input({
+      orders: [order({ total_amount: 11, discount_applied: 3, order_items: [line], voucher_redemptions: [{ state: 'redeemed', discount_pence: 300, vouchers: null }] })],
+      loyalty: { transactions: [{ points: 90, type: 'earn', order_id: 'o1' }], outstandingPoints: 500, accounts: 1, pointsPerPound: 100 },
+    }))
+    expect(p.kpis).toMatchObject({
+      discounts: { value: -300 }, voucher_discounts: { value: -300 }, vouchers_redeemed: { value: 1 }, upgrade_revenue: { value: 200 },
+      points_awarded: { value: 90 }, points_liability: { value: 500 },
+    })
+    expect(p.sections.discounts[0].total!.amount).toBe(300)
+    const doc = composeReport(config({ blocks: BLOCK_TYPES.map((type) => ({ type })) }), p, store).doc
+    for (const type of ['discounts', 'upgrades', 'vouchers', 'loyalty']) expect(doc.sections.some((s) => s.id.startsWith(`${type}-`))).toBe(true)
+    expect(builderParts(input()).kpis.points_liability.value).toBe('—')
+  })
   it('sales breakdowns by day, week and month all total the same period', () => {
     const totals = ['sales_day', 'sales_week', 'sales_month'].map((k) => parts.sections[k][0].total!.net)
     expect(new Set(totals).size).toBe(1)
