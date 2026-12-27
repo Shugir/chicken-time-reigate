@@ -1,10 +1,16 @@
 STATUS: IN PROGRESS
 
+## Failed refunds raise an alert; refunds on deleted orders stop retrying (2026-12-27), committed locally, not pushed
+- **New migration `supabase/migrations/20270113000000_refund_settled.sql`** (`refunds.settled_at`, `settled_by`), applied to local only. Apply it to prod after `20270112000000` and before deploying this code: without it the alert never shows and the Failed refunds list cannot load.
+- A refund Stripe accepted and later failed now shows on the Dashboard, for staff with the Refunds permission, until someone marks the customer as repaid in Refunds > Failed refunds. Nothing clears it automatically: a later refund on the order may be for something else, so the list shows how much was refunded since instead. `lib/refunds/failed.ts`; `GET ?view=failed` and `PATCH` in `app/api/admin/refunds/route.ts`.
+- `syncStripeRefund` accepts a refund whose order has been deleted (`RF404`) and logs it, so Stripe stops sending it.
+- Opening Refund history with a search typed now clears the search. It used to keep showing orders.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3321/3321 (without `.claude`), all sixteen `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. Alert, list and Mark as repaid checked in a browser at 375, 768 and 1440 against that build, with temporary data since removed. Not tested: a real event from Stripe.
+
 ## Simultaneous refunds no longer take loyalty points twice (2026-12-27), committed locally, not pushed
 - **New migration `supabase/migrations/20270112000000_refund_points_lock.sql`**, applied to local only. Apply it to prod after `20270111000000` and **before deploying this code**: without it no refund takes points back, and Stripe refund events answer 500 and are retried.
 - Two part refunds on one order handled at the same moment each took the points for both. `takeBackPoints` now calls `take_back_refund_points`, which works out what is owed and takes it with the order and balance locked. The amounts are unchanged, and a refund that has failed by then takes nothing.
 - The rules for how many points are taken moved from `lib/loyalty/take-back.test.ts` to `supabase/tests/refund_points.sql`, along with the code they test.
-- Known, not changed: no alert when a refund fails later, and a refund event for a deleted order answers 500 until Stripe stops retrying.
 - Checks: tsc 0, eslint 0 on touched files, vitest 3315/3315 (without `.claude`), all sixteen `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. Against the local database, 25 orders with two refunds each sent at once, every one twice, lost exactly the 200 points they earned. Not tested: a real event from Stripe.
 
 ## Refunds made in the Stripe dashboard are recorded (2026-12-27), committed locally, not pushed

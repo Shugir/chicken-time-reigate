@@ -44,6 +44,7 @@ function from(table: string) {
 async function rpc(fn: string, a: Row) {
   if (down === fn) return { data: null, error: { message: 'down' } }
   if (fn === 'record_stripe_refund') {
+    if (!tables.orders.some((o) => o.id === a.p_order_id)) return { data: null, error: { message: 'RF404: order not found' } }
     const all = tables.refunds
     let row = all.find((r) => r.stripe_refund_id === a.p_stripe_refund_id)
       ?? all.find((r) => r.idempotency_key === a.p_key && !r.stripe_refund_id)
@@ -214,6 +215,14 @@ describe('/api/webhook refunds', () => {
     expect(await send('refund.created', 're_1')).toBe(200)
     stripeHas('re_2', 500, { paymentIntentId: null })
     expect(await send('refund.created', 're_2')).toBe(200)
+    expect(tables.refunds).toHaveLength(0)
+  })
+
+  it('accepts a refund whose order has been deleted, so Stripe stops sending it', async () => {
+    tables.orders = []
+    sessionOrderId = 'gone'
+    stripeHas('re_1', 500)
+    expect(await send('refund.created', 're_1')).toBe(200)
     expect(tables.refunds).toHaveLength(0)
   })
 

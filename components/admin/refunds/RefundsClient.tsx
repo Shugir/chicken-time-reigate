@@ -41,17 +41,21 @@ interface HistoryRow {
   stripe_refund_id: string | null
   error: string | null
   created_at: string
+  refunded_since_pence?: number
   orders: { short_ref: string | null; customer_name: string | null; customer_email: string | null } | null
 }
 
-type Filter = 'today' | 'week' | 'partial' | 'all' | 'history'
+type Filter = 'today' | 'week' | 'partial' | 'all' | 'history' | 'failed'
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'today', label: "Today's paid orders" },
   { id: 'week', label: 'Last 7 days' },
   { id: 'partial', label: 'Partially refunded' },
   { id: 'all', label: 'All' },
   { id: 'history', label: 'Refund history' },
+  { id: 'failed', label: 'Failed refunds' },
 ]
+/** These two list refunds. The others list orders. */
+const listsRefunds = (f: Filter) => f === 'history' || f === 'failed'
 const MODES: { id: RefundType; label: string }[] = [
   { id: 'full', label: 'Full refund' },
   { id: 'items', label: 'By items' },
@@ -64,8 +68,8 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 
 const newKey = () => crypto.randomUUID()
 type StripeState = { status: string; receivedPence: number; refundablePence: number } | null
 
-export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }) {
-  const [filter, setFilter] = useState<Filter>('today')
+export function RefundsClient({ initialSearch = '', showFailed = false }: { initialSearch?: string; showFailed?: boolean }) {
+  const [filter, setFilter] = useState<Filter>(showFailed ? 'failed' : 'today')
   const [q, setQ] = useState(initialSearch)
   const [orders, setOrders] = useState<Order[]>([])
   const [history, setHistory] = useState<HistoryRow[]>([])
@@ -75,13 +79,14 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const reqSeq = useRef(0)
+  const loadedOnce = useRef(false)
 
   function load(nextFilter = filter, nextQ = q, offset = 0) {
     const seq = ++reqSeq.current
     if (offset > 0) setLoadingMore(true)
     else setLoading(true)
-    const url = nextFilter === 'history'
-      ? '/api/admin/refunds?view=history'
+    const url = listsRefunds(nextFilter)
+      ? `/api/admin/refunds?view=${nextFilter}`
       : `/api/admin/refunds?${new URLSearchParams({ q: nextQ, offset: String(offset), ...(nextQ ? {} : { filter: nextFilter }) })}`
     fetch(url)
       .then(async (r) => {
@@ -91,7 +96,7 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
       })
       .then((body) => {
         if (seq !== reqSeq.current) return
-        if (nextFilter === 'history') setHistory(body.refunds)
+        if (listsRefunds(nextFilter)) setHistory(body.refunds)
         else {
           setOrders((prev) => (offset > 0 ? [...prev, ...body.orders] : body.orders))
           setHasMore(!!body.hasMore)
@@ -104,16 +109,23 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
 
   // Instant search, debounced so each keystroke does not hit the API. Also the first load.
   useEffect(() => {
-    if (filter === 'history') return
-    const t = setTimeout(() => load(filter, q.trim()), 250)
+    if (listsRefunds(filter) && loadedOnce.current) return
+    const t = setTimeout(() => { loadedOnce.current = true; load(filter, q.trim()) }, 250)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])
 
   function pickFilter(f: Filter) {
     setFilter(f)
-    if (f !== 'history') setQ('')
+    setQ('')
     load(f, '')
+  }
+
+  /** Shows the order, ready to refund again. Changing the search loads it. */
+  function refundAgain(ref: string) {
+    setFilter('week')
+    setLoading(true)
+    setQ(ref)
   }
 
   return (
@@ -130,7 +142,7 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
           <input
             type="search"
             value={q}
-            onChange={(e) => { setQ(e.target.value); if (filter === 'history') setFilter('week') }}
+            onChange={(e) => { setQ(e.target.value); if (listsRefunds(filter)) setFilter('week') }}
             placeholder="Order ref (#E470A1), name, email or phone"
             className={`${inputClass} pl-10`}
           />
@@ -141,10 +153,10 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
               key={f.id}
               type="button"
               role="tab"
-              aria-selected={filter === f.id && (f.id === 'history' || !q)}
+              aria-selected={filter === f.id && (listsRefunds(f.id) || !q)}
               onClick={() => pickFilter(f.id)}
               className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold border transition-colors ${
-                filter === f.id && (f.id === 'history' || !q) ? 'bg-brand-red border-brand-red text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'
+                filter === f.id && (listsRefunds(f.id) || !q) ? 'bg-brand-red border-brand-red text-white' : 'border-white/10 text-zinc-300 hover:bg-white/5'
               }`}
             >
               {f.label}
@@ -157,8 +169,11 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
 
       {loading ? (
         <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-xl bg-white/5 animate-pulse" />)}</div>
-      ) : filter === 'history' && !q ? (
-        <HistoryList rows={history} />
+      ) : listsRefunds(filter) && !q ? (
+        <HistoryList
+          rows={history}
+          failed={filter === 'failed' ? { onRefund: refundAgain, onSettled: () => load('failed', '') } : undefined}
+        />
       ) : orders.length === 0 ? (
         <p className="rounded-xl border border-white/8 px-4 py-10 text-center text-sm text-zinc-400">
           {q ? `No paid orders match “${q}”.` : 'No paid orders here yet.'}
@@ -187,7 +202,7 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
         </ul>
       )}
 
-      {!loading && hasMore && !(filter === 'history' && !q) && (
+      {!loading && hasMore && !(listsRefunds(filter) && !q) && (
         <button type="button" onClick={() => load(filter, q.trim(), orders.length)} disabled={loadingMore}
           className="w-full min-h-11 rounded-lg border border-white/10 text-sm font-semibold text-zinc-300 hover:bg-white/5 inline-flex items-center justify-center gap-2">
           {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}Load more orders
@@ -206,11 +221,34 @@ export function RefundsClient({ initialSearch = '' }: { initialSearch?: string }
   )
 }
 
-function HistoryList({ rows }: { rows: HistoryRow[] }) {
+function HistoryList({ rows, failed }: { rows: HistoryRow[]; failed?: { onRefund: (ref: string) => void; onSettled: () => void } }) {
   const [printId, setPrintId] = useState<string | null>(null)
+  const [settling, setSettling] = useState<string | null>(null)
+
+  async function settle(r: HistoryRow) {
+    if (!window.confirm(`Mark ${gbp(r.amount_pence)} on order ${orderRef(r.order_id)} as repaid? Only do this once the customer has their money. This does not send any.`)) return
+    setSettling(r.id)
+    try {
+      const res = await fetch('/api/admin/refunds', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id }) })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save that. Try again.')
+      toast.success('Marked as repaid')
+      failed?.onSettled()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not save that. Try again.')
+    } finally {
+      setSettling(null)
+    }
+  }
+
+  if (failed && rows.length === 0) return <p className="rounded-xl border border-white/8 px-4 py-10 text-center text-sm text-zinc-400">No failed refunds. Every customer has been repaid.</p>
   if (rows.length === 0) return <p className="rounded-xl border border-white/8 px-4 py-10 text-center text-sm text-zinc-400">No refunds issued yet.</p>
   return (
     <div className="rounded-xl border border-white/8 overflow-hidden">
+      {failed && (
+        <p className="border-b border-white/8 bg-red-500/[0.07] px-4 py-3 text-sm text-red-100">
+          Stripe could not return this money, so these customers have not been repaid. Refund the order again or repay them another way, then mark it as repaid.
+        </p>
+      )}
       {printId && <RefundReceiptModal refundId={printId} autoPrint onClose={() => setPrintId(null)} />}
       <table className="w-full text-sm">
         <thead className="hidden md:table-header-group bg-white/[0.03] text-left text-xs uppercase tracking-wide text-zinc-500">
@@ -233,9 +271,22 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
               <td className="text-right font-bold tabular-nums md:px-3 md:py-3">
                 {gbp(r.amount_pence)}
                 {r.status !== 'succeeded' && <span className={`block text-[11px] font-semibold ${r.status === 'failed' ? 'text-red-400' : 'text-amber-300'}`}>{r.status}</span>}
+                {!!r.refunded_since_pence && <span className="block text-[11px] font-semibold text-amber-300">{gbp(r.refunded_since_pence)} refunded since</span>}
               </td>
-              <td className="font-mono text-[11px] text-zinc-500 break-all self-center md:px-4 md:py-3">{r.stripe_refund_id ?? r.error ?? '—'}</td>
-              <td className="text-right md:pr-4 md:py-2">
+              <td className={`font-mono text-[11px] text-zinc-500 self-center md:px-4 md:py-3 ${failed && r.error ? 'break-words' : 'break-all'}`}>{(failed ? r.error : r.stripe_refund_id) ?? r.stripe_refund_id ?? r.error ?? '—'}</td>
+              <td className={`text-right md:pr-4 md:py-2 ${failed ? 'col-span-2' : ''}`}>
+                {failed && (
+                  <span className="inline-flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => failed.onRefund(r.orders?.short_ref ?? orderRef(r.order_id))}
+                      className="min-h-11 px-3 rounded-lg bg-brand-red text-xs font-semibold text-white hover:opacity-90">
+                      Refund again
+                    </button>
+                    <button type="button" onClick={() => void settle(r)} disabled={settling === r.id}
+                      className="min-h-11 px-3 rounded-lg border border-white/12 text-xs font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-50">
+                      Mark as repaid
+                    </button>
+                  </span>
+                )}
                 {r.status === 'succeeded' && (
                   <button
                     type="button"

@@ -12,6 +12,7 @@ function query(table: string) {
     eq: (c: string, v: unknown) => { rows = rows.filter((r) => r[c] === v); return q },
     neq: (c: string, v: unknown) => { rows = rows.filter((r) => r[c] !== v); return q },
     is: (c: string, v: unknown) => { rows = rows.filter((r) => (r[c] ?? null) === v); return q },
+    not: (c: string, _op: string, v: unknown) => { rows = rows.filter((r) => (r[c] ?? null) !== v); return q },
     gte: (c: string, v: string) => { rows = rows.filter((r) => String(r[c]) >= v); return q },
     lt: (c: string, v: string) => { rows = rows.filter((r) => String(r[c]) < v); return q },
     order: () => q,
@@ -25,8 +26,11 @@ function query(table: string) {
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => query(t) } }))
 vi.mock('@/lib/get-user-permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/get-user-permissions')>()),
-  getUserPermissions: async () => ({ email: 'o@x', role: 'owner', permissions: [], isOwner: true }),
+  getUserPermissions: async () => perms,
 }))
+
+const owner = { email: 'o@x', role: 'owner', permissions: [] as string[], isOwner: true }
+let perms = owner
 
 import { GET } from './route'
 
@@ -40,7 +44,7 @@ async function dashboard() {
   return (await GET()).json() as Promise<Record<string, unknown> & { recent_orders: { status: string }[] }>
 }
 
-beforeEach(() => { db.orders = []; db.refunds = [] })
+beforeEach(() => { db.orders = []; db.refunds = []; perms = owner })
 
 describe('GET /api/admin/dashboard', () => {
   it('does not raise the unassigned-driver alert for an unpaid, abandoned delivery checkout', async () => {
@@ -82,6 +86,14 @@ describe('GET /api/admin/dashboard', () => {
     expect(d.refunded_today).toBe(54.82)
     expect(d.revenue_today).toBe(25)
     expect(d.orders_today_confirmed).toBe(3)
+  })
+
+  it('counts failed refunds the customer is still owed, for staff who can act on them', async () => {
+    const failed = { status: 'failed', stripe_refund_id: 're_1', amount_pence: 500, created_at: '2026-01-01T12:00:00Z', orders: { refunds: [] } }
+    db.refunds = [failed, { ...failed, settled_at: now() }, { ...failed, stripe_refund_id: null }]
+    expect((await dashboard()).failed_refunds).toBe(1)
+    perms = { email: 'm@x', role: 'manager', permissions: ['Dashboard'], isOwner: false }
+    expect((await dashboard()).failed_refunds).toBe(0)
   })
 
   it('keeps abandoned, awaiting and cancelled orders out of revenue', async () => {

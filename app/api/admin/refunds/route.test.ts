@@ -24,11 +24,14 @@ function query(table: string) {
   let patch: Row | null = null
   const rec = (method: string) => (...args: unknown[]) => { calls.push({ method, args }); return q }
   const q = {
-    select: () => q, order: () => q, limit: () => q, in: rec('in'), or: rec('or'), gte: rec('gte'), not: rec('not'),
+    select: () => q, order: () => q, limit: () => q, is: (c: string, v: unknown) => { rows = rows.filter((r) => (r[c] ?? null) === v); return q }, in: rec('in'), or: rec('or'), gte: rec('gte'), not: rec('not'),
     range: (from: number, to: number) => { calls.push({ method: 'range', args: [from, to] }); rows = rows.slice(from, to + 1); return q },
     eq: (c: string, v: unknown) => { calls.push({ method: 'eq', args: [c, v] }); rows = rows.filter((r) => r[c] === v); return q },
     update: (p: Row) => { patch = p; return q },
-    maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+    maybeSingle: async () => {
+      if (patch && rows[0]) Object.assign(refunds.find((r) => r.id === rows[0].id)!, patch)
+      return { data: rows[0] ?? null, error: null }
+    },
     then: (resolve: (v: unknown) => unknown) => {
       if (patch) for (const r of rows) Object.assign(orders.find((o) => o.id === r.id)!, patch)
       return Promise.resolve({ data: rows, error: null }).then(resolve)
@@ -87,7 +90,7 @@ vi.mock('@/lib/kitchen/stripe-adapter', () => ({
 const takeBack = vi.fn(async () => {})
 vi.mock('@/lib/loyalty/award', () => ({ takeBackPoints: (...a: unknown[]) => takeBack(...(a as [])) }))
 
-import { GET, POST } from './route'
+import { GET, PATCH, POST } from './route'
 
 let keySeq = 0
 const post = (body: Row) => POST(new NextRequest('http://x/api/admin/refunds', {
@@ -282,6 +285,38 @@ describe('paid cancelled orders and Stripe as the authority', () => {
   it('GET ?id returns the order with Stripe’s refundable balance', async () => {
     const res = await GET(new NextRequest('http://x/api/admin/refunds?id=o1'))
     expect(await res.json()).toMatchObject({ order: { id: 'o1' }, stripe: { refundablePence: 1600 } })
+  })
+})
+
+describe('refunds that failed after Stripe took them on', () => {
+  const failed = (over: Row = {}): Row => ({
+    id: '11111111-1111-4111-8111-111111111111', order_id: 'o1', amount_pence: 500, status: 'failed', stripe_refund_id: 're_1',
+    created_at: '2026-12-20T10:00:00Z', orders: { short_ref: 'ABC123', refunds: [] }, ...over,
+  })
+  const list = async () => (await (await GET(new NextRequest('http://x/api/admin/refunds?view=failed'))).json()).refunds
+  const settle = (id: unknown) => PATCH(new NextRequest('http://x/api/admin/refunds', { method: 'PATCH', body: JSON.stringify({ id }) }))
+
+  it('lists them until staff mark the customer as repaid, and keeps who did', async () => {
+    refunds = [failed()]
+    expect(await list()).toMatchObject([{ id: failed().id, orders: { short_ref: 'ABC123' } }])
+    expect((await settle(failed().id)).status).toBe(200)
+    expect(refunds[0]).toMatchObject({ status: 'failed', settled_by: perms!.email, settled_at: expect.any(String) })
+    expect(await list()).toEqual([])
+    expect((await settle(failed().id)).status).toBe(409)
+  })
+
+  it('will not mark a refund that succeeded, or a bad id', async () => {
+    refunds = [failed({ status: 'succeeded' })]
+    expect((await settle(failed().id)).status).toBe(409)
+    expect((await settle('nope')).status).toBe(400)
+    expect(refunds[0].settled_at).toBeUndefined()
+  })
+
+  it('needs the Refunds permission', async () => {
+    refunds = [failed()]
+    perms = { email: 'k@x', role: 'staff', permissions: ['Dashboard'], isOwner: false }
+    expect((await settle(failed().id)).status).toBe(403)
+    expect(refunds[0].settled_at).toBeUndefined()
   })
 })
 

@@ -4,6 +4,8 @@ import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { createStripeRefund, retrieveCheckoutSession, retrieveRefundablePayment } from '@/lib/kitchen/stripe-adapter'
 import { takeBackPoints } from '@/lib/loyalty/award'
 import { reinstateVoucherOnFullRefund } from '@/lib/vouchers/lifecycle'
+import { failedRefunds } from '@/lib/refunds/failed'
+import { isUuid } from '@/lib/vouchers/campaign'
 import { londonMidnight } from '@/lib/refunds/london-day'
 import { NOTE_MAX, REFUND_REASONS, REFUND_TYPES, UNPAID_STATUSES, quoteRefund, type PastRefund, type RefundOrder, type RefundType } from '@/lib/refunds/refund-math'
 
@@ -40,6 +42,7 @@ async function paymentIntentOf(order: OrderRow): Promise<string | null> {
  *   GET ?id=…                                          one order + what Stripe says is refundable
  *   GET ?q=…&filter=today|week|partial|all&offset=N   paid orders, PAGE_SIZE at a time
  *   GET ?view=history                                  every refund, newest first
+ *   GET ?view=failed                                   failed refunds the customer is still owed
  */
 export async function GET(request: NextRequest) {
   if (!(await authorise())) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -53,6 +56,14 @@ export async function GET(request: NextRequest) {
       .limit(200)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ refunds: data ?? [] })
+  }
+
+  if (sp.get('view') === 'failed') {
+    try {
+      return NextResponse.json({ refunds: await failedRefunds() })
+    } catch (err) {
+      return NextResponse.json({ error: (err as Error).message }, { status: 500 })
+    }
   }
 
   const id = sp.get('id')
@@ -98,6 +109,22 @@ type Body = {
   reason?: unknown; note?: unknown; idempotency_key?: unknown
 }
 type ClaimedRefund = { id: string; order_id: string; amount_pence: number; status: string; stripe_refund_id: string | null; error: string | null }
+
+/** Marks the customer of a failed refund as repaid: { id }. Moves no money. */
+export async function PATCH(request: NextRequest) {
+  const perms = await authorise()
+  if (!perms) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const body = await request.json().catch(() => null)
+  if (!isUuid(body?.id)) return NextResponse.json({ error: 'Choose a refund.' }, { status: 400 })
+
+  const { data, error } = await supabaseAdmin.from('refunds')
+    .update({ settled_at: new Date().toISOString(), settled_by: perms.email })
+    .eq('id', body.id).eq('status', 'failed').is('settled_at', null).not('stripe_refund_id', 'is', null)
+    .select('id').maybeSingle()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'This refund has already been dealt with. Refresh the page.' }, { status: 409 })
+  return NextResponse.json({ ok: true })
+}
 
 /** Issues one refund. The request's idempotency key makes any retry return the first result. */
 export async function POST(request: NextRequest) {

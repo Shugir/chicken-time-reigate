@@ -50,6 +50,7 @@ interface DashboardData {
   active_promotions: number
   pipeline: Pipeline
   unassigned_deliveries: number
+  failed_refunds: number
   drivers_online: number
   drivers_available: number
   drivers_on_delivery: number
@@ -204,6 +205,7 @@ export default function DashboardPage() {
   const ordersDelta  = data ? pctChange(data.orders_today_confirmed, data.orders_yesterday) : null
   const pending      = data?.pipeline.pending_approval ?? 0
   const unassigned   = data?.unassigned_deliveries ?? 0
+  const failedRefunds = data?.failed_refunds ?? 0
   const canReceipts  = can('Receipts')
 
   const pipelineTiles = data ? [
@@ -249,7 +251,7 @@ export default function DashboardPage() {
         <div className="flex-1 min-w-0 px-4 sm:px-8 py-5 space-y-5">
 
           {/* ── Needs attention ── */}
-          {!loading && (pending > 0 || unassigned > 0) && (
+          {!loading && (pending > 0 || unassigned > 0 || failedRefunds > 0) && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-red-500/25 bg-red-500/[0.07] px-4 py-3.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="w-8 h-8 rounded-lg bg-red-500/15 flex items-center justify-center shrink-0">
@@ -259,9 +261,11 @@ export default function DashboardPage() {
                   {pending > 0 && <>{pending} order{pending === 1 ? '' : 's'} waiting to be accepted</>}
                   {pending > 0 && unassigned > 0 && <span className="text-red-300/60"> · </span>}
                   {unassigned > 0 && <>{unassigned} deliver{unassigned === 1 ? 'y' : 'ies'} not assigned to a driver</>}
+                  {(pending > 0 || unassigned > 0) && failedRefunds > 0 && <span className="text-red-300/60"> · </span>}
+                  {failedRefunds > 0 && <>{failedRefunds} {failedRefunds === 1 ? 'refund failed: the customer has' : 'refunds failed: the customers have'} not been repaid</>}
                 </p>
               </div>
-              <div className="flex items-center gap-2 sm:ml-auto shrink-0">
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto shrink-0">
                 {pending > 0 && (
                   <Link
                     href="/kitchen"
@@ -276,6 +280,14 @@ export default function DashboardPage() {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-500/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                   >
                     Assign drivers <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                )}
+                {failedRefunds > 0 && (
+                  <Link
+                    href="/admin/refunds?view=failed"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-500/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                  >
+                    Review refunds <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
                 )}
               </div>

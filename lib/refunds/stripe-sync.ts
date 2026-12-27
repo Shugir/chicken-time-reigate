@@ -46,6 +46,11 @@ export async function syncStripeRefund(refundId: string, isNew: boolean): Promis
       p_issued_by: byKitchen ? 'Kitchen' : 'Stripe dashboard',
       p_created_at: refund.createdAt,
     })
+    if (recordError?.message.includes('RF404')) {
+      // The order has been deleted. Trying again would never find it.
+      console.error('Stripe refund belongs to a deleted order', refund.id, orderId)
+      return true
+    }
     if (recordError) throw new Error(recordError.message)
 
     const row = data as { id: string; status: string }

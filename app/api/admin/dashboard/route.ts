@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { ABANDONED_STATUS, NEEDS_DRIVER, countPipeline, isPaidSale, windowMoney, type ProcessedRefund } from '@/lib/admin/pipeline'
+import { failedRefunds } from '@/lib/refunds/failed'
 import { addDays, londonDayStartIso, londonToday } from '@/lib/reports/periods'
 
 export const dynamic = 'force-dynamic'
@@ -35,7 +36,7 @@ export async function GET() {
   const yesterdayStart = londonDayStartIso(addDays(todayYmd, -1))
   const weekStart      = londonDayStartIso(weekDays[0])
 
-  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes, needsDriverRes, refundsRes] = await Promise.all([
+  const [todayRes, yesterdayRes, weekRes, promoRes, driverRes, recentRes, awaitingRes, needsDriverRes, refundsRes, failedRefundCount] = await Promise.all([
     supabaseAdmin
       .from('orders')
       .select('id, status, order_type, total_amount, refunded_amount, stripe_payment_intent_id, accepted_at, driver_id, created_at, order_items(item_name, quantity, unit_price)')
@@ -83,6 +84,10 @@ export async function GET() {
       .select('amount_pence, created_at, orders ( created_at )')
       .eq('status', 'succeeded')
       .gte('created_at', weekStart),
+    // Whatever day they were issued: the customer is owed until someone acts.
+    hasPermission(perms, 'Refunds')
+      ? failedRefunds().then((rows) => rows.length, (err) => { console.error('Failed refunds not counted', err); return 0 })
+      : 0,
   ])
 
   const today     = (todayRes.data ?? []) as OrderRow[]
@@ -154,6 +159,7 @@ export async function GET() {
     active_promotions:      promoRes.count ?? 0,
     pipeline,
     unassigned_deliveries:  unassignedDeliveries,
+    failed_refunds:         failedRefundCount,
     drivers_online:         onShift.length,
     drivers_available:      availableNow,
     drivers_on_delivery:    onDelivery,
