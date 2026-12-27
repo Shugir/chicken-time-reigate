@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendStaffAddedEmail } from '@/lib/email'
 import {
   ALREADY_STAFF_MESSAGE,
+  effectivePermissions,
   escalationError,
   isStaffRole,
   permissionsForRole,
@@ -33,7 +34,7 @@ async function getStaffAdminUser(): Promise<StaffAdmin> {
     .eq('email', user.email)
     .maybeSingle()
   if (perms?.role !== 'owner' && perms?.role !== 'admin') return { ok: false, status: 403 }
-  return { ok: true, user, role: perms.role, permissions: (perms.permissions as string[]) ?? [] }
+  return { ok: true, user, role: perms.role, permissions: effectivePermissions(perms.role, (perms.permissions as string[]) ?? []) }
 }
 
 function denied(status: 401 | 403) {

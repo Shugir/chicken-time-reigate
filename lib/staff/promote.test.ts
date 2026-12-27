@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { escalationError, isStaffRole, permissionsForRole, portalForRole } from './promote'
+import { effectivePermissions, escalationError, isStaffRole, permissionsForRole, portalForRole } from './promote'
 
 describe('escalationError', () => {
   it('lets an owner grant anything', () => {
@@ -31,5 +31,16 @@ describe('role helpers', () => {
     expect(portalForRole('driver').path).toBe('/driver')
     expect(portalForRole('kitchen').path).toBe('/kitchen')
     expect(portalForRole('manager').path).toBe('/admin')
+  })
+})
+
+describe('effectivePermissions', () => {
+  it('always lets an admin see and manage orders', () => {
+    expect(effectivePermissions('admin', ['Deals'])).toEqual(['Deals', 'Orders', 'OrdersDispatch'])
+  })
+  it('gives everyone else only what is ticked, and managing orders includes seeing them', () => {
+    expect(effectivePermissions('manager', ['Orders'])).toEqual(['Orders'])
+    expect(effectivePermissions('staff', ['OrdersDispatch'])).toEqual(['OrdersDispatch', 'Orders'])
+    expect(effectivePermissions('kitchen', ['Kitchen'])).toEqual(['Kitchen'])
   })
 })

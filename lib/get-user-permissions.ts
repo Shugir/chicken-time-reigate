@@ -2,7 +2,7 @@ import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from './supabase-admin'
-import type { StaffRole } from './staff/promote'
+import { effectivePermissions, type StaffRole } from './staff/promote'
 
 export interface UserPermissions {
   email:       string
@@ -45,7 +45,7 @@ export const getUserPermissions = cache(async (): Promise<UserPermissions | null
     email:       user.email,
     userId:      user.id,
     role:        record.role as StaffRole,
-    permissions: (record.permissions as string[]) ?? [],
+    permissions: effectivePermissions(record.role, (record.permissions as string[]) ?? []),
     isOwner:     record.role === 'owner',
   }
 })

@@ -11,6 +11,21 @@ export function isStaffRole(value: unknown): value is StaffRole {
   return typeof value === 'string' && (STAFF_ROLES as readonly string[]).includes(value)
 }
 
+/** See Order Management > Orders. */
+export const ORDERS_PERMISSION = 'Orders'
+/** Move orders along and assign drivers inside Order Management > Orders. */
+export const ORDERS_DISPATCH_PERMISSION = 'OrdersDispatch'
+
+/** What an admin always holds, whatever is ticked for them. Owners hold everything. */
+export const ADMIN_GRANTS: readonly string[] = [ORDERS_PERMISSION, ORDERS_DISPATCH_PERMISSION]
+
+/** The permissions a staff row really gives. Managing orders includes seeing them. */
+export function effectivePermissions(role: string, permissions: string[]): string[] {
+  const granted = role === 'admin' ? ADMIN_GRANTS
+    : permissions.includes(ORDERS_DISPATCH_PERMISSION) ? [ORDERS_PERMISSION] : []
+  return [...new Set([...permissions, ...granted])]
+}
+
 export interface Grantor {
   role: string
   permissions: string[]

@@ -13,6 +13,7 @@ const PAGES = [
   { permission: 'Deals',              href: '/admin/deals'      },
   { permission: 'Categories',         href: '/admin/categories' },
   { permission: 'Vouchers',           href: '/admin/vouchers'   },
+  { permission: 'Orders',             href: '/admin/orders'     },
   { permission: 'Receipts',           href: '/admin/receipts'   },
   { permission: 'Refunds',            href: '/admin/refunds'    },
   { permission: 'Reports',            href: '/admin/reports'    },

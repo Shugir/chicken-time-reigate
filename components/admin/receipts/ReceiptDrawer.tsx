@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import { PrintPortal } from './PrintPortal'
 import { receiptCharges } from '@/lib/orders/ticket-model'
+import { orderStatusLabel } from '@/lib/orders/workflow'
 import { formatExtra } from '@/lib/order-modifiers'
 import { formatDateMedium, formatTime } from '@/lib/utils/format-date'
 import { STATUS_BADGE as STATUS_STYLES } from './utils'
@@ -19,9 +20,11 @@ interface Props {
   /** Guarded print from the page (one dialog per tap). */
   onPrint: () => void
   printing: boolean
+  /** Shown above the customer details, e.g. the order workflow controls. */
+  actions?: React.ReactNode
 }
 
-export function ReceiptDrawer({ order, onClose, onPrint, printing }: Props) {
+export function ReceiptDrawer({ order, onClose, onPrint, printing, actions }: Props) {
   useEffect(() => {
     if (!order) return
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -67,12 +70,12 @@ export function ReceiptDrawer({ order, onClose, onPrint, printing }: Props) {
             <h2 className="text-base font-bold text-white">
               Order #{order.id.slice(-6).toUpperCase()}
             </h2>
-            <div className="flex items-center gap-2 mt-1.5">
+            <div className="flex flex-wrap items-center gap-2 mt-1.5">
               <span className="text-xs text-zinc-500">
                 {formatDateMedium(order.created_at)} · {formatTime(order.created_at)}
               </span>
               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md capitalize ${STATUS_STYLES[order.status] ?? 'bg-zinc-800 text-zinc-400'}`}>
-                {order.status}
+                {orderStatusLabel(order.status)}
               </span>
               {refundBadge(order) && (
                 <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${order.refund_status === 'full' ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-300'}`}>
@@ -101,6 +104,8 @@ export function ReceiptDrawer({ order, onClose, onPrint, printing }: Props) {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto">
+
+          {actions && <Section label="Order status">{actions}</Section>}
 
           {/* Customer */}
           <Section label="Customer">

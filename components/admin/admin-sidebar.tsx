@@ -8,7 +8,7 @@ import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
   Megaphone, Ticket, Gauge, Undo2, ChartPie, Wallet, Blocks, Search, Sparkles,
-  Menu, X,
+  Menu, X, ChefHat, ClipboardList,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
@@ -17,63 +17,88 @@ import { usePermissions } from './permissions-provider'
 import { brandLogo, DEFAULT_BRAND_MARK } from '@/lib/brand-logo'
 import { useBrandLogo } from '@/lib/use-brand-logo'
 
-const NAV_GROUPS = [
+/** Each item needs the same permission as the page it opens. Numbered 01 to 10 in this order. */
+export const NAV_GROUPS = [
   {
     label: 'Overview',
     items: [
-      { id: 'dashboard',  label: 'Dashboard',      icon: LayoutDashboard, href: '/admin/dashboard',  permission: 'Dashboard'     },
-      { id: 'analytics',  label: 'Analytics',      icon: TrendingUp,      href: '/admin/analytics',  permission: 'Analytics'     },
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/admin/dashboard', permission: 'Dashboard' },
+      { id: 'analytics', label: 'Analytics', icon: TrendingUp, href: '/admin/analytics', permission: 'Analytics' },
     ],
   },
   {
-    label: 'Menu',
+    label: 'Catalogue',
     items: [
-      { id: 'menu',       label: 'Menu Manager',   icon: UtensilsCrossed, href: '/admin',            permission: 'MenuManager'   },
-      { id: 'categories', label: 'Categories',     icon: Layers,          href: '/admin/categories', permission: 'Categories'    },
-      { id: 'deals',      label: 'Deals',          icon: Tag,             href: '/admin/deals',      permission: 'Deals'         },
-      { id: 'promotions', label: 'Promotions',     icon: Tag,             href: '/admin/promotions', permission: 'Promotions'    },
-      { id: 'vouchers',   label: 'Vouchers',       icon: Ticket,          href: '/admin/vouchers',   permission: 'Vouchers'      },
+      { id: 'menu', label: 'Menu Manager', icon: UtensilsCrossed, href: '/admin', permission: 'MenuManager' },
+      { id: 'categories', label: 'Categories', icon: Layers, href: '/admin/categories', permission: 'Categories' },
+      { id: 'deals', label: 'Deals', icon: Tag, href: '/admin/deals', permission: 'Deals' },
     ],
   },
   {
-    label: 'Operations',
+    label: 'Promotions',
     items: [
-      { id: 'dispatch',   label: 'Live Dispatch',   icon: Radio,           href: '/admin/dispatch',  permission: 'Fleet'         },
-      { id: 'drivers',    label: 'Fleet & Drivers', icon: Truck,           href: '/admin/drivers',   permission: 'Fleet'         },
-      { id: 'receipts',   label: 'Receipts',        icon: ReceiptText,     href: '/admin/receipts',  permission: 'Receipts'      },
-      { id: 'delivery',   label: 'Delivery Zones',  icon: MapPin,          href: '/admin/delivery',  permission: 'DeliveryZones' },
-      { id: 'booster',    label: 'Price Booster',   icon: Gauge,           href: '/admin/price-booster', permission: 'PriceBooster' },
-      { id: 'refunds',    label: 'Refunds',         icon: Undo2,           href: '/admin/refunds',       permission: 'Refunds' },
+      { id: 'promotions', label: 'Promotions', icon: Tag, href: '/admin/promotions', permission: 'Promotions' },
+      { id: 'vouchers', label: 'Vouchers', icon: Ticket, href: '/admin/vouchers', permission: 'Vouchers' },
+      { id: 'booster', label: 'Price Booster', icon: Gauge, href: '/admin/price-booster', permission: 'PriceBooster' },
     ],
   },
   {
-    label: 'Reports',
+    label: 'Order Management',
     items: [
-      { id: 'reports',    label: 'Reports Hub',     icon: ChartPie,        href: '/admin/reports',          permission: 'Reports' },
-      { id: 'expenses',   label: 'Expenses',        icon: Wallet,          href: '/admin/reports/expenses', permission: 'Reports' },
-      { id: 'builder',    label: 'Report Builder',  icon: Blocks,          href: '/admin/reports/builder',  permission: 'Reports' },
+      { id: 'orders', label: 'Orders', icon: ClipboardList, href: '/admin/orders', permission: 'Orders' },
+      { id: 'kitchen', label: 'Kitchen Display', icon: ChefHat, href: '/ops?view=kitchen', permission: 'Kitchen' },
+      { id: 'dispatch', label: 'Live Dispatch', icon: Radio, href: '/ops?view=dispatch', permission: 'Fleet' },
+      { id: 'receipts', label: 'Receipts', icon: ReceiptText, href: '/admin/receipts', permission: 'Receipts' },
+      { id: 'refunds', label: 'Refunds', icon: Undo2, href: '/admin/refunds', permission: 'Refunds' },
     ],
   },
   {
-    // Same gate as the pages themselves (Marketing), so the links show to exactly who can open them.
-    label: 'Marketing Tools',
+    label: 'Delivery & Logistics',
     items: [
-      { id: 'marketing',  label: 'Social & Tracking',    icon: Megaphone, href: '/admin/marketing',            permission: 'Marketing' },
-      { id: 'seo',        label: 'SEO, AEO & GEO',       icon: Search,    href: '/admin/marketing/seo',        permission: 'Marketing' },
-      { id: 'visibility', label: 'AI Visibility Check',  icon: Sparkles,  href: '/admin/marketing/visibility', permission: 'Marketing' },
+      { id: 'drivers', label: 'Fleet & Drivers', icon: Truck, href: '/admin/drivers', permission: 'Fleet' },
+      { id: 'delivery', label: 'Delivery Zones', icon: MapPin, href: '/admin/delivery', permission: 'DeliveryZones' },
     ],
   },
   {
-    label: 'Access',
+    label: 'Customers & Loyalty',
     items: [
-      { id: 'staff',      label: 'User Control',    icon: Shield,          href: '/admin/staff',     permission: 'UserControl'   },
-      { id: 'users',      label: 'Auth Users',      icon: Users,           href: '/admin/users',     permission: 'UserControl'   },
-      { id: 'loyalty',    label: 'Loyalty Points',  icon: Star,            href: '/admin/loyalty',   permission: 'Loyalty'       },
-      { id: 'tiers',      label: 'Loyalty Tiers',   icon: Trophy,          href: '/admin/loyalty/tiers', permission: 'Loyalty'  },
-      { id: 'settings',   label: 'Store Settings',  icon: Settings,        href: '/admin/settings',  permission: 'StoreSettings' },
+      { id: 'loyalty', label: 'Loyalty Points', icon: Star, href: '/admin/loyalty', permission: 'Loyalty' },
+      { id: 'tiers', label: 'Loyalty Tiers', icon: Trophy, href: '/admin/loyalty/tiers', permission: 'Loyalty' },
+    ],
+  },
+  {
+    label: 'Reporting',
+    items: [
+      { id: 'reports', label: 'Reports Hub', icon: ChartPie, href: '/admin/reports', permission: 'Reports' },
+      { id: 'expenses', label: 'Expenses', icon: Wallet, href: '/admin/reports/expenses', permission: 'Reports' },
+      { id: 'builder', label: 'Report Builder', icon: Blocks, href: '/admin/reports/builder', permission: 'Reports' },
+    ],
+  },
+  {
+    label: 'Marketing & Growth',
+    items: [
+      { id: 'marketing', label: 'Social & Tracking', icon: Megaphone, href: '/admin/marketing', permission: 'Marketing' },
+      { id: 'seo', label: 'SEO, AEO & GEO', icon: Search, href: '/admin/marketing/seo', permission: 'Marketing' },
+      { id: 'visibility', label: 'AI Visibility Check', icon: Sparkles, href: '/admin/marketing/visibility', permission: 'Marketing' },
+    ],
+  },
+  {
+    label: 'User & Settings',
+    items: [
+      { id: 'staff', label: 'User Control', icon: Shield, href: '/admin/staff', permission: 'UserControl' },
+      { id: 'users', label: 'Auth Users', icon: Users, href: '/admin/users', permission: 'UserControl' },
+    ],
+  },
+  {
+    label: 'System Configuration',
+    items: [
+      { id: 'settings', label: 'Store Settings', icon: Settings, href: '/admin/settings', permission: 'StoreSettings' },
     ],
   },
 ]
+
+/** /ops is a separate full-screen app with no way back to the console, so it opens in its own tab. */
+const opensOwnTab = (href: string) => href.startsWith('/ops')
 
 export default function AdminSidebar() {
   const pathname       = usePathname()
@@ -134,7 +159,7 @@ export default function AdminSidebar() {
         </button>
         <p className="min-w-0 flex-1 truncate text-sm font-bold text-white">{current}</p>
         <Link
-          href="/kitchen"
+          href="/ops?view=kitchen"
           aria-label="Open the Kitchen Display"
           className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
         >
@@ -185,23 +210,26 @@ export default function AdminSidebar() {
 
       {/* Nav groups */}
       <nav className="grow shrink-0 px-3 py-4 space-y-5">
-        {NAV_GROUPS.map((group) => {
+        {NAV_GROUPS.map((group, index) => {
           const visible = group.items.filter((item) => can(item.permission))
           if (visible.length === 0) return null
           return (
             <div key={group.label}>
               <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-[0.12em] px-3 mb-1.5">
+                <span className="mr-1.5 tabular-nums text-zinc-700">{String(index + 1).padStart(2, '0')}</span>
                 {group.label}
               </p>
               <div className="space-y-0.5">
                 {visible.map((item) => {
                   const Icon   = item.icon
                   const active = isActive(item.href)
+                  const ownTab = opensOwnTab(item.href)
                   return (
                     <Link
                       key={item.id}
                       href={item.href}
                       onClick={() => setOpen(false)}
+                      {...(ownTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                       aria-current={active ? 'page' : undefined}
                       className={`w-full flex items-center gap-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
                         active
@@ -211,6 +239,7 @@ export default function AdminSidebar() {
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-brand-red' : ''}`} />
                       {item.label}
+                      {ownTab && <ExternalLink className="w-3 h-3 ml-auto opacity-40" aria-label="(opens in a new tab)" />}
                     </Link>
                   )
                 })}
@@ -220,18 +249,8 @@ export default function AdminSidebar() {
         })}
       </nav>
 
-      {/* Kitchen link */}
+      {/* App controls */}
       <div className="shrink-0 px-3 pb-2 border-t border-zinc-800/60 pt-3">
-        <a
-          href="/kitchen"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900 transition-colors"
-        >
-          <UtensilsCrossed className="w-4 h-4" />
-          Kitchen Display
-          <ExternalLink className="w-3 h-3 ml-auto opacity-40" />
-        </a>
         <InstallAppControl appName="CT Admin" variant="sidebar" />
         <PushToggleButton role="admin" variant="sidebar" />
       </div>

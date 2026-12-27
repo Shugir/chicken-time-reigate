@@ -29,6 +29,9 @@ export function groupByDay(orders: AdminReceiptOrder[]): DayGroup[] {
 
 export const STATUS_BADGE: Record<string, string> = {
   pending:    'bg-zinc-800 text-zinc-400',
+  pending_approval: 'bg-red-950 text-red-300',
+  returned:   'bg-orange-950 text-orange-300',
+  cancelled:  'bg-zinc-800 text-zinc-400',
   preparing:  'bg-amber-950 text-amber-400',
   ready:      'bg-blue-950 text-blue-400',
   dispatched: 'bg-indigo-950 text-indigo-400',

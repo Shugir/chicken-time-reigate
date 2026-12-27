@@ -1,5 +1,16 @@
 STATUS: IN PROGRESS
 
+## Admin sidebar groups and order management in `/admin/orders` (2026-12-27), committed locally, not pushed
+- **No migration.** `staff_permissions.permissions` is free-form jsonb, so the two new keys need no schema change.
+- New permissions in User Control: `Orders` (see the list and detail panel) and `OrdersDispatch` (move, cancel and assign; includes `Orders`). Owner and Admin always hold both. Existing Managers and Dispatchers hold neither until someone turns them on. `DispatchController` was not reused, because that would have given its holders new powers.
+- New page `/admin/orders`, with `GET /api/admin/orders` and `PATCH /api/admin/orders/[id]`. The API answers 403 without the permission and 409 when the order has already moved on or the driver is not active.
+- The accept, reject, status and driver code moved unchanged from the kitchen and dispatch routes into `lib/orders/transitions.ts`; `/ops` and `/admin/orders` both call it. Which step is allowed when is in `lib/orders/workflow.ts`.
+- As in `/ops`, assigning a driver is what sends an order out, and only a ready delivery can be assigned. Cancelling after acceptance does not refund the card: the dialog says so and points to Refunds.
+- Sidebar: ten numbered groups in `components/admin/admin-sidebar.tsx`. Kitchen Display opens `/ops?view=kitchen` and Live Dispatch `/ops?view=dispatch`, each in a new tab.
+- Checks: tsc 0, eslint 0 errors on touched files, vitest 3151/3151 (without `.claude`), all eleven `supabase/tests/*.sql`, next build 0 with Supabase pointed at the local stack. Playwright: `admin-orders` at 1440, 768 and 375, kitchen-routes and kitchen-acceptance pass under `next dev`. `admin-kitchen-responsive` passes except the admin drawer test, which fails under `next dev` and passes on the production build.
+- Also on the production build at 1440: `vouchers` 17/17, and switching "Manage Orders & Dispatch" on and off in User Control saves correctly. Not tested: accepting an order from `/admin/orders` with a real Stripe payment (the shared code was tested through the kitchen route in Stripe test mode).
+- Found, not changed: Prev/Next on `/admin/receipts` does nothing, because `setParam` always deletes `page`. `PATCH /api/admin/staff/[id]` does not stop an Admin from giving someone the Owner role.
+
 ## Order confirmation email as a receipt (2026-12-23), committed locally, not pushed
 - No migration. `lib/orders/email-receipt.ts` builds the receipt from the shared ticket model; `lib/email.ts` draws it as HTML and, new, as plain text; `lib/checkout/confirmation-email.ts` loads the order, its vouchers, reward and promo code.
 - A deal shows at the price paid, upgrades included, so Food Subtotal is after deal savings. The printed receipt still shows menu value and then a deal saving.

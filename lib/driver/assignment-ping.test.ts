@@ -50,8 +50,11 @@ describe('driver board wiring', () => {
     expect(read('app/driver/dashboard/page.tsx')).toContain(".on('broadcast', { event: ASSIGNMENT_EVENT }")
   })
   it('both assignment routes ping the drivers they touch', () => {
-    expect(read('app/api/admin/dispatch/route.ts')).toContain('await pingDrivers(affected)')
-    expect(read('app/api/kitchen/orders/[id]/route.ts')).toContain('pingDrivers([oldDriverId, driver_id])')
+    const transitions = read('lib/orders/transitions.ts')
+    expect(transitions).toContain('await pingDrivers(affected)')
+    expect(transitions).toContain('pingDrivers([oldDriverId, driver_id])')
+    expect(read('app/api/admin/dispatch/route.ts')).toContain('return updateFromDispatch(')
+    expect(read('app/api/kitchen/orders/[id]/route.ts')).toContain('return updateFromKitchen(')
   })
   it('every wake-up resyncs: hidden forgets the last visible, and focus resyncs', () => {
     const hook = read('lib/ops/use-ops-keep-alive.ts')
