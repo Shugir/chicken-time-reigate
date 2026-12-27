@@ -2,7 +2,7 @@ STATUS: IN PROGRESS
 
 ## Released (2026-12-27)
 - Everything up to `6066e058` is on GitHub and deployed by Vercel. The owner reports migrations `20270108000000` to `20270113000000` applied to prod. This replaces the "not pushed" and "applied to local only" notes in the entries below.
-- Stripe refund events tested on the live site in Stripe test mode, 27 December. A £3.00 part refund made in the Stripe dashboard (order #786855) was recorded once, by "Stripe dashboard", and took 14 of 32 points. A full refund on card 4000 0000 0000 5126 (order #A942D9) failed as intended: the Dashboard alert and the Failed refunds list both showed it, the points came back, and net sales left it out. No refunds were pending beforehand. Not tested live: "Refund again" and "Mark as repaid".
+- Stripe refund events tested on the live site in Stripe test mode, 27 December. A £3.00 part refund made in the Stripe dashboard (order #786855) was recorded once, by "Stripe dashboard", and took 14 of 32 points. A full refund on card 4000 0000 0000 5126 (order #A942D9) failed as intended: the Dashboard alert and the Failed refunds list both showed it, the points came back, and net sales left it out. No refunds were pending beforehand. "Mark as repaid" then cleared both. Not tested live: "Refund again".
 - `newchickentime.com` is served by a different Vercel account from the `chicken-time-reigate` project under `shugirs-projects`, so that project's logs do not cover the live site.
 - Still to do by the owner: switch Maintenance Mode off when ready. Before taking real payments: clear the test data, set the live `STRIPE_SECRET_KEY` and the live webhook's `STRIPE_WEBHOOK_SECRET` in Vercel, and give the live webhook the same five events.
 
