@@ -15,7 +15,6 @@ export interface SerialPortLike {
   readonly writable: WritableStream<Uint8Array> | null
   open(options: { baudRate: number }): Promise<void>
   close(): Promise<void>
-  forget?(): Promise<void>
 }
 export interface SerialLike {
   getPorts(): Promise<SerialPortLike[]>
@@ -152,11 +151,19 @@ async function printOn(port: SerialPortLike, slip: string) {
 /** One slip at a time: the printer takes one connection. */
 let queue: Promise<unknown> = Promise.resolve()
 
+/**
+ * The printer picked since the page opened. Used before getPorts(), which came back empty on
+ * the shop tablet after a printer had been picked.
+ */
+const picked = new WeakMap<SerialLike, SerialPortLike>()
+
+export const hasPickedPrinter = (serial = browserSerial()) => serial !== null && picked.has(serial)
+
 /** Prints a slip on the connected printer. Rejects with a PrinterError. */
 export function printSlip(slip: string, serial: SerialLike | null = browserSerial()): Promise<void> {
   const job = queue.then(async () => {
     if (!serial) throw new PrinterError('unsupported')
-    const [port] = await serial.getPorts()
+    const port = picked.get(serial) ?? (await serial.getPorts())[0]
     if (!port) throw new PrinterError('not_connected')
     await printOn(port, slip)
   })
@@ -167,12 +174,9 @@ export function printSlip(slip: string, serial: SerialLike | null = browserSeria
 /** Shows Chrome's list of paired printers. Must run straight from a tap. */
 export async function connectPrinter(serial: SerialLike | null = browserSerial()): Promise<void> {
   if (!serial) throw new PrinterError('unsupported')
-  let chosen: SerialPortLike
   try {
-    chosen = await serial.requestPort()
+    picked.set(serial, await serial.requestPort())
   } catch {
     throw new PrinterError('cancelled')
   }
-  // printSlip uses the only remembered printer, so drop any chosen before.
-  for (const port of await serial.getPorts()) if (port !== chosen) await quietly(port.forget?.())
 }

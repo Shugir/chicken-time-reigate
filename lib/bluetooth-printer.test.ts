@@ -45,7 +45,6 @@ function fakePort(b: Behaviour = {}) {
       })
     },
     async close() { log.closes++; log.isOpen = false },
-    forget: vi.fn(async () => {}),
   }
   return { port, log, text: () => String.fromCharCode(...log.sent) }
 }
@@ -140,12 +139,22 @@ describe('printSlip', () => {
 })
 
 describe('connectPrinter', () => {
-  it('keeps the chosen printer and forgets any earlier one', async () => {
-    const chosen = fakePort().port
-    const old = fakePort().port
-    await connectPrinter({ getPorts: async () => [old, chosen], requestPort: async () => chosen })
-    expect(old.forget).toHaveBeenCalled()
-    expect(chosen.forget).not.toHaveBeenCalled()
+  // Seen on the shop tablet: a printer had been picked, but Chrome listed none.
+  it('prints on the chosen printer even when the browser lists none afterwards', async () => {
+    const { port, text } = fakePort()
+    const serial: SerialLike = { getPorts: async () => [], requestPort: async () => port }
+    await connectPrinter(serial)
+    expect(await outcome(printSlip('HELLO', serial))).toBe('printed')
+    expect(text()).toContain('HELLO')
+  })
+
+  it('prints on the printer chosen last, not one allowed earlier', async () => {
+    const old = fakePort()
+    const chosen = fakePort()
+    const serial: SerialLike = { getPorts: async () => [old.port, chosen.port], requestPort: async () => chosen.port }
+    await connectPrinter(serial)
+    expect(await outcome(printSlip('HELLO', serial))).toBe('printed')
+    expect(old.text()).toBe('')
   })
 
   it('reports a closed picker as cancelled', async () => {

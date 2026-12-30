@@ -47,11 +47,11 @@ async function installFakePrinter(page: Page) {
       },
       async close() {},
     }
-    let chosen = false
     Object.defineProperty(navigator, 'serial', {
       value: {
-        getPorts: async () => (chosen ? [port] : []),
-        requestPort: async () => { chosen = true; return port },
+        // As on the shop tablet, the printer is not listed again after being chosen.
+        getPorts: async () => [],
+        requestPort: async () => port,
       },
     })
   })
@@ -156,6 +156,22 @@ test.describe('Epson receipt printer', () => {
     await setPaperOut(page, false)
     await reprint(page, 'Reprint Kitchen')
     await expect.poll(async () => (await printer(page)).sent).toContain('KITCHEN TICKET')
+    expect((await printer(page)).browserPrints).toBe(0)
+  })
+
+  test('after reopening the app, connecting once prints every waiting slip', async ({ page }) => {
+    await openKitchen(page)
+    await setUpPrinter(page)
+    await openKitchen(page)
+    await reprint(page, 'Reprint Kitchen')
+    await reprint(page, 'Reprint Kitchen')
+    const connect = page.getByRole('alert').getByRole('button', { name: 'Connect printer' })
+    await expect(connect).toHaveCount(2)
+    await connect.first().click()
+    await expect(connect).toHaveCount(1)
+    await connect.first().click()
+    await expect(connect).toHaveCount(0)
+    await expect.poll(async () => (await printer(page)).sent.split('KITCHEN TICKET').length - 1).toBe(2)
     expect((await printer(page)).browserPrints).toBe(0)
   })
 

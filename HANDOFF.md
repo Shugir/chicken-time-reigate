@@ -1,6 +1,13 @@
 STATUS: IN PROGRESS
 
-## Epson stays set up when its test slip fails (2026-12-30), committed locally, not pushed
+## Epson prints on the printer staff picked, even if Chrome does not list it (2026-12-30), committed locally, not pushed
+- With `14471caf` live, the shop tablet showed "Epson On", but Reprint said "The printer is not connected to this app". That message means Chrome's list of allowed printers (`getPorts()`) was empty, although the set-up is only saved after a printer is picked. Why it was empty is not known: Chromium's source says a Bluetooth printer should be remembered.
+- The app now keeps the printer picked since it was opened and prints to that, and asks Chrome's list only when none has been picked. It no longer calls `forget()` on other printers, which was the only place the app itself could remove a permission.
+- With several failed slips waiting, picking the printer for one is enough: "Connect printer" on the others prints without asking again.
+- **Limit:** if Chrome still lists nothing after the app is closed and reopened, staff have to tap Connect printer once each time they open it.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3341/3341 (without `.claude`; the two new tests fail on the old code), next build 0 with Supabase pointed at the local stack, Playwright `epson-printer` and `kitchen-acceptance` 14/14 at each of 1440, 768 and 375 with a stand-in printer that is never listed. No migration. No slip has yet been confirmed on the real printer.
+
+## Epson stays set up when its test slip fails (2026-12-30), pushed as `14471caf` and live
 - On the shop tablet the app now lists `TM-m30II_101067` (after pairing it in Android and allowing Chrome "Nearby devices"), but Reprint still opened the print window. The header still said "Set Up Printer": the set-up was only saved after a successful test slip, so a failed test sent every print to the browser without a word. It is now saved once the printer is chosen, and a failed print shows its message.
 - A printer that connects but does not answer the status check is now sent the slip anyway. If it does not confirm printing either, the message says to check for a printout.
 - Why the test slip failed on the tablet is not known yet: the message was not reported.

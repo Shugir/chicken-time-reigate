@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { AlertTriangle, Printer, X } from 'lucide-react'
-import { connectPrinter, printSlip, PrinterError } from '@/lib/bluetooth-printer'
+import { connectPrinter, hasPickedPrinter, printSlip, PrinterError } from '@/lib/bluetooth-printer'
 import { testSlip, type SlipWidth } from '@/lib/escpos'
 import { getPrinterWidth, setPrinterWidth, subscribePrinter } from '@/lib/ops/printer-setting'
 
@@ -66,7 +66,8 @@ export function useEpsonPrinter() {
   }, [send])
 
   const retry = useCallback(async (failure: Failure) => {
-    if (failure.error.code === 'not_connected') {
+    // Several slips can be waiting: once the printer is picked for one, the rest just print.
+    if (failure.error.code === 'not_connected' && !hasPickedPrinter()) {
       try {
         await connectPrinter()
       } catch {
