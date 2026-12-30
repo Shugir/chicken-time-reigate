@@ -23,6 +23,10 @@ import { attachGestureUnlock, fireCue, unlockAudio } from '@/lib/kitchen/audio'
 import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import { StartShiftToggle } from '@/components/ops/StartShiftToggle'
+import { PrinterSetupButton, PrintFailures, useEpsonPrinter } from '@/components/ops/EpsonPrinter'
+import { receiptSlip } from '@/lib/escpos'
+import { getStoreSettings } from '@/lib/store-settings-client'
+import { vatDisplay } from '@/lib/vat'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
 import { PushToggleButton } from '@/components/pwa/PushToggleButton'
 import { usePathname } from 'next/navigation'
@@ -113,7 +117,7 @@ function OrderCard({
   onFailed: (order: DispatchOrder) => void
   onSendBack: (orderId: string) => void
   onNoteBlur: (orderId: string, note: string) => void
-  onThermalPrint: (orderId: string) => void
+  onThermalPrint: (order: DispatchOrder) => void
   updating: boolean
   isInbox?: boolean
 }) {
@@ -160,8 +164,8 @@ function OrderCard({
             #{order.id.slice(-6).toUpperCase()}
           </span>
           <button
-            onClick={() => onThermalPrint(order.id)}
-            title="Thermal Print"
+            onClick={() => onThermalPrint(order)}
+            title="Print receipt"
             className="p-1.5 rounded-lg bg-zinc-700/50 text-zinc-400 hover:text-white hover:bg-zinc-700 transition-colors"
           >
             <Printer size={13} />
@@ -535,6 +539,7 @@ export default function DispatchPage() {
   const [mounted, setMounted] = useState(false)
 
   const [printOrder, setPrintOrder] = useState<DispatchOrder | null>(null)
+  const printer = useEpsonPrinter()
 
   // A "ready" order rings the preparing chime through the same shared AudioContext the
   // kitchen board uses, so moving between the two screens never strands the sound.
@@ -620,7 +625,7 @@ export default function DispatchPage() {
     await fetchBoard()
     setUpdating(null)
     if (orderForReceipt && driverId) {
-      setPrintOrder(orderForReceipt)
+      printReceipt(orderForReceipt, driverId)
     }
   }
 
@@ -692,23 +697,17 @@ export default function DispatchPage() {
     await patch({ order_id: orderId, driver_notes: note })
   }
 
-  async function handleThermalPrint(orderId: string) {
-    const t = toast.loading('Sending to thermal printer...')
-    try {
-      const res = await fetch('/api/admin/print', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId }),
-      })
-      const data = await res.json()
-      if (data.success) {
-        toast.success('Print sent successfully', { id: t })
-      } else {
-        toast.error(data.error || 'Print failed', { id: t })
-      }
-    } catch {
-      toast.error('Could not connect to printer', { id: t })
-    }
+  /** To the Epson when this device has one set up, otherwise the browser's print window. */
+  function printReceipt(order: DispatchOrder, driverId = order.driver_id) {
+    printer.print({
+      label: `Receipt #${order.id.slice(-6).toUpperCase()}`,
+      slip: async (width) => {
+        const store = await getStoreSettings()
+        const driverName = board.drivers.find((d) => d.id === driverId)?.name
+        return receiptSlip(order, { width, driverName, phone: store?.contact_phone, vat: vatDisplay(store) })
+      },
+      browserPrint: () => setPrintOrder(order),
+    })
   }
 
   if (loading) {
@@ -834,8 +833,11 @@ export default function DispatchPage() {
           <StartShiftToggle />
           <InstallAppControl appName={isOpsPath(pathname) ? 'CT Kitchen' : 'CT Admin'} compact />
           <PushToggleButton role={isOpsPath(pathname) ? 'kitchen' : 'admin'} />
+          <PrinterSetupButton printer={printer} />
         </div>
         <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} />
+
+        <PrintFailures printer={printer} />
 
         {/* Content below header — flex col, takes remaining height */}
         <div className="flex flex-col flex-1 min-h-0 w-full overflow-hidden px-4 pb-4">
@@ -1000,7 +1002,7 @@ export default function DispatchPage() {
                       onFailed={(o) => { setFailModal(o); setFailReason('') }}
                       onSendBack={handleSendBack}
                       onNoteBlur={handleNoteBlur}
-                      onThermalPrint={handleThermalPrint}
+                      onThermalPrint={printReceipt}
                       updating={updating === order.id}
                       isInbox
                     />
@@ -1142,7 +1144,7 @@ export default function DispatchPage() {
                               onFailed={(o) => { setFailModal(o); setFailReason('') }}
                               onSendBack={handleSendBack}
                               onNoteBlur={handleNoteBlur}
-                              onThermalPrint={handleThermalPrint}
+                              onThermalPrint={printReceipt}
                               updating={updating === order.id}
                             />
                           ))

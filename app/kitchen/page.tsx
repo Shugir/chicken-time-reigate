@@ -19,6 +19,9 @@ import { isInFutureQueue } from '@/lib/utils/schedule-utils'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import type { PackingLine } from '@/lib/orders/packing-view'
 import { orderTicket, type AppliedDeal } from '@/lib/orders/ticket-model'
+import { kitchenSlip, receiptSlip } from '@/lib/escpos'
+import { getStoreSettings } from '@/lib/store-settings-client'
+import { vatDisplay } from '@/lib/vat'
 import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, type AlertCue } from '@/lib/kitchen/alerts'
 import {
   attachGestureUnlock, audioBannerVisible, fireCue, getAudioContext, unlockAudio, unlockAudioFromGesture,
@@ -26,6 +29,7 @@ import {
 import { useOpsKeepAlive, type KeepAliveChannelSpec } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
 import { StartShiftToggle } from '@/components/ops/StartShiftToggle'
+import { PrinterSetupButton, PrintFailures, useEpsonPrinter } from '@/components/ops/EpsonPrinter'
 import { RejectVoucherModal } from '@/components/kitchen/RejectVoucherModal'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
 import { PushToggleButton } from '@/components/pwa/PushToggleButton'
@@ -536,6 +540,7 @@ export default function KitchenDashboard() {
   const [printOrder, setPrintOrder] = useState<Order | null>(null)
   const [printMode, setPrintMode] = useState<'kitchen' | 'customer' | null>(null)
   const alertsOnRef = useRef(true)
+  const printer = useEpsonPrinter()
 
   async function handleSignOut() {
     await supabase.auth.signOut()
@@ -788,13 +793,23 @@ export default function KitchenDashboard() {
       }),
     })
     setUpdating(null)
-    setPrintOrder(order)
-    setPrintMode('customer')
+    printOrderSlip(order, 'customer')
   }
 
-  function triggerReprint(order: Order, mode: 'kitchen' | 'customer') {
-    setPrintOrder(order)
-    setPrintMode(mode)
+  /** To the Epson when this device has one set up, otherwise the browser's print window. */
+  function printOrderSlip(order: Order, mode: 'kitchen' | 'customer') {
+    printer.print({
+      label: `${mode === 'kitchen' ? 'Kitchen ticket' : 'Receipt'} #${order.id.slice(-6).toUpperCase()}`,
+      slip: async (width) => {
+        if (mode === 'kitchen') return kitchenSlip(order, { width })
+        const store = await getStoreSettings()
+        return receiptSlip(order, { width, phone: store?.contact_phone, vat: vatDisplay(store) })
+      },
+      browserPrint: () => {
+        setPrintOrder(order)
+        setPrintMode(mode)
+      },
+    })
   }
 
   const sq = searchQuery.trim().toLowerCase()
@@ -1008,6 +1023,7 @@ export default function KitchenDashboard() {
             <StartShiftToggle />
             <InstallAppControl appName="CT Kitchen" compact />
             <PushToggleButton role="kitchen" />
+            <PrinterSetupButton printer={printer} />
             <button
               onClick={toggleAudio}
               className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${alertsOn
@@ -1050,6 +1066,8 @@ export default function KitchenDashboard() {
 
         {/* A dead network or an expired session must never look like a quiet kitchen. */}
         <LiveStatusBar status={live.status} sessionExpired={live.sessionExpired} />
+
+        <PrintFailures printer={printer} />
 
         {/* Cold-load only: the browser is holding audio suspended, so say so and let the
             first click anywhere start the alarm. It is not the operator's fault and it is
@@ -1197,8 +1215,8 @@ export default function KitchenDashboard() {
                     key={order.id}
                     order={order}
                     updating={updating === order.id}
-                    onReprintKitchen={() => triggerReprint(order, 'kitchen')}
-                    onReprintCustomer={() => triggerReprint(order, 'customer')}
+                    onReprintKitchen={() => printOrderSlip(order, 'kitchen')}
+                    onReprintCustomer={() => printOrderSlip(order, 'customer')}
                     onAccept={() => decideAccept(order.id)}
                     onReject={() => (order.has_voucher ? setRejectOrder(order) : decideReject(order.id))}
                   />
@@ -1234,8 +1252,8 @@ export default function KitchenDashboard() {
                   actionLabel="Mark Ready"
                   actionStyle="bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg shadow-emerald-900/40"
                   updating={updating === order.id}
-                  onReprintKitchen={() => triggerReprint(order, 'kitchen')}
-                  onReprintCustomer={() => triggerReprint(order, 'customer')}
+                  onReprintKitchen={() => printOrderSlip(order, 'kitchen')}
+                  onReprintCustomer={() => printOrderSlip(order, 'customer')}
                 />
               ))}
             </BoardColumn>
@@ -1269,8 +1287,8 @@ export default function KitchenDashboard() {
                     : 'bg-sky-500 hover:bg-sky-400 text-white shadow-lg shadow-sky-900/40'
                   }
                   updating={updating === order.id}
-                  onReprintKitchen={() => triggerReprint(order, 'kitchen')}
-                  onReprintCustomer={() => triggerReprint(order, 'customer')}
+                  onReprintKitchen={() => printOrderSlip(order, 'kitchen')}
+                  onReprintCustomer={() => printOrderSlip(order, 'customer')}
                   onSendBackToPrep={() => sendBackToPrep(order.id)}
                 />
               ))}

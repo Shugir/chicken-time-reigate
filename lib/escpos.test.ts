@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { generateReceiptBuffer, type PrintableOrder } from './printer'
+import { kitchenSlip, receiptSlip, slipBytes, testSlip, type PrintableOrder } from './escpos'
 import type { TicketItem } from './orders/ticket-model'
 
 const baseOrder: PrintableOrder = {
@@ -27,9 +27,9 @@ const custom: TicketItem = {
 }
 
 const render = (items: TicketItem[], extra: Partial<PrintableOrder> = {}) =>
-  generateReceiptBuffer({ ...baseOrder, order_items: items, ...extra }, 'Dave').toString('latin1')
+  receiptSlip({ ...baseOrder, order_items: items, ...extra }, { driverName: 'Dave' })
 
-describe('generateReceiptBuffer', () => {
+describe('receiptSlip', () => {
   // The slip now prints from the same model as the HTML receipts, so a line shows the
   // customisations a cook has to act on rather than one row per unit.
   it('prints the spicy level, removals and additions', () => {
@@ -115,7 +115,7 @@ describe('generateReceiptBuffer', () => {
   })
 })
 
-describe('generateReceiptBuffer charges', () => {
+describe('receiptSlip charges', () => {
   it('prints the delivery fee that was paid and the discount beside it', () => {
     const text = render([{ ...custom, extras: [], additions: [], removals: [] }], { total_amount: 18, delivery_fee: 3 })
     expect(text).toMatch(/Delivery +£3\.00/)
@@ -123,9 +123,9 @@ describe('generateReceiptBuffer charges', () => {
   })
 })
 
-describe('generateReceiptBuffer store details', () => {
-  const print = (store?: Parameters<typeof generateReceiptBuffer>[2]) =>
-    generateReceiptBuffer({ ...baseOrder, order_items: [] }, 'Dave', store).toString('latin1')
+describe('receiptSlip store details', () => {
+  const print = (store?: Parameters<typeof receiptSlip>[1]) =>
+    receiptSlip({ ...baseOrder, order_items: [] }, store)
 
   it('prints the real store phone, and no placeholder or phone line when blank', () => {
     expect(print({ phone: '01737 555123' })).toContain('01737 555123\nnewchickentime.com')
@@ -140,5 +140,62 @@ describe('generateReceiptBuffer store details', () => {
     expect(on).toContain('Includes VAT (20%)')
     expect(on).toContain('VAT No: GB 123 456 789')
     expect(print({ vat: null })).not.toMatch(/VAT/)
+  })
+})
+
+/** What lands on the paper: the slip without its ESC/POS commands. */
+const paper = (slip: string) => slip
+  .replace(/\x1b[@]/g, '')
+  .replace(/\x1b[taEd][\s\S]/g, '')
+  .replace(/\x1d![\s\S]/g, '')
+  .replace(/\x1dVA[\s\S]/g, '')
+
+describe('slips on the TM-m30II', () => {
+  const long: TicketItem = {
+    ...custom,
+    item_name: 'Extra Large Family Sharing Chicken Bucket With Everything On It',
+    notes: 'please cut every single piece in half and keep the sauces in a separate bag',
+  }
+  const order: PrintableOrder = {
+    ...baseOrder,
+    order_items: [long, { ...custom, id: 'b', deal_id: 'd', deal_instance: 1, deal_unit_price: 9 }],
+    applied_deals: [{ deal_id: 'd', name: 'A Deal With A Remarkably Long Name For One Box', type: 'bundle', savings: 1 }],
+    delivery_address: '1 A Very Long Road Name Indeed, Some Village Near Reigate, Surrey',
+    delivery_postcode: 'RH2 9AE',
+    customer_notes: 'ring the bell twice, then wait by the side gate next to the garage',
+  }
+
+  it('selects the WPC1252 table, where byte A3 is a pound sign', () => {
+    expect(receiptSlip(order).startsWith('\x1b@\x1bt\x10')).toBe(true)
+    expect(kitchenSlip(order).startsWith('\x1b@\x1bt\x10')).toBe(true)
+    expect([...slipBytes('\xa3')]).toEqual([0xa3])
+  })
+
+  it.each([48, 35] as const)('keeps every line within %i characters', (width) => {
+    for (const slip of [receiptSlip(order, { width }), kitchenSlip(order, { width }), testSlip(width)]) {
+      for (const line of paper(slip).split('\n')) expect(line.length, line).toBeLessThanOrEqual(width)
+    }
+  })
+
+  it('prints the kitchen ticket with boxes, removals, notes and the total', () => {
+    const text = paper(kitchenSlip(order))
+    expect(text).toContain('KITCHEN TICKET')
+    expect(text).toContain('#123456')
+    expect(text).toContain('[DEAL]')
+    expect(text).toContain('[INDIVIDUAL ITEMS]')
+    expect(text).toContain('*** NO LETTUCE')
+    expect(text).toContain('!! CUSTOMER NOTE: RING THE BELL')
+    expect(text).toMatch(/TOTAL +\xa320\.00/)
+  })
+
+  it('never lets text typed by a customer reach the printer as a command', () => {
+    const slip = kitchenSlip({ ...order, customer_name: 'A\x1bp\x00B\x10\x14', customer_notes: 'one\ntwo' })
+    expect(slip).not.toContain('\x1bp')
+    expect(slip).not.toContain('\x10\x14')
+    expect(slip).toContain('ONE TWO')
+  })
+
+  it('swaps characters the printer has no glyph for', () => {
+    expect(paper(kitchenSlip({ ...order, customer_name: 'O\u2019Neil \u2013 Zo\u00eb \ud83c\udf57' }))).toContain("O'Neil - Zo\u00eb ?")
   })
 })
