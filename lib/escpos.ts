@@ -1,20 +1,22 @@
-// Slips as ESC/POS text for the Epson receipt printer. No Node imports: the kitchen and
-// dispatch screens build slips in the browser and send them over Bluetooth.
+// Slips as ESC/POS text for the Epson receipt printer. No Node imports: the screens build
+// slips in the browser and send them over Bluetooth.
 //
 // A slip is a string with one character per byte (latin1); slipBytes() turns it into bytes.
 
 import { vatBreakdownGbp, type VatDisplay } from './vat'
 import { buildTicket, dealPricesOf, receiptCharges, type AppliedDeal, type TicketItem, type TicketView } from './orders/ticket-model'
 import type { PackingLine } from './orders/packing-view'
+import { gbp as penceText, londonDateTime, type RefundReceiptData } from './refunds/refund-receipt'
+import { formatCell, type ReportDoc, type ReportMeta, type StoreHeader } from './reports/doc'
 import { formatDate, formatTime, formatTimeFull } from './utils/format-date'
 
 /** Characters per line in the printer's standard font: 48 on 80mm paper, 35 on 58mm. */
 export type SlipWidth = 48 | 35
 
-export const ESC = '\x1b'
-export const GS = '\x1d'
+const ESC = '\x1b'
+const GS = '\x1d'
 /** Reset, then the WPC1252 character table. The printer starts on PC437, where the byte for "£" prints "ú". */
-export const INIT = ESC + '@' + ESC + 't\x10'
+const INIT = ESC + '@' + ESC + 't\x10'
 const BOLD = ESC + 'E\x01'
 const BOLD_OFF = ESC + 'E\x00'
 const CENTER = ESC + 'a\x01'
@@ -255,6 +257,74 @@ export function kitchenSlip(source: PrintableOrder, { width = 48 }: { width?: Sl
   }
   w.boldRow('TOTAL', gbp(order.total_amount))
   w.raw('\n' + CENTER + `Printed ${formatTimeFull(new Date())}\n`)
+  return w.end()
+}
+
+/** The refund receipt, with the same content as the one the browser prints. */
+export function refundSlip(source: RefundReceiptData, { width = 48 }: { width?: SlipWidth } = {}): string {
+  const data = clean(source)
+  const money = (pence: number) => printable(penceText(pence))
+  const w = slipWriter(width)
+  w.raw(CENTER)
+  w.bold(data.storeName.toUpperCase())
+  if (data.storeAddress) w.text(data.storeAddress)
+  if (data.storePhone) w.text(data.storePhone)
+  if (data.vat?.numberLine) w.text(data.vat.numberLine)
+  w.title('REFUND RECEIPT')
+  w.raw(LEFT)
+  w.rule()
+  w.boldRow('Order', data.orderRef)
+  w.row('Refund ID', data.stripeRefundId ?? '-')
+  w.row('Date', londonDateTime(data.refundedAt))
+  if (data.customerName) w.row('Customer', data.customerName)
+  if (data.customerContact) w.row('Contact', data.customerContact)
+  w.rule()
+  w.boldRow('Type', data.typeLabel)
+  for (const item of data.items) w.text(`  ${item.quantity}x ${item.name}`)
+  w.row('Reason', data.reason)
+  if (data.note) w.text('Note: ' + data.note)
+  w.rule()
+  w.row('Original paid', money(data.originalPence))
+  w.boldRow('REFUNDED NOW', money(data.refundedNowPence))
+  if (data.vat) w.row(data.vat.label, money(data.vat.vatPence))
+  w.row('Refunded to date', money(data.refundedToDatePence))
+  w.boldRow('Net balance', money(data.netPence))
+  w.rule()
+  w.row('Issued by', data.issuedBy)
+  w.raw('\n' + CENTER)
+  w.bold('Manager / Customer Copy')
+  return w.end()
+}
+
+/** A report summary (Z-Report and friends), with the same content as the 80mm browser print. */
+export function reportSlip(source: { doc: ReportDoc; store: StoreHeader; meta: ReportMeta }, { width = 48 }: { width?: SlipWidth } = {}): string {
+  const { doc, store, meta } = clean({ doc: source.doc, store: source.store, meta: source.meta })
+  const cell = (...args: Parameters<typeof formatCell>) => printable(formatCell(...args))
+  const w = slipWriter(width)
+  w.raw(CENTER)
+  w.bold(store.name)
+  if (store.address) w.text(store.address)
+  if (store.phone) w.text(store.phone)
+  if (store.vatNumber) w.text('VAT No: ' + store.vatNumber)
+  w.rule()
+  w.bold(doc.title.toUpperCase())
+  w.text(meta.rangeLabel)
+  w.raw(LEFT)
+  w.rule()
+  for (const k of doc.kpis) (k.strong ? w.boldRow : w.row)(k.label, cell(k.value, k.kind))
+  for (const s of doc.sections) {
+    if (!s.thermal) continue
+    const [label, value] = s.thermal
+    const kind = s.columns.find((c) => c.key === value)?.kind ?? 'text'
+    w.rule()
+    w.bold(s.title.toUpperCase())
+    if (s.rows.length === 0) w.text(s.empty ?? 'Nothing to show.')
+    for (const r of s.rows) w.row(String(r[label] ?? ''), cell(r[value] ?? null, kind))
+    if (s.total) w.boldRow(String(s.total[label] ?? 'Total'), cell(s.total[value] ?? null, kind))
+  }
+  w.rule()
+  w.text('Generated ' + meta.generatedAt)
+  w.text('By ' + meta.preparedBy)
   return w.end()
 }
 

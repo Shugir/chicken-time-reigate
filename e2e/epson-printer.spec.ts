@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /**
- * Printing on the shop's Epson from the kitchen and dispatch boards.
+ * Printing on the shop's Epson from the kitchen and dispatch boards, and from the admin's
+ * orders, receipts, refunds and reports.
  *
  * A stand-in for the printer replaces `navigator.serial`, so this covers everything up to
  * the bytes sent. Only the real tablet and printer can show that Bluetooth itself works.
@@ -21,6 +22,28 @@ const order = (id: string, status: string) => ({
 const KITCHEN_ORDER = order('aaaaaaaa-1111-2222-3333-444444abc123', 'preparing')
 const READY_ORDER = order('cccccccc-1111-2222-3333-444444fed789', 'ready')
 const DISPATCH_ORDER = order('bbbbbbbb-1111-2222-3333-444444def456', 'ready')
+
+const ADMIN_ORDER = {
+  ...order('dddddddd-1111-2222-3333-444444aaa111', 'delivered'),
+  customer_email: null, delivery_status: 'delivered', promo_code_used: null, discount_applied: 0, applied_deals: null,
+  driver_name: 'Dave', stripe_session_id: null,
+}
+const OTHER_ORDER = { ...ADMIN_ORDER, id: 'eeeeeeee-1111-2222-3333-444444bbb222' }
+const REFUND = {
+  id: 'r1', order_id: ADMIN_ORDER.id, created_at: '2026-12-10T14:05:00Z', amount_pence: 300, refund_type: 'custom',
+  reason: 'Missing item', stripe_refund_id: 're_123', order_ref: '#AAA111', customer_name: 'Jane Smith', customer_phone: null,
+}
+const REFUND_RECEIPT = {
+  storeName: 'Chicken Time Reigate', storeAddress: null, storePhone: null, vat: null, orderRef: '#AAA111',
+  stripeRefundId: 're_123', refundedAt: REFUND.created_at, customerName: 'Jane Smith', customerContact: null,
+  typeLabel: 'Custom Amount', items: [], reason: 'Missing item', note: null, originalPence: 750, refundedNowPence: 300,
+  refundedToDatePence: 300, netPence: 450, issuedBy: 'manager@shop.test',
+}
+const REPORT = {
+  doc: { id: 'day_end', title: 'Day End Report (Z-Report)', kpis: [{ label: 'Net sales', value: 4250, kind: 'money', strong: true }], sections: [], notes: [] },
+  store: { name: 'Chicken Time', address: null, phone: null, vatNumber: null, vatRate: null },
+  meta: { rangeLabel: '', generatedAt: '10 Dec 2026, 23:59', preparedBy: 'manager@shop.test', from: '2026-12-10', to: '2026-12-10' },
+}
 
 interface FakePrinter { sent: string; paperOut: boolean; browserPrints: number }
 type PrinterWindow = Window & { fakePrinter: FakePrinter }
@@ -182,5 +205,98 @@ test.describe('Epson receipt printer', () => {
     await expect.poll(async () => (await printer(page)).sent).toContain('#DEF456')
     expect((await printer(page)).browserPrints).toBe(0)
     expect(await overflow(page)).toBeLessThanOrEqual(1)
+  })
+
+  test.describe('admin screens', () => {
+    test.beforeEach(async ({ page }) => {
+      const paged = { total: 2, page: 1, pages: 1 }
+      await page.route('**/api/admin/receipts?**', (route) => route.fulfill({
+        json: route.request().url().includes('kind=refunds')
+          ? { refunds: [REFUND], ...paged, summary: { refunded: 3 } }
+          : { orders: [ADMIN_ORDER, OTHER_ORDER], ...paged, summary: { revenue: 15 } },
+      }))
+      await page.route('**/api/admin/orders?**', (route) => route.fulfill({ json: { orders: [ADMIN_ORDER], drivers: [], ...paged } }))
+      await page.route('**/api/admin/refunds?**', (route) => route.fulfill({ json: { orders: [], refunds: [], hasMore: false } }))
+      await page.route('**/api/admin/refunds/receipt?**', (route) => route.fulfill({ json: { receipt: REFUND_RECEIPT } }))
+      await page.route('**/api/admin/reports?**', (route) => route.fulfill({ json: REPORT }))
+    })
+    const sent = async (page: Page) => (await printer(page)).sent
+    const count = async (page: Page, text: string) => (await sent(page)).split(text).length - 1
+
+    test('receipts and refund receipts print on the Epson, once each', async ({ page }) => {
+      await page.goto('/admin/receipts')
+      await setUpPrinter(page)
+      await page.getByRole('button', { name: 'Print receipt', exact: true }).first().click()
+      await expect.poll(() => sent(page)).toContain('Thank you for your order!')
+      expect(await sent(page)).toContain('Driver: Dave')
+      await page.getByRole('button', { name: 'Print Receipt', exact: true }).click()
+      await expect.poll(() => count(page, 'Thank you for your order!')).toBe(2)
+      await page.getByRole('button', { name: 'Close receipt' }).click()
+
+      await page.getByRole('tab', { name: 'Refunds' }).click()
+      await page.getByRole('button', { name: 'Print refund receipt for #AAA111' }).click()
+      await expect.poll(() => count(page, 'REFUND RECEIPT')).toBe(1)
+      await page.getByRole('button', { name: 'Print Refund Receipt', exact: true }).click()
+      await expect.poll(() => count(page, 'REFUND RECEIPT')).toBe(2)
+      expect(await count(page, '#AAA111')).toBe(4)
+      expect((await printer(page)).browserPrints).toBe(0)
+      expect(await overflow(page)).toBeLessThanOrEqual(1)
+    })
+
+    test('a receipt that fails offers the browser only while that receipt is open', async ({ page }) => {
+      await page.goto('/admin/receipts')
+      await setUpPrinter(page)
+      await setPaperOut(page, true)
+      await page.getByRole('button', { name: 'Print receipt', exact: true }).first().click()
+      const failure = page.getByRole('alert').filter({ hasText: 'did not print' })
+      await expect(failure).toContainText('Receipt #AAA111 did not print. The printer is out of paper.')
+      const useBrowser = failure.getByRole('button', { name: 'Use tablet printing' })
+      await expect(useBrowser).toBeVisible()
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fail-${page.viewportSize()!.width}.png` })
+      expect(await overflow(page)).toBeLessThanOrEqual(1)
+
+      await page.getByRole('button', { name: 'Close receipt' }).click()
+      await expect(useBrowser).toHaveCount(0)
+      await page.getByText('#BBB222').filter({ visible: true }).first().click()
+      await expect(page.getByRole('heading', { name: 'Order #BBB222' })).toBeVisible()
+      await expect(useBrowser).toHaveCount(0)
+
+      await setPaperOut(page, false)
+      await failure.getByRole('button', { name: 'Try again' }).click()
+      await expect.poll(() => count(page, '#AAA111')).toBe(1)
+      expect(await sent(page)).not.toContain('#BBB222')
+      await expect(failure).toHaveCount(0)
+    })
+
+    test('orders and the 80mm report print on the Epson', async ({ page }) => {
+      await page.goto('/admin/orders')
+      await setUpPrinter(page)
+      await page.getByText('#AAA111').first().click()
+      await page.getByRole('button', { name: 'Print Receipt', exact: true }).click()
+      await expect.poll(() => sent(page)).toContain('Thank you for your order!')
+
+      await page.goto('/admin/reports')
+      await page.getByRole('button', { name: 'Print 80mm' }).click()
+      // The page was reloaded and the browser lists no printer: connect once, then it prints.
+      await page.getByRole('alert').getByRole('button', { name: 'Connect printer' }).click()
+      await expect.poll(() => sent(page)).toContain('DAY END REPORT (Z-REPORT)')
+      expect((await printer(page)).browserPrints).toBe(0)
+      expect(await overflow(page)).toBeLessThanOrEqual(1)
+      await page.getByRole('button', { name: 'Print A4 / Save PDF' }).click()
+      await expect.poll(async () => (await printer(page)).browserPrints).toBe(1)
+    })
+
+    test('with no Epson set up, the admin keeps the browser print window', async ({ page }) => {
+      await page.goto('/admin/receipts')
+      await page.getByRole('button', { name: 'Print receipt', exact: true }).first().click()
+      await expect.poll(async () => (await printer(page)).browserPrints).toBe(1)
+      for (const path of ['orders', 'reports', 'receipts', 'refunds']) {
+        await page.goto(`/admin/${path}`)
+        await expect(page.getByRole('button', { name: 'Set Up Printer' })).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${path}-${page.viewportSize()!.width}.png` })
+        expect(await overflow(page)).toBeLessThanOrEqual(1)
+      }
+    })
   })
 })

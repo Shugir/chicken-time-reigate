@@ -8,7 +8,7 @@ import { usePermissions } from '@/components/admin/permissions-provider'
 import {
   CancelOrderDialog, OrderControls, type AssignableDriver, type ManagedOrder, type StepExtras,
 } from '@/components/admin/orders/OrderControls'
-import { usePrintOnce } from '@/components/admin/receipts/PrintPortal'
+import { AdminPrinterSetup } from '@/components/ops/EpsonPrinter'
 import { ReceiptDrawer } from '@/components/admin/receipts/ReceiptDrawer'
 import { STATUS_BADGE } from '@/components/admin/receipts/utils'
 import { ORDER_VIEWS, orderStatusLabel, type OrderView, type WorkflowAction } from '@/lib/orders/workflow'
@@ -46,7 +46,6 @@ export default function OrdersPage() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<ManagedOrder | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const { printing, print } = usePrintOnce()
   const latest = useRef(0)
 
   const load = useCallback(async () => {
@@ -131,6 +130,7 @@ export default function OrdersPage() {
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View only
               </span>
             )}
+            <div className="ml-auto"><AdminPrinterSetup /></div>
           </div>
           <p className="mt-1 text-sm text-zinc-400">
             {canManage ? 'Move orders along and assign drivers.' : 'Ask an owner or admin if you need to update orders.'}
@@ -223,7 +223,7 @@ export default function OrdersPage() {
         </div>
       </main>
 
-      <ReceiptDrawer order={open} onClose={closeDrawer} onPrint={print} printing={printing} actions={open && canManage ? controls(open) : undefined} />
+      <ReceiptDrawer order={open} onClose={closeDrawer} actions={open && canManage ? controls(open) : undefined} />
       {cancelling && (
         <CancelOrderDialog
           order={cancelling}

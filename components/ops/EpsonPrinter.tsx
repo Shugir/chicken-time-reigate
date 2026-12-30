@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { usePathname } from 'next/navigation'
 import { AlertTriangle, Printer, X } from 'lucide-react'
 import { connectPrinter, hasPickedPrinter, printSlip, PrinterError } from '@/lib/bluetooth-printer'
 import { testSlip, type SlipWidth } from '@/lib/escpos'
@@ -18,16 +19,17 @@ interface Failure {
   id: number
   job: PrintJob
   error: PrinterError
-  /** The board that asked for the print. Only it can open the browser's print window. */
+  /** The screen that asked for the print. Once it closes, the browser has nothing to print from. */
   board: object
 }
 
-// Shared by the boards: /ops unmounts one to show the other, and a print that fails after
-// the switch must still be reported.
+// Shared by every screen: staff close a receipt, or switch board, and a print that fails
+// afterwards must still be reported.
 let failures: Failure[] = []
 let nextId = 0
 const NONE: Failure[] = []
 const listeners = new Set<() => void>()
+const openBoards = new Set<object>()
 
 function setFailures(next: Failure[]) {
   failures = next
@@ -46,13 +48,20 @@ export function useEpsonPrinter() {
   const [printing, setPrinting] = useState(0)
   const shown = useSyncExternalStore(subscribeFailures, () => failures, () => NONE)
   const [board] = useState(() => ({}))
+  useEffect(() => {
+    openBoards.add(board)
+    return () => {
+      openBoards.delete(board)
+      if (failures.some((f) => f.board === board)) setFailures([...failures])
+    }
+  }, [board])
 
-  const send = useCallback(async (job: PrintJob, paper: SlipWidth) => {
+  const send = useCallback(async (job: PrintJob, paper: SlipWidth, from: object = board) => {
     setPrinting((n) => n + 1)
     try {
       await printSlip(await job.slip(paper))
     } catch (err) {
-      setFailures([...failures, { id: nextId++, job, error: asPrinterError(err), board }])
+      setFailures([...failures, { id: nextId++, job, error: asPrinterError(err), board: from }])
     } finally {
       setPrinting((n) => n - 1)
     }
@@ -75,10 +84,12 @@ export function useEpsonPrinter() {
       }
     }
     dismiss(failure.id)
-    print(failure.job)
-  }, [print])
+    const paper = getPrinterWidth()
+    if (paper === null && openBoards.has(failure.board)) failure.job.browserPrint()
+    else void send(failure.job, paper ?? 48, failure.board)
+  }, [send])
 
-  return { width, printing: printing > 0, failures: shown, print, retry, board }
+  return { width, printing: printing > 0, failures: shown, print, retry }
 }
 
 type EpsonPrinter = ReturnType<typeof useEpsonPrinter>
@@ -99,7 +110,7 @@ export function PrintFailures({ printer }: { printer: EpsonPrinter }) {
             <button type="button" onClick={() => void printer.retry(failure)} className={`${button} bg-brand-red text-white hover:bg-brand-red/90`}>
               {failure.error.code === 'not_connected' ? 'Connect printer' : failure.error.code === 'unconfirmed' ? 'Print again' : 'Try again'}
             </button>
-            {failure.board === printer.board && (
+            {openBoards.has(failure.board) && (
               <button type="button" onClick={() => { dismiss(failure.id); failure.job.browserPrint() }} className={`${button} bg-white/10 text-white hover:bg-white/20`}>
                 Use tablet printing
               </button>
@@ -112,6 +123,20 @@ export function PrintFailures({ printer }: { printer: EpsonPrinter }) {
       ))}
     </div>
   )
+}
+
+/** The admin's one place for prints that failed, last in the layout. The dispatch board shows its own. */
+export function AdminPrintFailures() {
+  const printer = useEpsonPrinter()
+  if (usePathname() === '/admin/dispatch') return null
+  // Above the refund receipt window (z-300), and at the bottom to keep its close button clear.
+  // Sticky, not fixed: it takes up room, so the end of a long page can scroll clear of it.
+  return <div className="sticky bottom-0 z-[310]"><PrintFailures printer={printer} /></div>
+}
+
+/** The set-up button for admin pages. */
+export function AdminPrinterSetup() {
+  return <PrinterSetupButton printer={useEpsonPrinter()} />
 }
 
 const PAPER: { width: SlipWidth; label: string }[] = [

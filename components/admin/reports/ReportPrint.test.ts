@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REPORT_FOOTER, ReportA4, ReportThermal } from './ReportPrint'
-import { generateReportBuffer } from '@/lib/printer'
+import { reportSlip } from '@/lib/escpos'
 import type { ReportDoc } from '@/lib/reports/doc'
 
 const doc: ReportDoc = {
@@ -54,12 +54,16 @@ describe('80mm summary slip', () => {
 })
 
 describe('ESC/POS summary', () => {
-  it('prints header, KPIs and thermal sections in latin1 within 48 columns', () => {
-    const text = generateReportBuffer(doc, store, meta).toString('latin1')
+  it.each([48, 35] as const)('prints header, KPIs and thermal sections in latin1 within %i columns', (width) => {
+    const text = reportSlip({ doc, store, meta: { ...meta, rangeLabel: '1 Dec 2026 \u2013 7 Dec 2026' } }, { width })
     expect(text).toContain('DAY END REPORT (Z-REPORT)')
+    expect(text).toContain('1 Dec 2026 - 7 Dec 2026')
     expect(text).toContain('VAT No: GB123456789')
     expect(text).toMatch(/Net sales\s+\xa342\.50/)
-    for (const line of text.replace(/\x1b[Ead][\x00-\x03]|\x1b@|\x1dVA\x03/g, '').split('\n')) expect(line.length).toBeLessThanOrEqual(48)
+    expect(text).toMatch(/Dee\s+\xa35\.00/)
+    expect(text).toMatch(/Total\s+\xa35\.00/)
+    expect(text).not.toMatch(/[^\x00-\xff]/)
+    for (const line of text.replace(/\x1b[Eadt][\x00-\x10]|\x1b@|\x1dVA\x03/g, '').split('\n')) expect(line.length).toBeLessThanOrEqual(width)
   })
 })
 

@@ -5,6 +5,7 @@ import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
 import { describeBooster } from '@/lib/pricing/price-booster'
 import PriceBoosterAlert, { PriceBoosterProvider } from '@/components/admin/price-booster-alert'
+import { AdminPrintFailures } from '@/components/ops/EpsonPrinter'
 import PermissionsProvider from '@/components/admin/permissions-provider'
 
 /** CT Admin: its own manifest (scope /admin) in place of the storefront's. */
@@ -26,6 +27,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           <PriceBoosterAlert />
           {children}
         </PriceBoosterProvider>
+        <AdminPrintFailures />
       </div>
     </PermissionsProvider>
   )

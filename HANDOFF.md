@@ -1,6 +1,15 @@
 STATUS: IN PROGRESS
 
-## Epson prints on the printer staff picked, even if Chrome does not list it (2026-12-30), committed locally, not pushed
+## Every shop receipt prints on the Epson (2026-12-30), committed locally, not pushed
+- The owner confirmed on 30 December that the shop tablet now prints on the TM-m30II.
+- Moved from the browser's print window to the Epson, on devices that have it set up: the receipt in Orders and in Receipts (list button and drawer), refund receipts in Receipts and Refunds, and "Print 80mm" in the Reports Hub. `refundSlip` and `reportSlip` in `lib/escpos.ts` carry the same content as the browser slips. With no Epson set up, the browser window is used as before.
+- "Set Up Printer" is on those four pages too. The set-up is shared with the kitchen and dispatch boards on the same device.
+- A failed print shows one message at the bottom of any admin page (`AdminPrintFailures` in the admin layout). "Use tablet printing" is offered only while the screen that asked is open, because the browser prints what that screen holds.
+- **Removed:** the Reports Hub "Network printer" button, `/api/admin/reports/print`, `/api/admin/print` and `lib/printer.ts`. They connected to `localhost:9100` on the web server, which can never reach the shop, and `/api/admin/print` would connect to any address it was given. If tsc then names those routes in `.next/dev/types/validator.ts`, that generated file is stale: delete it.
+- **Left on the normal print window on purpose:** A4 reports, A5/A4 vouchers and booklets, and the receipt customers print from their own account.
+- Checks: tsc 0, vitest 3339/3339 (without `.claude`), next build 0 with Supabase pointed at the local stack. eslint 0 on touched files except two errors in `app/admin/receipts/page.tsx` that were there before. Playwright `epson-printer` and `kitchen-acceptance` 18/18 at each of 1440, 768 and 375 with a stand-in printer; `admin-orders`, `kitchen-routes`, `admin-kitchen-responsive` and `ops-keep-alive` 20 passed, 2 skipped. Looked at at all three widths. No migration. Refund and report slips have not been printed on the real printer.
+
+## Epson prints on the printer staff picked, even if Chrome does not list it (2026-12-30), pushed as `ae0068c2` and live
 - With `14471caf` live, the shop tablet showed "Epson On", but Reprint said "The printer is not connected to this app". That message means Chrome's list of allowed printers (`getPorts()`) was empty, although the set-up is only saved after a printer is picked. Why it was empty is not known: Chromium's source says a Bluetooth printer should be remembered.
 - The app now keeps the printer picked since it was opened and prints to that, and asks Chrome's list only when none has been picked. It no longer calls `forget()` on other printers, which was the only place the app itself could remove a permission.
 - With several failed slips waiting, picking the printer for one is enough: "Connect printer" on the others prints without asking again.

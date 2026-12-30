@@ -2,11 +2,15 @@
 'use client'
 
 import { refundBadge } from '@/lib/refunds/refund-math'
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { X, Printer, Link2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
-import { PrintPortal } from './PrintPortal'
+import { useEpsonPrinter } from '@/components/ops/EpsonPrinter'
+import { receiptSlip } from '@/lib/escpos'
+import { getStoreSettings } from '@/lib/store-settings-client'
+import { vatDisplay } from '@/lib/vat'
+import { PrintPortal, usePrintOnce } from './PrintPortal'
 import { receiptCharges } from '@/lib/orders/ticket-model'
 import { orderStatusLabel } from '@/lib/orders/workflow'
 import { formatExtra } from '@/lib/order-modifiers'
@@ -17,22 +21,46 @@ import type { AdminReceiptOrder } from './types'
 interface Props {
   order: AdminReceiptOrder | null
   onClose: () => void
-  /** Guarded print from the page (one dialog per tap). */
-  onPrint: () => void
-  printing: boolean
+  /** Print as soon as it opens (the print button in the list). */
+  autoPrint?: boolean
   /** Shown above the customer details, e.g. the order workflow controls. */
   actions?: React.ReactNode
 }
 
-export function ReceiptDrawer({ order, onClose, onPrint, printing, actions }: Props) {
+/** Keyed by order, so a failed print can only ever reprint its own receipt. */
+export function ReceiptDrawer({ order, ...rest }: Props) {
+  return order && <OpenReceipt key={order.id} order={order} {...rest} />
+}
+
+function OpenReceipt({ order, onClose, autoPrint, actions }: Props & { order: AdminReceiptOrder }) {
+  const browser = usePrintOnce()
+  const epson = useEpsonPrinter()
+  const printing = browser.printing || epson.printing
+  const { print: browserPrint } = browser
+  const { print: epsonPrint } = epson
+
+  /** To the Epson when this device has one set up, otherwise the browser's print window. */
+  const printReceipt = useCallback(() => epsonPrint({
+    label: `Receipt #${order.id.slice(-6).toUpperCase()}`,
+    slip: async (width) => {
+      const store = await getStoreSettings()
+      return receiptSlip(order, { width, driverName: order.driver_name ?? undefined, phone: store?.contact_phone, vat: vatDisplay(store) })
+    },
+    browserPrint,
+  }), [order, epsonPrint, browserPrint])
+
+  const autoPrinted = useRef(false)
   useEffect(() => {
-    if (!order) return
+    if (!autoPrint || autoPrinted.current) return
+    autoPrinted.current = true
+    printReceipt()
+  }, [autoPrint, printReceipt])
+
+  useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [order, onClose])
-
-  if (!order) return null
+  }, [onClose])
 
   const subtotal = order.order_items.reduce((s, i) => s + i.unit_price * i.quantity, 0)
 
@@ -44,7 +72,7 @@ export function ReceiptDrawer({ order, onClose, onPrint, printing, actions }: Pr
   })
 
   function handleCopyLink() {
-    const url = `${window.location.origin}/track?id=${order!.id}`
+    const url = `${window.location.origin}/track?id=${order.id}`
     navigator.clipboard.writeText(url)
       .then(() => toast.success('Receipt link copied'))
       .catch(() => toast.error('Could not copy link'))
@@ -202,7 +230,7 @@ export function ReceiptDrawer({ order, onClose, onPrint, printing, actions }: Pr
         {/* Footer */}
         <div className="px-5 py-4 border-t border-zinc-800 flex gap-2">
           <button
-            onClick={onPrint}
+            onClick={printReceipt}
             disabled={printing}
             className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-red hover:bg-red-600 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-50"
           >

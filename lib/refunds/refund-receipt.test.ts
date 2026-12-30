@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { buildRefundReceipt, londonDateTime, type ReceiptRefundRow } from './refund-receipt'
 import { RefundReceiptSlip } from '@/components/admin/refunds/RefundReceipt'
+import { refundSlip } from '@/lib/escpos'
 
 const order = {
   id: 'aaaaaaaa-0000-0000-0000-000000e470a1', short_ref: 'E470A1',
@@ -87,5 +88,21 @@ describe('RefundReceiptSlip', () => {
     const html = renderToStaticMarkup(createElement(RefundReceiptSlip, { data, print: true }))
     expect(html.match(/receipt-print/g)).toHaveLength(1)
     expect(renderToStaticMarkup(createElement(RefundReceiptSlip, { data }))).not.toContain('receipt-print')
+  })
+})
+
+describe('refundSlip (Epson)', () => {
+  const data = buildRefundReceipt({ refund: refund({ note: 'bag torn\x1b@' }), order, siblings: [], store })
+  it.each([48, 35] as const)('prints every field of the browser slip within %i columns', (width) => {
+    const text = refundSlip(data, { width })
+    for (const field of ['REFUND RECEIPT', '#E470A1', 're_123', 'Sam Smith', '07700 900000', 'By Items', '2x Fries',
+      'Missing item', 'Note: bag torn', '\xa324.50', '\xa30.83', 'VAT No: GB 123 456 789', '10 Dec 2026, 14:05',
+      'manager@shop.com', 'Manager / Customer Copy']) {
+      expect(text).toContain(field)
+    }
+    expect(text).toMatch(/REFUNDED NOW +\xa35\.00/)
+    expect(text).toMatch(/Net balance +\xa319\.50/)
+    expect(text.match(/\x1b@/g)).toHaveLength(1) // only the slip's own reset, never one typed in a note
+    for (const line of text.replace(/\x1b[Eadt][\x00-\x10]|\x1b@|\x1d!.|\x1dVA\x03/g, '').split('\n')) expect(line.length).toBeLessThanOrEqual(width)
   })
 })

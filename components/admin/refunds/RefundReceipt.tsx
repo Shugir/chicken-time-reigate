@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, Printer, X } from 'lucide-react'
 import { PrintPortal, usePrintOnce } from '@/components/admin/receipts/PrintPortal'
+import { useEpsonPrinter } from '@/components/ops/EpsonPrinter'
+import { refundSlip } from '@/lib/escpos'
 import { gbp, londonDateTime, type RefundReceiptData } from '@/lib/refunds/refund-receipt'
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -63,7 +65,7 @@ export function RefundReceiptSlip({ data, print = false }: { data: RefundReceipt
 
 /**
  * Preview + print for one refund. `title` lets the post-refund prompt ask its question;
- * `autoPrint` opens the print dialog as soon as the slip has loaded (reprint buttons).
+ * `autoPrint` prints as soon as the slip has loaded (reprint buttons).
  */
 export function RefundReceiptModal({
   refundId, title = 'Refund receipt', dismissLabel = 'Close', autoPrint = false, onClose,
@@ -76,7 +78,17 @@ export function RefundReceiptModal({
 }) {
   const [data, setData] = useState<RefundReceiptData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const { printing, print } = usePrintOnce()
+  const browser = usePrintOnce()
+  const epson = useEpsonPrinter()
+  const printing = browser.printing || epson.printing
+  const { print: browserPrint } = browser
+  const { print: epsonPrint } = epson
+
+  /** To the Epson when this device has one set up, otherwise the browser's print window. */
+  const print = useCallback(() => {
+    if (!data) return
+    epsonPrint({ label: `Refund receipt ${data.orderRef}`, slip: (width) => refundSlip(data, { width }), browserPrint })
+  }, [data, epsonPrint, browserPrint])
 
   useEffect(() => {
     let live = true
@@ -90,7 +102,12 @@ export function RefundReceiptModal({
     return () => { live = false }
   }, [refundId])
 
-  useEffect(() => { if (data && autoPrint) print() }, [data, autoPrint, print])
+  const autoPrinted = useRef(false)
+  useEffect(() => {
+    if (!data || !autoPrint || autoPrinted.current) return
+    autoPrinted.current = true
+    print()
+  }, [data, autoPrint, print])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }

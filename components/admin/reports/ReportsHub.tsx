@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AlertTriangle, Download, FileText, Loader2, ReceiptText, RefreshCw, Router } from 'lucide-react'
+import { AlertTriangle, Download, FileText, Loader2, ReceiptText, RefreshCw } from 'lucide-react'
 import { PrintPortal, usePrintOnce } from '@/components/admin/receipts/PrintPortal'
+import { AdminPrinterSetup, useEpsonPrinter } from '@/components/ops/EpsonPrinter'
+import { reportSlip } from '@/lib/escpos'
 import { formatCell, reportCsv, type ReportDoc, type ReportId, type ReportMeta, type StoreHeader } from '@/lib/reports/doc'
 import { defaultHubPeriod, hubPeriodLabel, resolveHubPeriod, type HubPeriod } from '@/lib/reports/periods'
 import { ReportA4, ReportThermal } from './ReportPrint'
@@ -21,7 +23,8 @@ const TABS: { id: ReportId; label: string }[] = [
   { id: 'drivers', label: 'Drivers' },
 ]
 
-type Loaded = { key: string; doc: ReportDoc; store: StoreHeader; meta: ReportMeta } | { key: string; error: string }
+interface Report { doc: ReportDoc; store: StoreHeader; meta: ReportMeta }
+type Loaded = ({ key: string } & Report) | { key: string; error: string }
 const pill = pillClass
 const action = actionClass
 
@@ -30,9 +33,11 @@ export function ReportsHub() {
   const [period, setPeriod] = useState<HubPeriod>(() => ({ ...defaultHubPeriod(new Date()), preset: 'day' }))
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [reloads, setReloads] = useState(0)
-  const [format, setFormat] = useState<'a4' | 'thermal'>('a4')
+  /** The report on the 80mm browser slip; null prints the open report on A4. */
+  const [slip, setSlip] = useState<Report | null>(null)
   const [syncing, setSyncing] = useState(false)
   const { printing, print } = usePrintOnce()
+  const epson = useEpsonPrinter()
 
   // Day End is one business day; every other report can use any period.
   const effective: HubPeriod = tab === 'day_end' ? { ...period, preset: 'day' } : period
@@ -63,8 +68,17 @@ export function ReportsHub() {
     return () => { active = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (patch: Partial<HubPeriod>) => setPeriod((p) => ({ ...p, ...patch }))
-  const printAs = (f: 'a4' | 'thermal') => { setFormat(f); print() }
+  const set = (patch: Partial<HubPeriod>) => { setPeriod((p) => ({ ...p, ...patch })); setSlip(null) }
+  const printAs = (thermal: Report | null) => { setSlip(thermal); print() }
+
+  /** To the Epson when this device has one set up, otherwise the browser's print window. */
+  function printThermal(report: Report) {
+    epson.print({
+      label: `${report.doc.title}, ${report.meta.rangeLabel},`,
+      slip: (width) => reportSlip(report, { width }),
+      browserPrint: () => printAs(report),
+    })
+  }
 
   function exportCsv() {
     if (!ready) return
@@ -75,17 +89,6 @@ export function ReportsHub() {
     a.download = `${tab}_${range.from}_to_${range.to}.csv`
     a.click()
     URL.revokeObjectURL(url)
-  }
-
-  async function sendToPrinter() {
-    const t = toast.loading('Sending to thermal printer…')
-    const res = await fetch('/api/admin/reports/print', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ report: tab, from: range.from, to: range.to, bucket: range.bucket }),
-    }).catch(() => null)
-    const body = res ? await res.json().catch(() => ({})) : {}
-    if (res?.ok) toast.success('Sent to printer', { id: t })
-    else toast.error(body.error ?? 'Could not reach the printer', { id: t })
   }
 
   async function syncFees() {
@@ -118,7 +121,7 @@ export function ReportsHub() {
     <div className="space-y-5">
       <div className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible pb-1 -mx-1 px-1" role="tablist" aria-label="Reports">
         {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={pill(tab === t.id)}>{t.label}</button>
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setSlip(null) }} className={pill(tab === t.id)}>{t.label}</button>
         ))}
       </div>
 
@@ -127,10 +130,10 @@ export function ReportsHub() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => printAs('a4')} disabled={!ready || printing} className={action}><FileText className="w-4 h-4" aria-hidden="true" />Print A4 / Save PDF</button>
-        <button type="button" onClick={() => printAs('thermal')} disabled={!ready || printing} className={action}><ReceiptText className="w-4 h-4" aria-hidden="true" />Print 80mm</button>
-        <button type="button" onClick={sendToPrinter} disabled={!ready} className={action}><Router className="w-4 h-4" aria-hidden="true" />Network printer</button>
+        <button type="button" onClick={() => printAs(null)} disabled={!ready || printing} className={action}><FileText className="w-4 h-4" aria-hidden="true" />Print A4 / Save PDF</button>
+        <button type="button" onClick={() => { if (ready) printThermal(ready) }} disabled={!ready || printing || epson.printing} className={action}><ReceiptText className="w-4 h-4" aria-hidden="true" />Print 80mm</button>
         <button type="button" onClick={exportCsv} disabled={!ready} className={action}><Download className="w-4 h-4" aria-hidden="true" />Export CSV</button>
+        <AdminPrinterSetup />
       </div>
 
       {ready && (ready.doc.missingFees ?? 0) > 0 && (
@@ -158,7 +161,7 @@ export function ReportsHub() {
 
       {ready && (
         <PrintPortal>
-          {format === 'a4' ? <ReportA4 doc={ready.doc} store={ready.store} meta={ready.meta} /> : <ReportThermal doc={ready.doc} store={ready.store} meta={ready.meta} />}
+          {slip ? <ReportThermal doc={slip.doc} store={slip.store} meta={slip.meta} /> : <ReportA4 doc={ready.doc} store={ready.store} meta={ready.meta} />}
         </PrintPortal>
       )}
     </div>

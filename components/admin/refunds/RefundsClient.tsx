@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertTriangle, Loader2, Minus, Plus, Printer, Search, Undo2, X } from 'lucide-react'
+import { AdminPrinterSetup } from '@/components/ops/EpsonPrinter'
 import { RefundReceiptModal } from './RefundReceipt'
 import { inputClass, StatusBadge } from '@/components/admin/settings/settings-ui'
 import {
@@ -130,9 +131,12 @@ export function RefundsClient({ initialSearch = '', showFailed = false }: { init
 
   return (
     <div className="px-4 sm:px-8 py-6 space-y-5 max-w-6xl">
-      <header>
-        <h1 className="font-heading text-2xl font-black flex items-center gap-2"><Undo2 className="w-6 h-6 text-brand-red" aria-hidden="true" />Refunds</h1>
-        <p className="text-sm text-zinc-400 mt-1">Find a paid order, then refund all or part of it straight to the customer&apos;s card.</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl font-black flex items-center gap-2"><Undo2 className="w-6 h-6 text-brand-red" aria-hidden="true" />Refunds</h1>
+          <p className="text-sm text-zinc-400 mt-1">Find a paid order, then refund all or part of it straight to the customer&apos;s card.</p>
+        </div>
+        <AdminPrinterSetup />
       </header>
 
       <div className="space-y-3">

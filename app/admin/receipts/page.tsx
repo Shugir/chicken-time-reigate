@@ -10,7 +10,7 @@ import { ReceiptsTable } from '@/components/admin/receipts/ReceiptsTable'
 import { ReceiptsCards } from '@/components/admin/receipts/ReceiptsCards'
 import { ReceiptDrawer } from '@/components/admin/receipts/ReceiptDrawer'
 import { RefundReceiptsList } from '@/components/admin/receipts/RefundReceiptsList'
-import { usePrintOnce } from '@/components/admin/receipts/PrintPortal'
+import { AdminPrinterSetup } from '@/components/ops/EpsonPrinter'
 import { RefundReceiptModal } from '@/components/admin/refunds/RefundReceipt'
 import { RECEIPT_KINDS, parseReceiptKind, type ReceiptKind } from '@/components/admin/receipts/utils'
 import type { AdminReceiptOrder, ReceiptsApiResponse, RefundReceiptsApiResponse } from '@/components/admin/receipts/types'
@@ -84,10 +84,9 @@ export default function ReceiptsPage() {
   const [drawer, setDrawer]       = useState<AdminReceiptOrder | null>(null)
   const [openChip, setOpenChip]   = useState<string | null>(null)
   const [searchInput, setSearchInput] = useState(q)
-  const [pendingPrint, setPendingPrint] = useState(false)
+  const [printOnOpen, setPrintOnOpen] = useState(false)
   const [refundData, setRefundData] = useState<RefundReceiptsApiResponse | null>(null)
   const [refundModal, setRefundModal] = useState<{ id: string; autoPrint: boolean } | null>(null)
-  const { printing, print } = usePrintOnce()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Build API URL from current SP
@@ -126,13 +125,6 @@ export default function ReceiptsPage() {
 
   useEffect(() => { setSearchInput(q) }, [q])
 
-  useEffect(() => {
-    if (pendingPrint && drawer) {
-      print()
-      setPendingPrint(false)
-    }
-  }, [pendingPrint, drawer, print])
-
   // Load drivers for filter chip
   useEffect(() => {
     fetch('/api/admin/drivers')
@@ -165,7 +157,7 @@ export default function ReceiptsPage() {
 
   function handlePrintQuick(order: AdminReceiptOrder) {
     setDrawer(order)
-    setPendingPrint(true)
+    setPrintOnOpen(true)
   }
 
   function handleCopyLink(order: AdminReceiptOrder) {
@@ -224,7 +216,8 @@ export default function ReceiptsPage() {
                 : `${total.toLocaleString()} orders · £${revenue.toFixed(2)} after refunds`}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <AdminPrinterSetup />
             {/* View toggle */}
             <div className="flex bg-zinc-800 border border-zinc-700 rounded-lg overflow-hidden">
               <button
@@ -455,7 +448,7 @@ export default function ReceiptsPage() {
       </main>
 
       {/* Drawer */}
-      <ReceiptDrawer order={drawer} onClose={() => setDrawer(null)} onPrint={print} printing={printing} />
+      <ReceiptDrawer order={drawer} autoPrint={printOnOpen} onClose={() => { setDrawer(null); setPrintOnOpen(false) }} />
       {refundModal && (
         <RefundReceiptModal
           refundId={refundModal.id}
