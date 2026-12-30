@@ -120,7 +120,12 @@ async function printOn(port: SerialPortLike, slip: string) {
     return within(reply, ms, code)
   }
   const checkReady = async () => {
-    const offline = await ask(OFFLINE_CAUSE, isRealtime, STATUS_TIMEOUT_MS, 'unreachable')
+    let offline: number
+    try {
+      offline = await ask(OFFLINE_CAUSE, isRealtime, STATUS_TIMEOUT_MS, 'unreachable')
+    } catch {
+      return // The port did open, so no answer is not a reason to refuse: print, and let the confirmation decide.
+    }
     if (offline & 0x04) throw new PrinterError('cover_open')
     if (offline & 0x20) throw new PrinterError('no_paper')
     if (offline & 0x40) throw new PrinterError('printer_error')

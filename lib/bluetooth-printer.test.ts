@@ -7,8 +7,8 @@ const PAPER_OUT = 0x72 // DLE EOT 4: roll sensor sees no paper
 const PRINTED = 0x00 // GS r 1 reply
 
 interface Behaviour {
-  /** Replies to DLE EOT 2, DLE EOT 4 and GS r 1. Undefined stays silent. */
-  offline?: number
+  /** Replies to DLE EOT 2, DLE EOT 4 and GS r 1. Null, or undefined for `done`, stays silent. */
+  offline?: number | null
   roll?: number
   done?: number
   /** How many open() calls fail first. */
@@ -33,7 +33,7 @@ function fakePort(b: Behaviour = {}) {
       let out!: ReadableStreamDefaultController<Uint8Array>
       port.readable = new ReadableStream<Uint8Array>({ start(c) { out = c } })
       if (noise) out.enqueue(new Uint8Array(noise))
-      const reply = (n: number | undefined) => { if (n !== undefined) out.enqueue(new Uint8Array([n])) }
+      const reply = (n: number | null | undefined) => { if (n != null) out.enqueue(new Uint8Array([n])) }
       port.writable = new WritableStream<Uint8Array>({
         write(chunk) {
           log.sent.push(...chunk)
@@ -100,6 +100,12 @@ describe('printSlip', () => {
     const { port, log } = fakePort({ done: undefined })
     expect(await outcome(printSlip('HELLO', serialOf(port)))).toBe('unconfirmed')
     expect(log.closes).toBe(1)
+  })
+
+  it('prints anyway when the printer does not answer the status check', async () => {
+    const { port, text } = fakePort({ offline: null })
+    expect(await outcome(printSlip('HELLO', serialOf(port)))).toBe('printed')
+    expect(text()).toContain('HELLO')
   })
 
   it('ignores status another app asked the printer to send', async () => {

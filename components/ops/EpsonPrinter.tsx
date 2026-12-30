@@ -141,9 +141,13 @@ export function PrinterSetupButton({ printer }: { printer: EpsonPrinter }) {
     setBusy(true)
     setNote(null)
     try {
-      if (connectFirst) await connectPrinter()
+      if (connectFirst) {
+        await connectPrinter()
+        // Kept even if the test slip fails, or the next Reprint would quietly open the
+        // browser's print window instead of saying what is wrong with the Epson.
+        setPrinterWidth(paper)
+      }
       await printSlip(testSlip(paper))
-      setPrinterWidth(paper)
       setNote({ ok: true, text: 'Test slip printed. Receipts on this device now go to the Epson.' })
     } catch (err) {
       setNote({ ok: false, text: asPrinterError(err).message })

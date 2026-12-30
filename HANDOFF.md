@@ -1,6 +1,12 @@
 STATUS: IN PROGRESS
 
-## Kitchen and dispatch print straight to the Epson TM-m30II (2026-12-30), committed locally, not pushed
+## Epson stays set up when its test slip fails (2026-12-30), committed locally, not pushed
+- On the shop tablet the app now lists `TM-m30II_101067` (after pairing it in Android and allowing Chrome "Nearby devices"), but Reprint still opened the print window. The header still said "Set Up Printer": the set-up was only saved after a successful test slip, so a failed test sent every print to the browser without a word. It is now saved once the printer is chosen, and a failed print shows its message.
+- A printer that connects but does not answer the status check is now sent the slip anyway. If it does not confirm printing either, the message says to check for a printout.
+- Why the test slip failed on the tablet is not known yet: the message was not reported.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3340/3340 (without `.claude`), next build 0 with Supabase pointed at the local stack, Playwright `epson-printer` 5/5 and `kitchen-acceptance` at 1440, 768 and 375 with a stand-in printer. No migration.
+
+## Kitchen and dispatch print straight to the Epson TM-m30II (2026-12-30), pushed as `c7575be3` and deployed
 - **Cause:** every kitchen print used `window.print()`, which only reaches printers the tablet's own print service knows. The shop's TM-m30II is on Bluetooth, so the tablet (TCL 8188G, Android, Chrome) showed its print window. Uber Eats talks to the printer directly. The printer icon on the dispatch board posted to `/api/admin/print`, which connects to `localhost:9100` on the server and can never reach the shop.
 - **Fix:** Chrome 138+ on Android can open the printer's Bluetooth serial port (Web Serial). `lib/bluetooth-printer.ts` opens it for one slip, checks cover and paper, sends the slip, waits for the printer to confirm, then closes it so Uber Eats can print. It retries while the printer is busy. `lib/escpos.ts` builds the kitchen ticket, receipt and test slip at 48 or 35 characters (80mm or 58mm paper) and strips control characters from customer text.
 - **Screens:** "Set Up Printer" on the kitchen and dispatch boards (`components/ops/EpsonPrinter.tsx`). The setting is kept on the device. Reprint, the receipt on Dispatch & Print, the receipt on driver assignment and the dispatch printer icon all use it. A failed print shows a message with "Try again" and "Use tablet printing". With no Epson set up, the browser print window is used as before, now for the dispatch printer icon too.

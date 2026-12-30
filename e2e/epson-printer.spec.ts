@@ -144,6 +144,21 @@ test.describe('Epson receipt printer', () => {
     await expect(failure).toHaveCount(0)
   })
 
+  test('a printer that was chosen is kept when its test slip fails', async ({ page }) => {
+    await openKitchen(page)
+    await setPaperOut(page, true)
+    await page.getByRole('button', { name: 'Set Up Printer' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Receipt printer' })
+    await dialog.getByRole('button', { name: 'Connect printer and print a test' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('out of paper')
+    await dialog.getByRole('button', { name: 'Close' }).click()
+
+    await setPaperOut(page, false)
+    await reprint(page, 'Reprint Kitchen')
+    await expect.poll(async () => (await printer(page)).sent).toContain('KITCHEN TICKET')
+    expect((await printer(page)).browserPrints).toBe(0)
+  })
+
   test('the dispatch board prints its receipts on the Epson too', async ({ page }) => {
     await page.goto('/admin/dispatch')
     await setUpPrinter(page)
