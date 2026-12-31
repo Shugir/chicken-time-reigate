@@ -55,7 +55,7 @@ describe('proxy', () => {
   })
 
   it('lets authenticated requests through without redirecting', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@newchickentime.com' } } })
 
     const res = await proxy(req('/admin/dashboard'))
 

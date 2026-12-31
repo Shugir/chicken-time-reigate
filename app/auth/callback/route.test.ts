@@ -53,7 +53,7 @@ describe('GET /auth/callback', () => {
 
   it('sends staff members to the admin redirect page', async () => {
     mockExchangeCodeForSession.mockResolvedValue({ error: null })
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'staff' } })
 
     const req = new NextRequest('http://localhost/auth/callback?code=abc123')
@@ -109,7 +109,7 @@ describe('GET /auth/callback', () => {
 
     it('keeps staff on the admin redirect even with a next path', async () => {
       mockExchangeCodeForSession.mockResolvedValue({ error: null })
-      mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
+      mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@newchickentime.com' } } })
       mockMaybeSingle.mockResolvedValue({ data: { role: 'staff' } })
       const res = await callback('/order/customize/item-1')
       expect(res.headers.get('location')).toBe('http://localhost/admin/redirect')

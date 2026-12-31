@@ -72,14 +72,14 @@ describe('POST /api/admin/users/[id]/points, full auth chain', () => {
   })
 
   it('rejects staff whose permissions do not cover loyalty', async () => {
-    signedInAs('kitchen@chickentime.com')
+    signedInAs('kitchen@newchickentime.com')
     staffRowIs({ role: 'staff', permissions: ['Kitchen', 'DispatchController'] })
 
     expect((await pointsPOST(mintReq(), params)).status).toBe(403)
   })
 
   it('allows staff holding Loyalty', async () => {
-    signedInAs('loyalty@chickentime.com')
+    signedInAs('loyalty@newchickentime.com')
     staffRowIs({ role: 'staff', permissions: ['Loyalty'] })
 
     const res = await pointsPOST(mintReq(), params)
@@ -89,7 +89,7 @@ describe('POST /api/admin/users/[id]/points, full auth chain', () => {
   })
 
   it('allows an explicit owner record', async () => {
-    signedInAs('owner@chickentime.com')
+    signedInAs('owner@newchickentime.com')
     staffRowIs({ role: 'owner', permissions: [] })
 
     expect((await pointsPOST(mintReq(), params)).status).toBe(200)

@@ -23,7 +23,7 @@ const TREE = [
 ]
 
 const base = {
-  siteUrl: 'https://chickentime.co.uk',
+  siteUrl: 'https://newchickentime.com',
   sections: TREE as never,
   deals: [DEAL()] as never,
   now: new Date('2026-11-27T10:00:00Z'),
@@ -34,7 +34,7 @@ describe('buildSitemapEntries', () => {
     const entries = buildSitemapEntries({ ...base, sections: [] })
     const urls = entries.map((e) => e.url)
     for (const route of STATIC_ROUTES) {
-      expect(urls).toContain(`https://chickentime.co.uk${route.path === '/' ? '' : route.path}`)
+      expect(urls).toContain(`https://newchickentime.com${route.path === '/' ? '' : route.path}`)
     }
   })
 
@@ -45,25 +45,25 @@ describe('buildSitemapEntries', () => {
 
   it('adds one entry per active deal', () => {
     const urls = buildSitemapEntries(base).map((e) => e.url)
-    expect(urls).toContain('https://chickentime.co.uk/order/deal/deal-1')
+    expect(urls).toContain('https://newchickentime.com/order/deal/deal-1')
   })
 
   it('excludes an inactive deal', () => {
     const sections = [{ ...TREE[0], categories: [{ ...TREE[0].categories[0], deals: [DEAL({ is_active: false })] }] }]
     const urls = buildSitemapEntries({ ...base, sections: sections as never }).map((e) => e.url)
-    expect(urls).not.toContain('https://chickentime.co.uk/order/deal/deal-1')
+    expect(urls).not.toContain('https://newchickentime.com/order/deal/deal-1')
   })
 
   it('excludes every deal under an inactive section', () => {
     const sections = [{ ...TREE[0], is_active: false }]
     const urls = buildSitemapEntries({ ...base, sections: sections as never }).map((e) => e.url)
-    expect(urls).not.toContain('https://chickentime.co.uk/order/deal/deal-1')
+    expect(urls).not.toContain('https://newchickentime.com/order/deal/deal-1')
   })
 
   it('excludes every deal under an inactive category', () => {
     const sections = [{ ...TREE[0], categories: [{ ...TREE[0].categories[0], is_active: false }] }]
     const urls = buildSitemapEntries({ ...base, sections: sections as never }).map((e) => e.url)
-    expect(urls).not.toContain('https://chickentime.co.uk/order/deal/deal-1')
+    expect(urls).not.toContain('https://newchickentime.com/order/deal/deal-1')
   })
 
   it('deduplicates a deal that appears twice', () => {
@@ -79,7 +79,7 @@ describe('buildSitemapEntries', () => {
 
   it('gives the homepage the highest priority', () => {
     const home = buildSitemapEntries({ ...base, sections: [] }).find(
-      (e) => e.url === 'https://chickentime.co.uk',
+      (e) => e.url === 'https://newchickentime.com',
     )
     expect(home?.priority).toBe(1)
   })

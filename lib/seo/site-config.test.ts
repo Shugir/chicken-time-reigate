@@ -10,13 +10,13 @@ afterEach(() => {
 
 describe('getSiteUrl', () => {
   it('uses NEXT_PUBLIC_SITE_URL when set', () => {
-    process.env.NEXT_PUBLIC_SITE_URL = 'https://chickentime.co.uk'
-    expect(getSiteUrl()).toBe('https://chickentime.co.uk')
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://newchickentime.com'
+    expect(getSiteUrl()).toBe('https://newchickentime.com')
   })
 
   it('strips a trailing slash so joins never double up', () => {
-    process.env.NEXT_PUBLIC_SITE_URL = 'https://chickentime.co.uk/'
-    expect(getSiteUrl()).toBe('https://chickentime.co.uk')
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://newchickentime.com/'
+    expect(getSiteUrl()).toBe('https://newchickentime.com')
   })
 
   it('falls back to localhost in development', () => {
@@ -44,22 +44,22 @@ describe('getSiteUrl', () => {
 
 describe('absoluteUrl', () => {
   it('joins a leading-slash path', () => {
-    process.env.NEXT_PUBLIC_SITE_URL = 'https://chickentime.co.uk'
-    expect(absoluteUrl('/deals')).toBe('https://chickentime.co.uk/deals')
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://newchickentime.com'
+    expect(absoluteUrl('/deals')).toBe('https://newchickentime.com/deals')
   })
 
   it('adds the slash to a bare segment', () => {
-    process.env.NEXT_PUBLIC_SITE_URL = 'https://chickentime.co.uk'
-    expect(absoluteUrl('deals')).toBe('https://chickentime.co.uk/deals')
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://newchickentime.com'
+    expect(absoluteUrl('deals')).toBe('https://newchickentime.com/deals')
   })
 
   it('maps the root path to the bare origin', () => {
-    process.env.NEXT_PUBLIC_SITE_URL = 'https://chickentime.co.uk'
-    expect(absoluteUrl('/')).toBe('https://chickentime.co.uk')
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://newchickentime.com'
+    expect(absoluteUrl('/')).toBe('https://newchickentime.com')
   })
 
   it('passes through an already absolute URL', () => {
-    process.env.NEXT_PUBLIC_SITE_URL = 'https://chickentime.co.uk'
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://newchickentime.com'
     expect(absoluteUrl('https://cdn.example.com/a.jpg')).toBe('https://cdn.example.com/a.jpg')
   })
 })

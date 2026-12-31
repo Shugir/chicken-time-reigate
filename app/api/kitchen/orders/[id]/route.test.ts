@@ -17,7 +17,7 @@ vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: mockFrom } }))
 import { PATCH } from './route'
 
 const staffWith = (...permissions: string[]): UserPermissions =>
-  ({ email: 'staff@chickentime.com', role: 'staff', permissions, isOwner: false })
+  ({ email: 'staff@newchickentime.com', role: 'staff', permissions, isOwner: false })
 
 const req = () =>
   new NextRequest('http://localhost/api/kitchen/orders/o1', {

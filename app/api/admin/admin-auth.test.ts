@@ -45,7 +45,7 @@ import { POST as menuItemsPOST } from './menu-items/route'
 import { POST as categoriesPOST } from './categories/route'
 
 const staffWith = (...permissions: string[]): UserPermissions =>
-  ({ email: 'staff@chickentime.com', role: 'staff', permissions, isOwner: false })
+  ({ email: 'staff@newchickentime.com', role: 'staff', permissions, isOwner: false })
 
 const CUSTOMER = staffWith()
 

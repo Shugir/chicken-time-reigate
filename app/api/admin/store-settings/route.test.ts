@@ -32,7 +32,7 @@ const patchReq = (body: unknown) =>
 beforeEach(() => {
   mockUpdate.mockReset()
   mockGetUserPermissions.mockResolvedValue({
-    email: 'owner@chickentime.com', role: 'staff', permissions: ['StoreSettings'], isOwner: false,
+    email: 'owner@newchickentime.com', role: 'staff', permissions: ['StoreSettings'], isOwner: false,
   })
 })
 

@@ -31,7 +31,7 @@ const postReq = (body: unknown) =>
 beforeEach(() => {
   mockInsert.mockReset()
   mockGetUserPermissions.mockResolvedValue({
-    email: 'm@chickentime.com', role: 'staff', permissions: ['MenuManager'], isOwner: false,
+    email: 'm@newchickentime.com', role: 'staff', permissions: ['MenuManager'], isOwner: false,
   })
 })
 

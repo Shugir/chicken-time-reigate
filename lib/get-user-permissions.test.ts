@@ -69,12 +69,12 @@ describe('getUserPermissions', () => {
   })
 
   it('grants owner only from an explicit owner record', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'owner@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'owner@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'owner', permissions: [] } })
 
     const result = await getUserPermissions()
     expect(result).toEqual({
-      email: 'owner@chickentime.com',
+      email: 'owner@newchickentime.com',
       role: 'owner',
       permissions: [],
       isOwner: true,
@@ -82,12 +82,12 @@ describe('getUserPermissions', () => {
   })
 
   it('maps a staff_permissions record to staff, not owner', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'staff', permissions: ['Manage Menu'] } })
 
     const result = await getUserPermissions()
     expect(result).toEqual({
-      email: 'staff@chickentime.com',
+      email: 'staff@newchickentime.com',
       role: 'staff',
       permissions: ['Manage Menu'],
       isOwner: false,
@@ -95,7 +95,7 @@ describe('getUserPermissions', () => {
   })
 
   it('defaults permissions to an empty array when the column is null', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'staff', permissions: null } })
 
     const result = await getUserPermissions()

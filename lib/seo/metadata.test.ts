@@ -3,11 +3,11 @@ import { buildMetadata, withPageCopy } from './metadata'
 import type { SeoOverride } from '../marketing-settings'
 
 const BASE = {
-  siteUrl: 'https://chickentime.co.uk',
+  siteUrl: 'https://newchickentime.com',
   path: '/deals',
   fallbackTitle: 'Deals',
   fallbackDescription: 'Hot deals in Reigate.',
-  defaultOgImage: 'https://chickentime.co.uk/og.jpg',
+  defaultOgImage: 'https://newchickentime.com/og.jpg',
   siteName: 'Chicken Time Reigate',
 }
 
@@ -38,12 +38,12 @@ describe('buildMetadata', () => {
   })
 
   it('emits an absolute canonical for the route', () => {
-    expect(meta().alternates?.canonical).toBe('https://chickentime.co.uk/deals')
+    expect(meta().alternates?.canonical).toBe('https://newchickentime.com/deals')
   })
 
   it('uses the default OG image when none is overridden', () => {
     const og = buildMetadata({ ...BASE, overrides: {} }).openGraph as { images: Array<{ url: string }> }
-    expect(og.images[0].url).toBe('https://chickentime.co.uk/og.jpg')
+    expect(og.images[0].url).toBe('https://newchickentime.com/og.jpg')
   })
 
   it('prefers a route OG image over the default', () => {
@@ -67,7 +67,7 @@ describe('buildMetadata', () => {
     const og = buildMetadata({ ...BASE, overrides: {} }).openGraph as Record<string, unknown>
     expect(og.title).toBe('Deals')
     expect(og.description).toBe('Hot deals in Reigate.')
-    expect(og.url).toBe('https://chickentime.co.uk/deals')
+    expect(og.url).toBe('https://newchickentime.com/deals')
     expect(og.siteName).toBe('Chicken Time Reigate')
     expect(og.type).toBe('website')
   })

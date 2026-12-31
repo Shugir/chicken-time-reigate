@@ -47,7 +47,7 @@ describe('GET /api/auth/role', () => {
   })
 
   it('reports staff, not driver, for a plain staff role', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'staff', permissions: [] } })
 
     const res = await GET()
@@ -55,7 +55,7 @@ describe('GET /api/auth/role', () => {
   })
 
   it('reports staff and driver for a driver role', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'driver@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'driver@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'driver', permissions: [] } })
 
     const res = await GET()
@@ -63,7 +63,7 @@ describe('GET /api/auth/role', () => {
   })
 
   it('reports staff and driver for a staff role carrying the Driver permission', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'staff@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'staff', permissions: ['Driver'] } })
 
     const res = await GET()
@@ -71,7 +71,7 @@ describe('GET /api/auth/role', () => {
   })
 
   it('reports owner as staff but never as driver', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'owner@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'owner@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'owner', permissions: [] } })
 
     const res = await GET()
@@ -79,7 +79,7 @@ describe('GET /api/auth/role', () => {
   })
 
   it('reports admin as staff but never as driver', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { email: 'admin@chickentime.com' } } })
+    mockGetUser.mockResolvedValue({ data: { user: { email: 'admin@newchickentime.com' } } })
     mockMaybeSingle.mockResolvedValue({ data: { role: 'admin', permissions: [] } })
 
     const res = await GET()

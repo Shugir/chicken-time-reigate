@@ -25,7 +25,7 @@ const HOURS: BusinessHours = {
 }
 
 const RESTAURANT = {
-  siteUrl: 'https://chickentime.co.uk',
+  siteUrl: 'https://newchickentime.com',
   name: 'Chicken Time Reigate',
   legalName: 'Chicken Time Ltd',
   streetAddress: 'High Street',
@@ -38,14 +38,14 @@ const RESTAURANT = {
   servesCuisine: ['Fried Chicken'],
   menuPath: '/order',
   hours: HOURS,
-  imageUrl: 'https://chickentime.co.uk/og.jpg',
+  imageUrl: 'https://newchickentime.com/og.jpg',
 }
 
 describe('buildRestaurantSchema', () => {
   it('produces a FastFoodRestaurant node with a stable @id', () => {
     const s = buildRestaurantSchema(RESTAURANT) as Record<string, unknown>
     expect(s['@type']).toBe('FastFoodRestaurant')
-    expect(s['@id']).toBe('https://chickentime.co.uk/#restaurant')
+    expect(s['@id']).toBe('https://newchickentime.com/#restaurant')
   })
 
   it('carries the full NAP block', () => {
@@ -88,7 +88,7 @@ describe('buildRestaurantSchema', () => {
 
   it('builds the menu URL from the site URL and menu path', () => {
     const s = buildRestaurantSchema(RESTAURANT) as any
-    expect(s.hasMenu).toBe('https://chickentime.co.uk/order')
+    expect(s.hasMenu).toBe('https://newchickentime.com/order')
   })
 
   it('includes servesCuisine and priceRange', () => {
@@ -111,30 +111,30 @@ describe('buildOfferCatalog', () => {
   ]
 
   it('wraps every deal in an Offer', () => {
-    const c = buildOfferCatalog({ siteUrl: 'https://chickentime.co.uk', deals }) as any
+    const c = buildOfferCatalog({ siteUrl: 'https://newchickentime.com', deals }) as any
     expect(c['@type']).toBe('OfferCatalog')
     expect(c.itemListElement).toHaveLength(2)
     expect(c.itemListElement[0]['@type']).toBe('Offer')
   })
 
   it('formats prices as a decimal string with GBP currency', () => {
-    const c = buildOfferCatalog({ siteUrl: 'https://chickentime.co.uk', deals }) as any
+    const c = buildOfferCatalog({ siteUrl: 'https://newchickentime.com', deals }) as any
     expect(c.itemListElement[0].price).toBe('24.99')
     expect(c.itemListElement[0].priceCurrency).toBe('GBP')
   })
 
   it('skips an Offer price for a percentage deal with no fixed price', () => {
-    const c = buildOfferCatalog({ siteUrl: 'https://chickentime.co.uk', deals }) as any
+    const c = buildOfferCatalog({ siteUrl: 'https://newchickentime.com', deals }) as any
     expect('price' in c.itemListElement[1]).toBe(false)
   })
 
   it('resolves relative deal URLs against the site', () => {
-    const c = buildOfferCatalog({ siteUrl: 'https://chickentime.co.uk', deals }) as any
-    expect(c.itemListElement[0].url).toBe('https://chickentime.co.uk/order/deal/a')
+    const c = buildOfferCatalog({ siteUrl: 'https://newchickentime.com', deals }) as any
+    expect(c.itemListElement[0].url).toBe('https://newchickentime.com/order/deal/a')
   })
 
   it('returns null for an empty deal list so callers can skip the node', () => {
-    expect(buildOfferCatalog({ siteUrl: 'https://chickentime.co.uk', deals: [] })).toBeNull()
+    expect(buildOfferCatalog({ siteUrl: 'https://newchickentime.com', deals: [] })).toBeNull()
   })
 })
 
@@ -146,20 +146,20 @@ describe('buildMenuSchema', () => {
   ]
 
   it('groups items by menu section', () => {
-    const m = buildMenuSchema({ siteUrl: 'https://chickentime.co.uk', name: 'Menu', items }) as any
+    const m = buildMenuSchema({ siteUrl: 'https://newchickentime.com', name: 'Menu', items }) as any
     expect(m['@type']).toBe('Menu')
     expect(m.hasMenuSection).toHaveLength(2)
     expect(m.hasMenuSection[0].name).toBe('Burgers')
   })
 
   it('excludes unavailable items', () => {
-    const m = buildMenuSchema({ siteUrl: 'https://chickentime.co.uk', name: 'Menu', items }) as any
+    const m = buildMenuSchema({ siteUrl: 'https://newchickentime.com', name: 'Menu', items }) as any
     const names = m.hasMenuSection.flatMap((s: any) => (s.hasMenuItem as any[]).map((i: any) => String(i.name)))
     expect(names).not.toContain('Sold out')
   })
 
   it('gives each item a price and currency', () => {
-    const m = buildMenuSchema({ siteUrl: 'https://chickentime.co.uk', name: 'Menu', items }) as any
+    const m = buildMenuSchema({ siteUrl: 'https://newchickentime.com', name: 'Menu', items }) as any
     const burger = m.hasMenuSection[0].hasMenuItem[0]
     expect(burger.offers.price).toBe('6.50')
     expect(burger.offers.priceCurrency).toBe('GBP')
@@ -167,7 +167,7 @@ describe('buildMenuSchema', () => {
 
   it('returns null when no items are available', () => {
     expect(buildMenuSchema({
-      siteUrl: 'https://chickentime.co.uk', name: 'Menu',
+      siteUrl: 'https://newchickentime.com', name: 'Menu',
       items: [{ name: 'x', price: 1, description: null, category: 'c', available: false }],
     })).toBeNull()
   })
@@ -193,12 +193,12 @@ describe('buildFaqSchema', () => {
 describe('buildBreadcrumbSchema', () => {
   it('numbers the trail from 1 and resolves absolute URLs', () => {
     const b = buildBreadcrumbSchema({
-      siteUrl: 'https://chickentime.co.uk',
+      siteUrl: 'https://newchickentime.com',
       trail: [{ name: 'Home', path: '/' }, { name: 'Deals', path: '/deals' }],
     }) as any
     expect(b['@type']).toBe('BreadcrumbList')
     expect(b.itemListElement[0].position).toBe(1)
-    expect(b.itemListElement[1].item).toBe('https://chickentime.co.uk/deals')
+    expect(b.itemListElement[1].item).toBe('https://newchickentime.com/deals')
   })
 })
 
@@ -243,9 +243,9 @@ describe('buildRestaurantSchema: Part 2 fields', () => {
       { '@type': 'Place', name: 'Redhill' },
       { '@type': 'Place', name: 'RH2' },
     ])
-    expect(s.logo).toBe('https://chickentime.co.uk/logo.png')
+    expect(s.logo).toBe('https://newchickentime.com/logo.png')
     expect(s.sameAs).toEqual(['https://www.instagram.com/chickentime'])
-    expect(s.hasMenu).toBe('https://chickentime.co.uk/order')
+    expect(s.hasMenu).toBe('https://newchickentime.com/order')
   })
 
   it('invents nothing when contact data is missing: no address, phone or hours', () => {

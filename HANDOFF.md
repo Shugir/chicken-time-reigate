@@ -1,12 +1,17 @@
 STATUS: IN PROGRESS
 
-## Staff buttons on My Account (2026-12-31), committed locally, not pushed
+## Only newchickentime.com in the repo (2026-12-31), committed locally, not pushed
+- The shop is "New Chicken Time" at https://newchickentime.com. The matching .co.uk without "new" belongs to someone else: never use it, not even as test data.
+- 62 mentions in 14 test files changed. No site code changed. tsc 0, eslint 0, vitest 3358/3358 (without `.claude`).
+- Open: the site still calls the shop "Chicken Time" or "Chicken Time Reigate" (pages, emails, receipts, app name, logo). The owner has not decided on changing it yet.
+
+## Staff buttons on My Account (2026-12-31), pushed
 - `/account` shows staff a "Staff areas" row with a button for each area they may open: Admin, Kitchen / Dispatch, Driver. The rules are in `lib/staff/areas.ts`, from the same permissions the areas check. Customers get nothing.
 - Driver shows only when the Driver permission is ticked. Owners do not get it, because the board also needs a driver profile.
 - Hidden in the installed customer app, which stays on the public site.
 - Checks: tsc 0, eslint 0 on touched files, vitest 3358/3358 (without `.claude`), next build 0. Playwright `app-separation` 6/6 and `pwa` passed at 1440, 768 and 375. `account.spec` skipped itself (no test customer login set), so the page was not opened as a customer in a browser. No migration.
 
-## Each installed app stays in its own area (2026-12-31), committed locally, not pushed
+## Each installed app stays in its own area (2026-12-31), pushed
 - **Cause:** `proxy.ts` sent a signed-out visitor to `/sign-in` without saying which page they had opened, and sign-in then sent all staff to the admin. So CT Kitchen opened the admin after signing in.
 - The proxy now passes the page as `next`, and `afterSignIn` (`lib/auth/after-sign-in.ts`) returns staff to that app. Customers are never sent into a staff area. In the installed customer app, staff stay on the public site. In a browser tab, staff who sign in from the website still go to the admin or driver board.
 - Signing in to a staff app shows that app's name, without the public header, footer, Home or Sign up. Sign out and "Session expired" return to the same app's sign-in; before, kitchen and admin sign-out went to the public home page.
@@ -16,7 +21,7 @@ STATUS: IN PROGRESS
 - **Limit:** the four apps share one address, so they share one sign-in per device. Signing in or out in one changes all of them. What a person can open is still decided by their permissions in User Control.
 - Checks: tsc 0, eslint 0 on touched files, vitest 3356/3356 (without `.claude`), next build 0. Playwright `app-separation` (new), `pwa`, `epson-printer` and `kitchen-acceptance` 29/29 at each of 1440, 768 and 375. At 1440, `driver-dashboard`, `ops-keep-alive`, `admin-orders`, `account`, `signup-and-history` and `admin-kitchen-responsive`: 19 passed, 9 skipped. `maintenance-mode` skipped itself, so it did not run. The installed state was simulated; it has not been seen on the shop tablet. No migration.
 
-## Every shop receipt prints on the Epson (2026-12-30), committed locally, not pushed
+## Every shop receipt prints on the Epson (2026-12-30), pushed
 - The owner confirmed on 30 December that the shop tablet now prints on the TM-m30II.
 - Moved from the browser's print window to the Epson, on devices that have it set up: the receipt in Orders and in Receipts (list button and drawer), refund receipts in Receipts and Refunds, and "Print 80mm" in the Reports Hub. `refundSlip` and `reportSlip` in `lib/escpos.ts` carry the same content as the browser slips. With no Epson set up, the browser window is used as before.
 - "Set Up Printer" is on those four pages too. The set-up is shared with the kitchen and dispatch boards on the same device.

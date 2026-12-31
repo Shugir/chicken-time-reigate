@@ -32,7 +32,7 @@ import { GET, PATCH } from './route'
 const ctx = { params: Promise.resolve({ id: 'item-1' }) }
 const url = 'http://localhost/api/admin/menu-items/item-1'
 const patchReq = (body: unknown) => new NextRequest(url, { method: 'PATCH', body: JSON.stringify(body) })
-const MANAGER = { email: 'm@chickentime.com', role: 'staff', permissions: ['MenuManager'], isOwner: false }
+const MANAGER = { email: 'm@newchickentime.com', role: 'staff', permissions: ['MenuManager'], isOwner: false }
 
 beforeEach(() => {
   mockUpdate.mockReset()
