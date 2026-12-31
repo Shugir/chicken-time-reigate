@@ -112,6 +112,20 @@ describe('publishing', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
+  it('saves only the deals choice, and refuses a bad one', async () => {
+    const deal = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+    const good = { deals_mode: 'deals', deal_ids: [deal], deal_category_ids: [] }
+    expect((await patch({ ...good, products_mode: 'auto', updated_by: 'someone' })).status).toBe(200)
+    expect(update).toHaveBeenCalledWith({ ...good, updated_at: expect.any(String), updated_by: 's@x.test' })
+    expect(revalidateTag).toHaveBeenCalledWith('homepage', { expire: 0 })
+    update.mockClear()
+    as('staff', ['Deals'])
+    expect((await patch(good)).status).toBe(403)
+    as('manager')
+    expect((await patch({ ...good, deal_ids: [] })).status).toBe(400)
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('refuses an empty choice of products', async () => {
     const res = await patch({ products_mode: 'products', products: [], category_ids: [] })
     expect(res.status).toBe(400)

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { SLUG_RE, categoryChildCounts, validateImageUrl, validateName } from '@/lib/deal-catalog'
+import { refreshHomepage } from '@/lib/homepage/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -91,6 +92,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: error.message }, { status: 400 })
   }
   if (!data) return NextResponse.json({ error: 'Category not found' }, { status: 404 })
+  refreshHomepage()
   return NextResponse.json(data)
 }
 
@@ -122,5 +124,6 @@ export async function DELETE(request: NextRequest, { params }: Params) {
 
   const { error } = await supabaseAdmin.from('deal_categories').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  refreshHomepage()
   return NextResponse.json({ success: true, ...counts })
 }

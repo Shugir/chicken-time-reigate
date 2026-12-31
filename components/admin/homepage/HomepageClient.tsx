@@ -2,12 +2,18 @@
 
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import type { HomeDeal, HomeDealCategory } from '@/lib/homepage/deals'
 import type { HomeCategory, HomeItem } from '@/lib/homepage/products'
 import type { HomepageSettings } from '@/lib/homepage/server'
+import type { PriceBooster } from '@/lib/pricing/price-booster'
+import { DealsEditor } from './DealsEditor'
 import { HeroEditor } from './HeroEditor'
 import { ProductsEditor } from './ProductsEditor'
 
-interface Loaded { settings: HomepageSettings; items: HomeItem[]; categories: HomeCategory[] }
+interface Loaded {
+  settings: HomepageSettings; items: HomeItem[]; categories: HomeCategory[]
+  deals: HomeDeal[]; dealCategories: HomeDealCategory[]; booster: PriceBooster | null
+}
 
 /** Sends one change to the homepage. Throws with a message for staff. */
 export async function publish(change: Partial<HomepageSettings>): Promise<HomepageSettings> {
@@ -38,7 +44,7 @@ export function HomepageClient() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header>
         <h1 className="font-heading text-2xl font-bold text-white sm:text-3xl">HomePage</h1>
-        <p className="mt-1 text-sm text-zinc-400">Choose the main picture and the products customers see on the homepage.</p>
+        <p className="mt-1 text-sm text-zinc-400">Choose the main picture, the deals and the products customers see on the homepage.</p>
       </header>
 
       {error ? (
@@ -51,6 +57,8 @@ export function HomepageClient() {
       ) : (
         <>
           <HeroEditor saved={data.settings.hero_image} onSaved={(settings) => setData({ ...data, settings })} />
+          <DealsEditor settings={data.settings} deals={data.deals} categories={data.dealCategories} items={data.items} booster={data.booster}
+            onSaved={(settings) => setData({ ...data, settings })} />
           <ProductsEditor settings={data.settings} items={data.items} categories={data.categories}
             onSaved={(settings) => setData({ ...data, settings })} />
         </>

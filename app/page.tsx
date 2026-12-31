@@ -5,9 +5,9 @@ import Link from 'next/link'
 import '@fontsource-variable/oswald'
 import { ChevronRight, Flame, Leaf, Truck } from 'lucide-react'
 import { loadSeoContextCached, pageMetadata } from '@/lib/seo/page-seo'
-import { getHomeHero, getHomeProducts } from '@/lib/homepage/server'
+import { getHomeHero, getHomeRows } from '@/lib/homepage/server'
 import { HomeHero } from '@/components/home/HomeHero'
-import { PopularProducts } from '@/components/home/PopularProducts'
+import { HomeRows } from '@/components/home/HomeRows'
 
 /** Title and description from SEO, AEO & GEO → SEO meta tags, with these as the fallback. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -49,7 +49,7 @@ const REASONS = [
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default async function LandingPage() {
-  const [hero, products] = await Promise.all([getHomeHero(), getHomeProducts()])
+  const [hero, rows] = await Promise.all([getHomeHero(), getHomeRows()])
   return (
     <div className={`${oswald.variable} bg-[#0A0A0A] text-white`}>
 
@@ -137,7 +137,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {products.length > 0 && <PopularProducts products={products} />}
+      <HomeRows initial={rows} />
 
       {/* ── FINAL CTA ────────────────────────────────────────────────── */}
       <section className="relative bg-brand-red py-28 px-6 overflow-hidden text-center">

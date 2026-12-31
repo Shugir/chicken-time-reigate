@@ -5,16 +5,23 @@ import { DEFAULT_BRAND_MARK } from '@/lib/brand-logo'
 import type { HomeCard } from '@/lib/homepage/products'
 import { isPrivateImageUrl } from '@/lib/image-url'
 
-/** The homepage row of menu items. Staff choose them in Design Page > HomePage. */
-export function PopularProducts({ products }: { products: HomeCard[] }) {
+/**
+ * A homepage row of cards that scrolls sideways, with a link to the full list.
+ * `posters`: the pictures have words on them, so they keep the shape they have on the Deals page.
+ */
+export function CardRow({ id, background, eyebrow, title, accent, cards, more, posters = false }: {
+  id: string; background: string; eyebrow: string; title: string; accent: string; cards: HomeCard[]
+  more: { href: string; label: string }; posters?: boolean
+}) {
   return (
-    <section className="bg-gray-50 py-28 px-6">
+    <section aria-labelledby={id} className={`${background} py-28 px-6`}>
       <div className="max-w-6xl mx-auto">
 
         <div className="flex items-end justify-between gap-4 mb-14">
           <div>
-            <p className="text-brand-red text-[10px] font-bold tracking-[0.55em] uppercase mb-6">Fan Favourites</p>
+            <p className="text-brand-red text-[10px] font-bold tracking-[0.55em] uppercase mb-6">{eyebrow}</p>
             <h2
+              id={id}
               className="text-brand-dark"
               style={{
                 fontFamily: 'var(--font-oswald)',
@@ -24,35 +31,35 @@ export function PopularProducts({ products }: { products: HomeCard[] }) {
                 lineHeight: 0.92,
               }}
             >
-              WHAT REIGATE<br />
-              <span className="text-brand-red">CAN&apos;T STOP ORDERING.</span>
+              {title}<br />
+              <span className="text-brand-red">{accent}</span>
             </h2>
           </div>
           <Link
-            href="/order"
+            href={more.href}
             className="hidden md:flex shrink-0 items-center gap-2 border-2 border-brand-dark/20 hover:border-brand-red text-gray-500 hover:text-brand-red text-xs font-black px-5 py-3 rounded-xl transition-all duration-200"
             style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.1em' }}
           >
-            FULL MENU <ChevronRight size={15} />
+            {more.label} <ChevronRight size={15} />
           </Link>
         </div>
 
         {/* Horizontal scroll carousel — white cards */}
         <div className="flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none]">
-          {products.map((item) => (
+          {cards.map((item) => (
             <Link
               key={item.id}
               href={item.href}
-              className="flex flex-col snap-start shrink-0 w-[280px] md:w-72 bg-white border border-gray-100 hover:border-brand-red/30 rounded-2xl overflow-hidden group transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-gray-300/60 shadow-md"
+              className={`flex flex-col snap-start shrink-0 w-[280px] ${posters ? 'md:w-96' : 'md:w-72'} bg-white border border-gray-100 hover:border-brand-red/30 rounded-2xl overflow-hidden group transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-gray-300/60 shadow-md`}
             >
               {/* Food photo */}
-              <div className="relative h-52 shrink-0 overflow-hidden bg-gray-100">
+              <div className={`relative ${posters ? 'aspect-[740/413]' : 'h-52'} shrink-0 overflow-hidden bg-gray-100`}>
                 {item.image ? (
                   <Image
                     src={item.image}
                     alt={item.name}
                     fill
-                    sizes="(max-width: 640px) 280px, 288px"
+                    sizes={posters ? '(max-width: 767px) 280px, 384px' : '(max-width: 767px) 280px, 288px'}
                     className="object-cover transition-transform duration-500 group-hover:scale-110"
                     unoptimized={isPrivateImageUrl(item.image)}
                   />
@@ -63,7 +70,7 @@ export function PopularProducts({ products }: { products: HomeCard[] }) {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
                 {item.badge && (
                   <span
-                    className={`absolute top-3 left-3 ${item.badge === 'HOT' ? 'bg-brand-red' : 'bg-amber-500'} text-white text-[10px] font-black px-2.5 py-1 rounded-full z-10`}
+                    className={`absolute top-3 left-3 ${item.badge === 'POPULAR' ? 'bg-amber-500' : 'bg-brand-red'} text-white text-[10px] font-black px-2.5 py-1 rounded-full z-10`}
                     style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.12em' }}
                   >
                     {item.badge}
@@ -85,7 +92,7 @@ export function PopularProducts({ products }: { products: HomeCard[] }) {
                     className="text-brand-dark tabular-nums"
                     style={{ fontFamily: 'var(--font-oswald)', fontSize: '24px', fontWeight: 700 }}
                   >
-                    £{item.price.toFixed(2)}
+                    {typeof item.price === 'number' ? `£${item.price.toFixed(2)}` : item.price}
                   </span>
                   <span
                     className="flex items-center gap-1 text-brand-red text-[11px] font-black group-hover:gap-2 transition-all"
@@ -101,11 +108,11 @@ export function PopularProducts({ products }: { products: HomeCard[] }) {
 
         <div className="mt-8 flex md:hidden justify-center">
           <Link
-            href="/order"
+            href={more.href}
             className="flex items-center gap-2 border-2 border-gray-300 hover:border-brand-red text-gray-500 hover:text-brand-red text-xs font-black px-6 py-3 rounded-xl transition-all"
             style={{ fontFamily: 'var(--font-oswald)', letterSpacing: '0.1em' }}
           >
-            SEE FULL MENU <ChevronRight size={15} />
+            SEE {more.label} <ChevronRight size={15} />
           </Link>
         </div>
       </div>

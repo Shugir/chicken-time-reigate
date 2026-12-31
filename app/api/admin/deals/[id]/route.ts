@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { SLUG_RE } from '@/lib/deal-catalog'
 import { cataloguePriceFor, validateConfig } from '../route'
+import { refreshHomepage } from '@/lib/homepage/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -97,6 +98,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  refreshHomepage()
   return NextResponse.json(data)
 }
 
@@ -108,5 +110,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { id } = await params
   const { error } = await supabaseAdmin.from('deals').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  refreshHomepage()
   return NextResponse.json({ success: true })
 }

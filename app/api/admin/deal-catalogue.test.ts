@@ -16,6 +16,9 @@ vi.mock('@/lib/get-user-permissions', () => ({
   hasPermission: vi.fn(() => true),
 }))
 
+const { refreshHomepage } = vi.hoisted(() => ({ refreshHomepage: vi.fn() }))
+vi.mock('@/lib/homepage/server', () => ({ refreshHomepage }))
+
 /** A tiny in-memory stand-in for the bits of the supabase client these routes use. */
 type Row = Record<string, unknown>
 const tables: Record<string, Row[]> = { deal_sections: [], deal_categories: [], deals: [] }
@@ -159,9 +162,12 @@ describe('deal sections API', () => {
   it('toggles visibility', async () => {
     const res = await createSection(json({ name: 'A', slug: 'a', image_url: '/x.jpg' }))
     const section = await res.json()
+    refreshHomepage.mockClear()
     const patched = await patchSection(jsonUrl('http://localhost/api/x', { is_active: false }) as never, params(section.id))
     expect(patched.status).toBe(200)
     expect((await patched.json()).is_active).toBe(false)
+    // The homepage deals follow at once.
+    expect(refreshHomepage).toHaveBeenCalledTimes(1)
   })
 })
 

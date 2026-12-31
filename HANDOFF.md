@@ -1,5 +1,14 @@
 STATUS: IN PROGRESS
 
+## Deals row on the homepage (2026-12-31), committed, NOT pushed
+- Before pushing: the owner must run `npx supabase db push --linked` for `20270116000000_homepage_deals.sql`. It adds three columns to `homepage_settings` (`deals_mode`, `deal_ids`, `deal_category_ids`). It starts as "Automatic deals", so the row appears as soon as the code is live.
+- Design Page > HomePage has a "Deals row" editor: deals in a chosen order, whole deal categories, automatic, or no deals. Same `DesignPage` permission and the same API route as the products row; the two editors share `components/admin/homepage/pickers.tsx`.
+- Only bundles are offered: they are the only deals with a price and a page of their own (`/order/deal/[id]`). `lib/homepage/deals.ts` uses checkout's own date check (`isDealLive`) and price booster (`boostDeal`). It also leaves out deals in a hidden category or section, and deals whose required items are all sold out. If nothing is left the section is hidden.
+- Caching: only what is stored is cached. Dates and booster days are worked out on each request, and the page asks the new public `GET /api/homepage` for both rows when it opens, so an old cached page corrects itself. Saving a deal, deal category or deal section refreshes the homepage at once. A change made straight in the database can take one extra visit to show.
+- Flash deals and promo codes come off the whole basket at checkout, so they are not in the card prices.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3417/3417 (without `.claude`), next build 0 against the local stack. Playwright `homepage-design` 4/4 at each of 1440, 768 and 375; `admin-kitchen-responsive` 7/7 and `app-separation` 6/6 at 1440, run before a last change to the size of the deal pictures.
+- Open, local data (live not checked): two deal posters have another price printed on them. VARIETY BUCKETS 6PCS (26.99) uses the 8-piece poster (34.99), and FIERY BUCKET (20.49) has a poster saying 20.99.
+
 ## Only staff can change menu photos and the logo (2026-12-31), pushed
 - The owner applied `20270115000000_storage_staff_writes.sql` to the live database on 2026-12-31. No site code changed. The live policies were read back the same day: only the two public view rules and the two logo rules exist.
 - Before: any signed-in user, customers included, could add or replace files in `menu-images` and `brand`, and delete menu photos. Shown on the local stack.

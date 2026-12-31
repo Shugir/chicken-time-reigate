@@ -21,7 +21,8 @@ export interface HomeItem {
   is_available: boolean
 }
 export interface HomeCategory { id: string; name: string; slug: string; is_active: boolean }
-export interface HomeCard { id: string; name: string; description: string; price: number; image: string | null; badge: Badge | null; href: string }
+/** `price`: pounds, or for a deal the words its page uses ("£12.99", "20% off"). */
+export interface HomeCard { id: string; name: string; description: string; price: number | string; image: string | null; badge: string | null; href: string }
 
 const inCategory = (item: Pick<HomeItem, 'category'>, c: HomeCategory) => (item.category ?? '').toLowerCase() === c.slug
 
@@ -34,7 +35,7 @@ export function hiddenReason(item: Pick<HomeItem, 'category' | 'is_available'> |
 }
 
 /** One from each group in turn, so a long first category does not fill the row. */
-function takeTurns<T>(groups: T[][]): T[] {
+export function takeTurns<T>(groups: T[][]): T[] {
   const longest = Math.max(0, ...groups.map((g) => g.length))
   return Array.from({ length: longest }, (_, i) => groups.flatMap((g) => g.slice(i, i + 1))).flat()
 }
@@ -65,6 +66,7 @@ export function pickHomeProducts(choice: ProductChoice, items: HomeItem[], categ
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+export const isUuidList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'string' && UUID.test(x))
 
 /** Checks what the admin page sends. */
 export function validateProductChoice(body: Record<string, unknown>): { ok: true; value: ProductChoice } | { ok: false; error: string } {
@@ -79,8 +81,8 @@ export function validateProductChoice(body: Record<string, unknown>): { ok: true
     if (badge !== null && !BADGES.includes(badge as Badge)) return { ok: false, error: 'Invalid badge.' }
     if (!products.some((x) => x.id === p.id)) products.push({ id: p.id, badge: badge as Badge | null })
   }
-  const category_ids = [...new Set(body.category_ids as unknown[])]
-  if (category_ids.length > 100 || !category_ids.every((c) => typeof c === 'string' && UUID.test(c))) return { ok: false, error: 'Invalid category.' }
+  if (!isUuidList(body.category_ids)) return { ok: false, error: 'Invalid category.' }
+  const category_ids = [...new Set(body.category_ids)]
 
   if (products.length > MAX_CARDS) return { ok: false, error: `Choose up to ${MAX_CARDS} products.` }
   if (mode === 'products' && products.length === 0) return { ok: false, error: 'Choose at least one product.' }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { SLUG_RE, isCatalogDeal, validateImageUrl } from '@/lib/deal-catalog'
+import { refreshHomepage } from '@/lib/homepage/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -191,5 +192,6 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
+  refreshHomepage()
   return NextResponse.json(data, { status: 201 })
 }

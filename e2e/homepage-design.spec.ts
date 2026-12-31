@@ -20,9 +20,10 @@ const RUN = `e2e-home-${Date.now()}`
 const PASSWORD = randomUUID()
 const emailOf = (role: string) => `${RUN}-${role}@chickentime.local`
 const userIds: string[] = []
-const CHOICE = 'hero_image, products_mode, products, category_ids'
+const CHOICE = 'hero_image, products_mode, products, category_ids, deals_mode, deal_ids, deal_category_ids'
 let before: Record<string, unknown>
 let items: { id: string; name: string }[]
+let deals: { id: string; name: string }[]
 
 async function must<T>(query: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<NonNullable<T>> {
   const { data, error } = await query
@@ -46,12 +47,28 @@ test.beforeAll(async () => {
     { name: `${RUN} B`, price: 7.25, category: RUN, is_available: true, description: null },
     { name: `${RUN} C`, price: 9, category: RUN, is_available: false, description: null },
   ]).select('id, name').order('name'))
+  const place = { name: RUN, slug: RUN, image_url: '/hero-menu.webp', sort_order: 999 }
+  const [section] = await must(db.from('deal_sections').insert(place).select('id'))
+  const [category] = await must(db.from('deal_categories').insert({ ...place, section_id: section.id }).select('id'))
+  const deal = (name: string, item: number, over: object = {}) => ({
+    type: 'bundle', name: `${RUN} deal ${name}`, section_id: section.id, category_id: category.id, image_url: '/hero-menu.webp', price: 12.34,
+    config: { price: 12.34, groups: [{ label: 'Test main', min_qty: 2, max_qty: 2, item_ids: [items[item].id] }] }, ...over,
+  })
+  deals = await must(db.from('deals').insert([
+    deal('A', 0),
+    deal('B', 1, { image_url: '', custom_label: 'NEW' }),
+    deal('C', 0, { available_until: '2026-01-01T00:00:00Z' }),
+    deal('D', 2),
+  ]).select('id, name').order('name'))
 })
 test.beforeEach(async () => {
-  await must(db.from('homepage_settings').update({ hero_image: null, products_mode: 'auto', products: [], category_ids: [] }).eq('id', 1).select('id'))
+  await must(db.from('homepage_settings').update({ hero_image: null, products_mode: 'auto', products: [], category_ids: [], deals_mode: 'off', deal_ids: [], deal_category_ids: [] }).eq('id', 1).select('id'))
 })
 test.afterAll(async () => {
   if (before) await must(db.from('homepage_settings').update(before).eq('id', 1).select('id'))
+  await must(db.from('deals').delete().like('name', `${RUN}%`).select('id'))
+  await must(db.from('deal_categories').delete().eq('slug', RUN).select('id'))
+  await must(db.from('deal_sections').delete().eq('slug', RUN).select('id'))
   await must(db.from('menu_items').delete().like('name', `${RUN}%`).select('id'))
   await must(db.from('categories').delete().eq('slug', RUN).select('id'))
   await must(db.from('staff_permissions').delete().like('email', `${RUN}-%`).select('id'))
@@ -166,6 +183,66 @@ test('chosen products, their order and badge, then a category, reach the homepag
   await visitShop(shop)
   await expect(cards).toHaveCount(2)
   await expect(cards.nth(0)).toContainText(items[0].name)
+})
+
+test('chosen deals reach the homepage above the products, and leave it when they end or are switched off', async ({ page }) => {
+  const publishDeals = async () => {
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/api/admin/homepage'))
+    await page.getByRole('button', { name: 'Publish deals' }).click()
+    expect((await saved).status()).toBe(200)
+  }
+  await signIn(page, 'manager')
+  await page.goto('/admin/design/homepage')
+  const editor = page.locator('#deals')
+  await expect(editor.getByText('The deals section is switched off.')).toBeVisible()
+  await editor.getByRole('radio', { name: 'Deals I choose' }).check()
+  await editor.getByPlaceholder('Search deals').fill(RUN)
+  for (const d of deals) await editor.getByRole('checkbox', { name: new RegExp(d.name) }).check()
+  await editor.getByRole('button', { name: `Move ${deals[1].name} up` }).click()
+  await expect(editor.getByText('Ended: customers do not see it here')).toBeVisible()
+  await expect(editor.getByText('Its items are sold out: customers do not see it here')).toBeVisible()
+  await expect(editor.getByText('Customers will see 2 deals')).toBeVisible()
+  await noOverflow(page)
+  await publishDeals()
+
+  const shop = await page.context().newPage()
+  await visitShop(shop)
+  const row = shop.getByRole('region', { name: /deal today/i })
+  const cards = row.locator('a[href^="/order/deal/"]')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.nth(0)).toContainText(deals[1].name)
+  await expect(cards.nth(0)).toContainText('NEW')
+  await expect(cards.nth(1)).toContainText('2 x Test main')
+  await expect(cards.nth(1)).toContainText('£12.34')
+  // Directly before the products.
+  expect(await row.evaluate((el) => el.nextElementSibling?.getAttribute('aria-labelledby'))).toBe('home-products')
+  await noOverflow(shop)
+
+  // The deal's own page has the same price.
+  await cards.nth(1).click()
+  await expect(shop).toHaveURL(new RegExp(`/order/deal/${deals[0].id}`))
+  await expect(shop.getByRole('heading', { name: deals[0].name }).first()).toBeVisible()
+  await expect(shop.getByText('£12.34 deal')).toBeVisible()
+
+  // A deal that ends while its page is cached is taken off without anyone saving anything.
+  const ends = Date.now() + 8_000
+  await must(db.from('deals').update({ available_until: new Date(ends).toISOString() }).eq('id', deals[0].id).select('id'))
+  await editor.getByRole('radio', { name: 'Whole deal categories' }).check()
+  await editor.getByRole('button', { name: new RegExp(`${RUN} \\(2\\)`) }).click()
+  await publishDeals()
+  await visitShop(shop)
+  await expect(cards).toHaveCount(2)
+  await expect.poll(() => Date.now(), { timeout: 15_000 }).toBeGreaterThan(ends)
+  await shop.reload()
+  await expect(cards).toHaveCount(1)
+  await expect(cards.first()).toContainText(deals[1].name)
+
+  // Switched off: no gap is left.
+  await editor.getByRole('radio', { name: 'No deals' }).check()
+  await publishDeals()
+  await visitShop(shop)
+  await expect(shop.getByRole('region', { name: /stop ordering/i })).toBeVisible()
+  await expect(row).toHaveCount(0)
 })
 
 test('staff without the permission get neither the page, the preview nor the API', async ({ page }) => {
