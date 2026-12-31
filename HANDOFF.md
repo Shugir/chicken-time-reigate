@@ -1,7 +1,7 @@
 STATUS: IN PROGRESS
 
 ## Only staff can change menu photos and the logo (2026-12-31), live database updated, commit NOT pushed
-- The owner applied `20270115000000_storage_staff_writes.sql` to the live database on 2026-12-31. No site code changed. The live policies were not read back, so any extra ones added in the dashboard would still be there.
+- The owner applied `20270115000000_storage_staff_writes.sql` to the live database on 2026-12-31. No site code changed. The live policies were read back the same day: only the two public view rules and the two logo rules exist.
 - Before: any signed-in user, customers included, could add or replace files in `menu-images` and `brand`, and delete menu photos. Shown on the local stack.
 - `menu-images`: no login can write directly. Every menu, deal and category photo already goes through `/api/admin/menu/upload`, which checks Menu Manager or Deals and uses the service role.
 - `brand`: the logo still uploads from the browser in Store Settings, so its policies now need an owner or the `StoreSettings` permission, and allow only the file `logos/logo`. Campaign pictures go through the server. Anyone can still view both buckets.
