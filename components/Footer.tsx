@@ -13,6 +13,7 @@ import { groupHours, type BusinessHours } from '@/lib/store-status'
 import { brandLogo, DEFAULT_BRAND_WORDMARK } from '@/lib/brand-logo'
 import { useBrandLogo } from '@/lib/use-brand-logo'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
+import { COMPANY_DISCLOSURE } from '@/lib/company'
 
 const QUICK_LINKS = [
   { label: 'Home',     href: '/' },
@@ -125,6 +126,7 @@ export function Footer() {
             )}
           </div>
         </div>
+        <p className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-40 sm:pb-24 text-center text-xs leading-relaxed text-white/60 sm:text-left">{COMPANY_DISCLOSURE}</p>
       </div>
     </footer>
   )

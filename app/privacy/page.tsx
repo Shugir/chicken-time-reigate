@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { loadSeoContext, pageMetadata } from '@/lib/seo/page-seo'
+import { COMPANY_DISCLOSURE } from '@/lib/company'
 
 export async function generateMetadata(): Promise<Metadata> {
   const context = await loadSeoContext()
@@ -44,6 +45,7 @@ export default async function PrivacyPage() {
               in Reigate{context.settings.street_address ? ` from ${context.settings.street_address}` : ''}.
               We are the controller of the personal data described here.
             </p>
+            <p className="mt-3">{COMPANY_DISCLOSURE}</p>
           </section>
 
           <section>

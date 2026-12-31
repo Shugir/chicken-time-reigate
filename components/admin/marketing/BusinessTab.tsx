@@ -71,7 +71,7 @@ export function BusinessTab({
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Trading name" hint="Optional. Shown as legalName in structured data.">
-            <input className={inputClass} value={form.legal_name} onChange={(e) => set('legal_name')(e.target.value)} placeholder="New Chicken Time Ltd" />
+            <input className={inputClass} value={form.legal_name} onChange={(e) => set('legal_name')(e.target.value)} placeholder="CHICKEN TIME LTD" />
           </Field>
           <Field label="Street address">
             <input className={inputClass} value={form.street_address} onChange={(e) => set('street_address')(e.target.value)} placeholder={storeAddress ?? 'High Street'} />
