@@ -1,14 +1,16 @@
 STATUS: IN PROGRESS
 
-## The shop is called New Chicken Time (2026-12-31), committed locally, not pushed
+## The shop opened in 2018 (2026-12-31), committed locally, not pushed
+- The footer and the About description said 2019; the owner confirmed 2018. tsc 0, eslint 0, vitest 3358/3358 (without `.claude`), next build 0.
+
+## The shop is called New Chicken Time (2026-12-31), pushed
 - "Chicken Time" and "Chicken Time Reigate" are now "New Chicken Time" in pages, page titles, structured data, the Google feeds, emails, printed slips, reports, share captions and the customer app's name. CT Admin, CT Kitchen and CT Driver keep their names.
 - The home page title is "New Chicken Time | Fried Chicken Delivery in Reigate", so the town stays in search results.
 - Not changed: the logo images and food photos still say "Chicken Time" (needs new artwork from the owner), and anything saved in the live admin (Marketing, email sender name).
 - Checks: tsc 0, eslint 0, vitest 3358/3358 (without `.claude`), next build 0. Playwright `epson-printer`, `pwa`, `app-separation` and `marketing-consent` pass at 1440, 768 and 375. `marketing-consent` needs the server started with `UNSUBSCRIBE_SECRET=local-e2e-only`.
 - Three older tests fail and do not depend on the name: `/terms` has no head metadata, `/about` has no shop name in its title, and the "invalid social link" test never leaves the field, which is when the error shows.
-- The site says both "since 2018" (About heading and story) and "since 2019" (footer and About description). Ask the owner which is right.
 
-## Only newchickentime.com in the repo (2026-12-31), committed locally, not pushed
+## Only newchickentime.com in the repo (2026-12-31), pushed
 - The shop is "New Chicken Time" at https://newchickentime.com. The matching .co.uk without "new" belongs to someone else: never use it, not even as test data.
 - 62 mentions in 14 test files changed. No site code changed. tsc 0, eslint 0, vitest 3358/3358 (without `.claude`).
 

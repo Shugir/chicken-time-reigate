@@ -61,7 +61,7 @@ export function Footer() {
             <Image src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)} alt="New Chicken Time" width={960} height={200} className="w-full max-w-[280px] h-auto" unoptimized={!!logoUrl} />
           </Link>
           <p className="text-sm text-white/60 leading-relaxed max-w-[220px]">
-            Fresh, crispy chicken made to order. Proudly serving Reigate since 2019.
+            Fresh, crispy chicken made to order. Proudly serving Reigate since 2018.
           </p>
           {address && <p className="text-xs text-white/40">📍 {address}</p>}
           {phone && <p className="text-xs text-white/40">📞 {phone}</p>}

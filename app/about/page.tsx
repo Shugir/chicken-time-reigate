@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
       path: '/about',
       title: 'About Us',
       description:
-        'New Chicken Time has been frying fresh, crispy chicken for Reigate since 2019. Made to order, never reheated.',
+        'New Chicken Time has been frying fresh, crispy chicken for Reigate since 2018. Made to order, never reheated.',
       image: context.settings.default_og_image_url,
     },
     context,
