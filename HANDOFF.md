@@ -1,7 +1,7 @@
 STATUS: IN PROGRESS
 
-## Only staff can change menu photos and the logo (2026-12-31), committed, NOT pushed
-- **The owner must run** `npx supabase db push --linked` for `20270115000000_storage_staff_writes.sql` (the same command also applies `20270114000000`). No site code changed, so it can run before or after the push. Applied to the local database only; the live policies were not looked at.
+## Only staff can change menu photos and the logo (2026-12-31), live database updated, commit NOT pushed
+- The owner applied `20270115000000_storage_staff_writes.sql` to the live database on 2026-12-31. No site code changed. The live policies were not read back, so any extra ones added in the dashboard would still be there.
 - Before: any signed-in user, customers included, could add or replace files in `menu-images` and `brand`, and delete menu photos. Shown on the local stack.
 - `menu-images`: no login can write directly. Every menu, deal and category photo already goes through `/api/admin/menu/upload`, which checks Menu Manager or Deals and uses the service role.
 - `brand`: the logo still uploads from the browser in Store Settings, so its policies now need an owner or the `StoreSettings` permission, and allow only the file `logos/logo`. Campaign pictures go through the server. Anyone can still view both buckets.
@@ -10,7 +10,7 @@ STATUS: IN PROGRESS
 - If `next build` fails with "unclosed alternate group", look for a new empty file in the project root with `{` in its name after a dot. A shell hook makes them.
 
 ## Homepage picture and products from the admin (2026-12-31), committed, NOT pushed
-- **Before pushing:** the owner must run `npx supabase db push --linked` for `20270114000000_homepage_settings.sql`. It adds the `homepage_settings` table and the public `site-images` storage bucket. Applied to the local database only.
+- `20270114000000_homepage_settings.sql` is on the live database (it was no longer waiting on 2026-12-31). It adds the `homepage_settings` table and the public `site-images` storage bucket.
 - New sidebar group "11 Design Page" > "HomePage" at `/admin/design/homepage`. Permission `DesignPage`: Owner, Admin and Manager always have it, and User Control can give it to other staff. The page, its APIs and `/preview/home` all check it on the server.
 - Main picture: JPG, PNG or WebP, at least 1920 x 1016 pixels, with at least a quarter of it showing in every view (about twice as wide as tall at most). The size comes from the hero box, the full width by the screen height less the 64px header (`lib/homepage/hero.ts`). An upload is only a preview until Publish. The default picture is 1774 x 887, so it would fail its own check; it is built in and not checked.
 - Products row: the cards were invented samples and are now real menu items (`lib/homepage/products.ts`): products in a chosen order, whole categories, or automatic. Sold-out, hidden and deleted products are left out. When nothing chosen can be ordered the automatic mix is used.
