@@ -63,7 +63,7 @@ export interface RefundReceiptData {
   issuedBy: string
 }
 
-export const STORE_NAME = 'Chicken Time Reigate'
+export const STORE_NAME = 'New Chicken Time'
 const pence = (gbp: number | string) => Math.round(Number(gbp) * 100)
 export const shortRef = (order: { id: string; short_ref?: string | null }) =>
   `#${(order.short_ref ?? order.id.slice(-6)).toUpperCase()}`

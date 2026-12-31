@@ -8,14 +8,14 @@ const LOGO = 'https://abc.supabase.co/storage/v1/object/public/brand/logos/logo?
 const V = brandLogoVersion(LOGO)
 
 const EXPECTED: Record<PwaAppKey, { name: string; id: string; start_url: string; scope: string; path: string }> = {
-  customer: { name: 'Chicken Time', id: '/?app=customer', start_url: '/deals?source=pwa', scope: '/', path: '/manifest.webmanifest' },
+  customer: { name: 'New Chicken Time', id: '/?app=customer', start_url: '/deals?source=pwa', scope: '/', path: '/manifest.webmanifest' },
   admin: { name: 'CT Admin', id: '/admin', start_url: '/admin?source=pwa', scope: '/admin', path: '/admin/manifest.webmanifest' },
   kitchen: { name: 'CT Kitchen', id: '/ops', start_url: '/ops?source=pwa', scope: '/ops', path: '/ops/manifest.webmanifest' },
   driver: { name: 'CT Driver', id: '/driver', start_url: '/driver?source=pwa', scope: '/driver', path: '/driver/manifest.webmanifest' },
 }
 
 describe.each(Object.entries(EXPECTED))('%s manifest', (key, want) => {
-  const m = buildManifest(key as PwaAppKey, LOGO, 'Chicken Time Reigate')
+  const m = buildManifest(key as PwaAppKey, LOGO, 'New Chicken Time')
 
   it('has its own id, scope, start_url and name', () => {
     expect(m).toMatchObject({ id: want.id, start_url: want.start_url, scope: want.scope, name: want.name, display: 'standalone' })

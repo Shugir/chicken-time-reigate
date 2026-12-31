@@ -216,7 +216,7 @@ export function SocialTrackingForm({ initial, studio }: {
             hint="Pre-filled in the customer’s chat. They can edit it before sending."
             counter={<Counter value={draft.whatsapp_message} max={500} />}>
             <textarea {...bind('whatsapp_message', true)} rows={3} className={`${inputClass} resize-y`}
-              placeholder="Hi Chicken Time, I'd like to ask about…" onChange={(e) => edit('whatsapp_message', e.target.value)} />
+              placeholder="Hi New Chicken Time, I'd like to ask about…" onChange={(e) => edit('whatsapp_message', e.target.value)} />
           </Field>
 
           <ControlRow id="wa-floating" title="Floating chat button"
@@ -274,9 +274,9 @@ export function SocialTrackingForm({ initial, studio }: {
           ) : (
             <div id="share-fields" className="grid gap-6 lg:grid-cols-2">
               <div className="space-y-5 min-w-0">
-                <Field id="og_title" label="Share title" error={errors.og_title} hint="Defaults to Chicken Time Reigate."
+                <Field id="og_title" label="Share title" error={errors.og_title} hint="Defaults to New Chicken Time."
                   counter={<Counter value={draft.og_title} max={90} />}>
-                  <input {...bind('og_title', true)} className={inputClass} placeholder="Chicken Time Reigate"
+                  <input {...bind('og_title', true)} className={inputClass} placeholder="New Chicken Time"
                     onChange={(e) => edit('og_title', e.target.value)} />
                 </Field>
                 <Field id="og_description" label="Share description" error={errors.og_description}

@@ -17,8 +17,8 @@ export interface EmailOrderData {
 
 // Absolute so Gmail and other clients can load the logo and follow the link.
 const SITE = 'https://newchickentime.com'
-const FROM = 'Chicken Time <orders@newchickentime.com>'
-const SUBJECT = 'Order Confirmed – Chicken Time Reigate'
+const FROM = 'New Chicken Time <orders@newchickentime.com>'
+const SUBJECT = 'Order Confirmed – New Chicken Time'
 
 /** Contact-form submissions go straight to the owner's inbox, not through IONOS forwarding. */
 export const CONTACT_INBOX = 'newchickentime@gmail.com'
@@ -116,7 +116,7 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
 
       <tr><td style="background:#111;padding:24px 32px;text-align:center;">
-        <img src="${escapeHtml(emailLogoUrl(logoUrl))}" width="120" alt="Chicken Time Reigate" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
+        <img src="${escapeHtml(emailLogoUrl(logoUrl))}" width="120" alt="New Chicken Time" style="display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
       </td></tr>
 
       <tr><td style="background:#dc2626;padding:22px 32px;text-align:center;">
@@ -145,7 +145,7 @@ export function buildOrderConfirmedHtml(order: EmailOrderData, phone: string | n
       </td></tr>
 
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 32px;text-align:center;">
-        <p style="margin:0;font-size:12px;color:#9ca3af;">Chicken Time &middot; Reigate &middot; Surrey</p>
+        <p style="margin:0;font-size:12px;color:#9ca3af;">New Chicken Time &middot; Reigate &middot; Surrey</p>
         <p style="margin:3px 0 0;font-size:12px;color:#9ca3af;">newchickentime.com</p>
         ${vatFooter}
       </td></tr>
@@ -167,7 +167,7 @@ export function buildOrderConfirmedText(order: EmailOrderData, phone: string | n
   const vatInfo = vatBreakdownGbp(vat, order.total_amount)
 
   return [
-    'ORDER CONFIRMED - CHICKEN TIME REIGATE', '',
+    'ORDER CONFIRMED - NEW CHICKEN TIME', '',
     `Hi ${order.customer_name ?? 'Valued Customer'},`, '',
     progressLine(r), '',
     `Track your order: ${trackingUrl(order.id)}`, '',
@@ -185,7 +185,7 @@ export function buildOrderConfirmedText(order: EmailOrderData, phone: string | n
     ...(vatInfo ? [row(vatInfo.label, penceToGbp(vatInfo.vatPence))] : []),
     rule, '',
     `Questions? ${phone?.trim() ? `Call ${phone.trim()} or reply to this email.` : 'Reply to this email.'}`, '',
-    'Chicken Time, Reigate, Surrey', 'newchickentime.com',
+    'New Chicken Time, Reigate, Surrey', 'newchickentime.com',
     ...(vatInfo?.numberLine ? [vatInfo.numberLine] : []),
   ].join('\n')
 }
@@ -295,11 +295,11 @@ export function buildStaffAddedHtml(m: StaffAddedMessage): string {
   const portal = `${SITE}${m.portalPath}`
   const signIn = `${SITE}/sign-in`
   return `<p>Hi ${escapeHtml(m.name?.trim() || 'there')},</p>
-<p>You have been added as staff (<strong>${escapeHtml(m.roleLabel)}</strong>) at Chicken Time Reigate.</p>
+<p>You have been added as staff (<strong>${escapeHtml(m.roleLabel)}</strong>) at New Chicken Time.</p>
 <p>Open the ${escapeHtml(m.portalLabel)}: <a href="${portal}">${portal}</a></p>
 <p>Sign in at <a href="${signIn}">${signIn}</a> with your existing email and password. Forgotten it? Use Forgot Password: <a href="${SITE}/forgot-password">${SITE}/forgot-password</a></p>
 <p>Your customer account and past orders are unchanged.</p>
-<hr><p style="color:#9ca3af;font-size:12px;">Chicken Time &middot; Reigate &middot; Surrey</p>`
+<hr><p style="color:#9ca3af;font-size:12px;">New Chicken Time &middot; Reigate &middot; Surrey</p>`
 }
 
 /** Sent when an existing customer account is promoted to staff. */
@@ -308,7 +308,7 @@ export async function sendStaffAddedEmail(to: string, m: StaffAddedMessage): Pro
     from:    FROM,
     replyTo: 'contact@newchickentime.com',
     to:      [to],
-    subject: 'You have been added as staff – Chicken Time Reigate',
+    subject: 'You have been added as staff – New Chicken Time',
     html:    buildStaffAddedHtml(m),
   })
 }
@@ -336,13 +336,13 @@ export interface EmailVoucher {
 
 const WELCOME = {
   heading: 'Your welcome voucher',
-  intro: 'Thanks for joining Chicken Time. Here is a voucher for your first order. It is saved in your account too.',
-  why: 'You received this because you created a Chicken Time account.',
+  intro: 'Thanks for joining New Chicken Time. Here is a voucher for your first order. It is saved in your account too.',
+  why: 'You received this because you created a New Chicken Time account.',
 }
 const GIFT = {
   heading: 'A voucher for you',
-  intro: 'Here is a voucher from Chicken Time. It is saved in your account too.',
-  why: 'You received this because you have a Chicken Time account.',
+  intro: 'Here is a voucher from New Chicken Time. It is saved in your account too.',
+  why: 'You received this because you have a New Chicken Time account.',
 }
 
 export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null, copy: typeof WELCOME, unsubscribeUrl: string): string {
@@ -381,7 +381,7 @@ export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null, copy: 
         <p style="margin:0;font-size:13px;color:#6b7280;line-height:1.6;">${terms}</p>
       </td></tr>
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 32px;text-align:center;">
-        <p style="margin:0;font-size:12px;color:#6b7280;">Chicken Time &middot; Reigate &middot; Surrey</p>
+        <p style="margin:0;font-size:12px;color:#6b7280;">New Chicken Time &middot; Reigate &middot; Surrey</p>
         <p style="margin:6px 0 0;font-size:12px;color:#6b7280;line-height:1.6;">${copy.why} <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe from voucher emails</a></p>
       </td></tr>
     </table>
@@ -395,7 +395,7 @@ export function buildVoucherHtml(v: EmailVoucher, logoUrl: string | null, copy: 
 export async function sendWelcomeVoucherEmail(to: string, voucher: EmailVoucher): Promise<SendOutcome> {
   const basics = await getStoreBasics()
   return sendPromotion('welcome voucher', { email: to, userId: voucher.userId }, voucher.expiresAt,
-    `${voucher.title} – your Chicken Time welcome voucher`,
+    `${voucher.title} – your New Chicken Time welcome voucher`,
     (unsubscribeUrl) => buildVoucherHtml(voucher, basics.logo_url, WELCOME, unsubscribeUrl))
 }
 
@@ -403,7 +403,7 @@ export async function sendWelcomeVoucherEmail(to: string, voucher: EmailVoucher)
 export async function sendVoucherEmail(to: string, voucher: EmailVoucher, idempotencyKey: string): Promise<SendOutcome> {
   const basics = await getStoreBasics()
   return sendPromotion('voucher', { email: to, userId: voucher.userId }, voucher.expiresAt,
-    `${voucher.title} – a voucher from Chicken Time`,
+    `${voucher.title} – a voucher from New Chicken Time`,
     (unsubscribeUrl) => buildVoucherHtml(voucher, basics.logo_url, GIFT, unsubscribeUrl), idempotencyKey)
 }
 
@@ -412,6 +412,6 @@ export async function sendBookletEmail(to: string, booklet: EmailBooklet & { use
   const basics = await getStoreBasics()
   const lastDay = booklet.strips.map((s) => s.expiresAt).reduce((a, b) => (Date.parse(a) > Date.parse(b) ? a : b))
   return sendPromotion('voucher booklet', { email: to, userId: booklet.userId }, lastDay,
-    `${booklet.cover.title} – vouchers from Chicken Time`,
+    `${booklet.cover.title} – vouchers from New Chicken Time`,
     (unsubscribeUrl) => buildBookletHtml(booklet, emailLogoUrl(basics.logo_url), unsubscribeUrl), idempotencyKey)
 }

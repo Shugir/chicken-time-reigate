@@ -311,7 +311,7 @@ export default function ContactPageClient({ faq = [], socials = [] }: { faq?: Fa
             <div className="relative z-10 w-full bg-gradient-to-t from-brand-dark/90 to-transparent p-5">
               {storeAddress && <p className="text-xs font-bold">{storeAddress}</p>}
               <a
-                href={`https://maps.google.com/?q=${encodeURIComponent(storeAddress ?? 'Chicken Time Reigate')}`}
+                href={`https://maps.google.com/?q=${encodeURIComponent(storeAddress ?? 'New Chicken Time, Reigate')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs font-semibold hover:underline mt-0.5 inline-block"

@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
       path: '/privacy',
       title: 'Privacy Policy',
       description:
-        'How Chicken Time Reigate collects, uses and protects your personal data when you order online or create an account.',
+        'How New Chicken Time collects, uses and protects your personal data when you order online or create an account.',
       image: context.settings.default_og_image_url,
     },
     context,
@@ -40,7 +40,7 @@ export default async function PrivacyPage() {
           <section>
             <h2 className="font-heading font-bold text-xl text-brand-dark mb-3">Who we are</h2>
             <p>
-              Chicken Time Reigate operates this website and takes orders for delivery and collection
+              New Chicken Time operates this website and takes orders for delivery and collection
               in Reigate{context.settings.street_address ? ` from ${context.settings.street_address}` : ''}.
               We are the controller of the personal data described here.
             </p>

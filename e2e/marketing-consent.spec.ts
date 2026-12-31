@@ -8,7 +8,7 @@ import { createUnsubscribeToken } from '../lib/marketing/unsubscribe-token'
  */
 
 const token = (userId: string, ms = 86_400_000) => createUnsubscribeToken(userId, new Date(Date.now() + ms))
-const CONSENT = 'Send me exclusive Chicken Time voucher codes and savings booklets by email (unsubscribe anytime).'
+const CONSENT = 'Send me exclusive New Chicken Time voucher codes and savings booklets by email (unsubscribe anytime).'
 const theSwitch = (page: Page) => page.getByRole('switch', { name: 'Voucher emails' })
 
 async function shot(page: Page, name: string) {

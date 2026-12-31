@@ -10,7 +10,7 @@ export const MAX_SLOTS = 4
 
 /** Header colours. Each carries white text. */
 export const BOOKLET_THEMES = [
-  { id: 'brand_red', label: 'Chicken Time red', color: '#C60025' },
+  { id: 'brand_red', label: 'New Chicken Time red', color: '#C60025' },
   { id: 'charcoal', label: 'Charcoal', color: '#231F1F' },
   { id: 'forest', label: 'Festive green', color: '#14532D' },
 ] as const

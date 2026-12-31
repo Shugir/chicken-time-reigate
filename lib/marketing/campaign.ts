@@ -79,12 +79,12 @@ export interface CaptionInput {
 }
 
 const CAPTIONS: Record<CampaignPlatform, (label: string) => string> = {
-  facebook:  (l) => `Fancy some proper crispy chicken? Check out ${l} at Chicken Time Reigate and order for collection or delivery.`,
-  instagram: (l) => `Fresh, crispy and made to order. Check out ${l} at Chicken Time Reigate. #ChickenTimeReigate #Reigate #FriedChicken`,
-  tiktok:    (l) => `Crunch time in Reigate. Check out ${l} at Chicken Time. #ChickenTimeReigate #Reigate #FoodTok`,
-  x:         (l) => `Hungry? Check out ${l} at Chicken Time Reigate.`,
-  youtube:   (l) => `Check out ${l} at Chicken Time Reigate: fresh, crispy chicken in Reigate.`,
-  whatsapp:  (l) => `Hi! Check out ${l} at Chicken Time Reigate.`,
+  facebook:  (l) => `Fancy some proper crispy chicken? Check out ${l} at New Chicken Time and order for collection or delivery.`,
+  instagram: (l) => `Fresh, crispy and made to order. Check out ${l} at New Chicken Time. #NewChickenTime #Reigate #FriedChicken`,
+  tiktok:    (l) => `Crunch time in Reigate. Check out ${l} at New Chicken Time. #NewChickenTime #Reigate #FoodTok`,
+  x:         (l) => `Hungry? Check out ${l} at New Chicken Time.`,
+  youtube:   (l) => `Check out ${l} at New Chicken Time: fresh, crispy chicken in Reigate.`,
+  whatsapp:  (l) => `Hi! Check out ${l} at New Chicken Time.`,
 }
 
 /** Short starter caption for the platform, always ending with the link. */

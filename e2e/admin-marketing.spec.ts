@@ -69,7 +69,7 @@ test.describe('Admin Marketing panel', () => {
   test('editing a meta title updates the snippet preview and Discard resets it', async ({ page }) => {
     const title = page.locator('#seo_home_title')
     const before = await title.inputValue()
-    await title.fill('E2E preview title for Chicken Time Reigate')
+    await title.fill('E2E preview title for New Chicken Time')
     await expect(page.getByRole('figure', { name: /google search result preview/i }).first()).toContainText('E2E preview title')
     await expect(page.getByText(/unsaved changes: 1 setting/i)).toBeVisible()
     await page.getByRole('button', { name: /discard/i }).click()
@@ -126,7 +126,7 @@ test.describe('Admin Marketing panel', () => {
     await page.getByRole('tab', { name: /seo overrides/i }).click()
 
     const marker = `E2E override ${Date.now()}`
-    const titleInput = page.locator('input[placeholder="Chicken Time Reigate | Fried Chicken Delivery"]').first()
+    const titleInput = page.locator('input[placeholder="New Chicken Time | Fried Chicken Delivery in Reigate"]').first()
     await titleInput.fill(marker)
     await page.getByRole('button', { name: /save overrides/i }).click()
 
@@ -134,11 +134,11 @@ test.describe('Admin Marketing panel', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByRole('tab', { name: /seo overrides/i }).click()
-    await expect(page.locator('input[placeholder="Chicken Time Reigate | Fried Chicken Delivery"]').first())
+    await expect(page.locator('input[placeholder="New Chicken Time | Fried Chicken Delivery in Reigate"]').first())
       .toHaveValue(marker)
 
     // Clean up so the database is left as it was found.
-    await page.locator('input[placeholder="Chicken Time Reigate | Fried Chicken Delivery"]').first().fill('')
+    await page.locator('input[placeholder="New Chicken Time | Fried Chicken Delivery in Reigate"]').first().fill('')
     await page.getByRole('button', { name: /save overrides/i }).click()
     await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible({ timeout: 20_000 })
   })

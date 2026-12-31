@@ -14,7 +14,7 @@ export interface EmailBooklet { name: string | null; cover: BookletCover; strips
  */
 export const emailLogoBox = (src: string) => `<div style="position:relative;display:inline-block;overflow:hidden;padding:12px 16px;background:#111111;border-radius:12px;print-color-adjust:exact;-webkit-print-color-adjust:exact;">
           <svg aria-hidden="true" width="100%" height="100%" style="position:absolute;top:0;left:0;"><rect width="100%" height="100%" fill="#111111"/></svg>
-          <img src="${escapeHtml(src)}" width="120" alt="Chicken Time Reigate" style="position:relative;display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
+          <img src="${escapeHtml(src)}" width="120" alt="New Chicken Time" style="position:relative;display:block;margin:0 auto;width:120px;max-width:120px;height:auto;border:0;">
         </div>`
 
 export function buildBookletHtml({ name, cover, strips }: EmailBooklet, logoSrc: string, unsubscribeUrl: string): string {
@@ -55,13 +55,13 @@ export function buildBookletHtml({ name, cover, strips }: EmailBooklet, logoSrc:
       </td></tr>
       <tr><td style="padding:26px 20px 10px;">
         <p style="margin:0 0 6px;font-size:16px;color:#111827;">Hi ${escapeHtml(name?.trim() || 'there')},</p>
-        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">Here are your vouchers from Chicken Time. They are saved in your account too. Sign in to the account this email was sent to when you order.</p>
+        <p style="margin:0 0 22px;font-size:14px;color:#4b5563;line-height:1.7;">Here are your vouchers from New Chicken Time. They are saved in your account too. Sign in to the account this email was sent to when you order.</p>
 ${strips.map(card).join('')}
         <p style="margin:0 0 16px;font-size:12px;color:#6b7280;line-height:1.6;">${escapeHtml(cover.footer_terms ?? STANDARD_TERMS)}</p>
       </td></tr>
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 24px;text-align:center;">
-        <p style="margin:0;font-size:12px;color:#6b7280;">Chicken Time &middot; Reigate &middot; Surrey</p>
-        <p style="margin:6px 0 0;font-size:12px;color:#6b7280;line-height:1.6;">You received this because you have a Chicken Time account. <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe from voucher emails</a></p>
+        <p style="margin:0;font-size:12px;color:#6b7280;">New Chicken Time &middot; Reigate &middot; Surrey</p>
+        <p style="margin:6px 0 0;font-size:12px;color:#6b7280;line-height:1.6;">You received this because you have a New Chicken Time account. <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe from voucher emails</a></p>
       </td></tr>
     </table>
   </td></tr>

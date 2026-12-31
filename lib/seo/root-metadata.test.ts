@@ -9,10 +9,10 @@ const SITE = 'https://newchickentime.com'
 describe('buildRootMetadata', () => {
   it('blank settings produce exactly the old static metadata', () => {
     expect(buildRootMetadata(settings(), SITE)).toEqual({
-      title: 'Chicken Time Reigate',
+      title: 'New Chicken Time',
       description: 'Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks.',
     })
-    expect(ROOT_TITLE).toBe('Chicken Time Reigate')
+    expect(ROOT_TITLE).toBe('New Chicken Time')
     expect(ROOT_DESCRIPTION).toBe('Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks.')
   })
 

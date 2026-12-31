@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
     {
       path: '/deals',
       title: 'Deals & Bundles in Reigate',
-      description: 'Meal deals, family buckets and bundles from Chicken Time Reigate. Order online for delivery or collection.',
+      description: 'Meal deals, family buckets and bundles from New Chicken Time. Order online for delivery or collection.',
     },
     await loadSeoContext(),
   )

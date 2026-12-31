@@ -7,7 +7,7 @@ function row(over: Partial<StoreSettingsRow> = {}): StoreSettingsRow {
   return {
     id: 1, is_open: true, is_accepting_orders: true, prep_time_minutes: 25, logo_url: null,
     contact_email: 'contact@newchickentime.com', contact_phone: null, store_address: null,
-    business_hours: DEFAULT_HOURS, holidays: [], email_sender_name: 'Chicken Time',
+    business_hours: DEFAULT_HOURS, holidays: [], email_sender_name: 'New Chicken Time',
     email_sender_address: null, show_vat: false, vat_rate: '20.00',
     maintenance_mode: false, maintenance_message: null, maintenance_eta: null,
     ...over,

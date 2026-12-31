@@ -349,7 +349,7 @@ export default function AccountPage() {
       .footer{margin-top:32px;font-size:11px;color:#999;text-align:center}hr{border:none;border-top:1px solid #ddd;margin:16px 0}
       @media print{.no-print{display:none}}</style></head><body>
       <div class="no-print" style="margin-bottom:20px"><button onclick="window.print()" style="padding:8px 20px;cursor:pointer">Print</button></div>
-      <h1>Chicken Time Reigate</h1>
+      <h1>New Chicken Time</h1>
       ${storeAddress ? `<p style="color:#888;font-size:13px">${escapeHtml(storeAddress)}</p>` : ''}
       <hr>
       <p><strong>Receipt</strong></p>
@@ -366,7 +366,7 @@ export default function AccountPage() {
         ${delivery > 0 ? `<tr><td style="padding:4px 0;color:#555">Delivery</td><td style="text-align:right">£${delivery.toFixed(2)}</td></tr>` : ''}
         <tr class="total"><td style="padding:8px 0;border-top:2px solid #1a1a1a">Total</td><td style="text-align:right;border-top:2px solid #1a1a1a">£${Number(order.total_amount).toFixed(2)}</td></tr>
       </tbody></table>
-      <div class="footer"><p>Thank you for ordering with Chicken Time Reigate!</p><p>newchickentime.com</p></div>
+      <div class="footer"><p>Thank you for ordering with New Chicken Time!</p><p>newchickentime.com</p></div>
     </body></html>`)
     win.document.close()
   }

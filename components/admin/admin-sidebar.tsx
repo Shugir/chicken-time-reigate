@@ -202,10 +202,10 @@ export default function AdminSidebar() {
       <div className="shrink-0 px-5 py-5 border-b border-zinc-800/60">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-brand-red flex items-center justify-center shrink-0 shadow-lg shadow-red-900/40">
-            <Image src={brandLogo(logoUrl, DEFAULT_BRAND_MARK)} alt="Chicken Time" width={28} height={28} className="w-7 h-7 object-contain" unoptimized={!!logoUrl} />
+            <Image src={brandLogo(logoUrl, DEFAULT_BRAND_MARK)} alt="New Chicken Time" width={28} height={28} className="w-7 h-7 object-contain" unoptimized={!!logoUrl} />
           </div>
           <div>
-            <p className="text-sm font-bold text-white leading-tight">Chicken Time</p>
+            <p className="text-sm font-bold text-white leading-tight">New Chicken Time</p>
             <p className="text-[10px] text-zinc-500 leading-tight mt-0.5">Admin Console</p>
           </div>
         </div>

@@ -8,7 +8,7 @@ import { GSC_TOKEN_PATTERN, type MarketingSettings } from '@/lib/marketing-setti
 import { absoluteUrl } from './site-config'
 import { brandIcons, customBrandLogo } from '@/lib/brand-logo'
 
-export const ROOT_TITLE = 'Chicken Time Reigate'
+export const ROOT_TITLE = 'New Chicken Time'
 export const ROOT_DESCRIPTION = 'Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks.'
 
 const blank = (v: string | null) => v?.trim() || null

@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
       path: '/order',
       title: 'Order Fried Chicken Online',
       description:
-        'Browse the full Chicken Time Reigate menu: fried chicken, burgers, wings, wraps, sides and drinks. Order online for delivery or collection.',
+        'Browse the full New Chicken Time menu: fried chicken, burgers, wings, wraps, sides and drinks. Order online for delivery or collection.',
       image: context.settings.default_og_image_url,
     },
     context,
@@ -48,7 +48,7 @@ export default async function OrderPage() {
 
   const menu = buildMenuSchema({
     siteUrl: context.siteUrl,
-    name: 'Chicken Time Reigate Menu',
+    name: 'New Chicken Time Menu',
     items: ((data ?? []) as MenuRow[]).map((r) => boostMenuRow(r, booster, now)).map((row) => ({
       name: row.name,
       price: Number(row.price),

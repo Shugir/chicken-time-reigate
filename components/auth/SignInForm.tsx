@@ -97,7 +97,7 @@ export default function SignInForm({ app }: { app: StaffApp | null }) {
         <div className="relative z-10 flex flex-col gap-8">
           <Image
             src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)}
-            alt="Chicken Time"
+            alt="New Chicken Time"
             width={960}
             height={200}
             className="w-full h-auto drop-shadow-2xl"
@@ -125,7 +125,7 @@ export default function SignInForm({ app }: { app: StaffApp | null }) {
           </div>
         </div>
         <div className="relative z-10">
-          <p className="text-white/20 text-xs">© {new Date().getFullYear()} Chicken Time Reigate</p>
+          <p className="text-white/20 text-xs">© {new Date().getFullYear()} New Chicken Time</p>
         </div>
       </div>
 
@@ -148,7 +148,7 @@ export default function SignInForm({ app }: { app: StaffApp | null }) {
 
           <div className="mb-8">
             <h1 className="font-heading font-black text-3xl text-brand-dark dark:text-white">{app ? PWA_APPS[app].name : 'Welcome back'}</h1>
-            <p className="text-gray-500 dark:text-zinc-400 text-sm mt-1.5">{app ? 'Staff sign in' : 'Sign in to your Chicken Time account'}</p>
+            <p className="text-gray-500 dark:text-zinc-400 text-sm mt-1.5">{app ? 'Staff sign in' : 'Sign in to your New Chicken Time account'}</p>
           </div>
 
           {/* Google / Facebook sign-in is off until the providers are configured in Supabase.

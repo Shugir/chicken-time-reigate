@@ -315,7 +315,7 @@ export default function DriverDashboard() {
               <p className="font-black text-white text-base leading-none truncate">
                 {driverName ?? 'Driver'}
               </p>
-              <p className="text-xs text-zinc-500 mt-1 truncate">Chicken Time Reigate</p>
+              <p className="text-xs text-zinc-500 mt-1 truncate">New Chicken Time</p>
             </div>
           </div>
           <button

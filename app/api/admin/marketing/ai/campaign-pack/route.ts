@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const { system, user } = campaignPackPrompt(facts, input, focus)
   const ai = await chatJson(system, user, PACK_MAX_TOKENS, model, DEEPINFRA_IMAGE_TIMEOUT_MS)
   if (!ai.ok) return NextResponse.json({ error: ai.error }, { status: ai.status })
-  const pack = parseCampaignPack(ai.data, input.platforms, focus?.name ?? 'Chicken Time campaign')
+  const pack = parseCampaignPack(ai.data, input.platforms, focus?.name ?? 'New Chicken Time campaign')
   if (!pack) return NextResponse.json({ error: 'The AI reply could not be read. Try again.' }, { status: 502 })
   return NextResponse.json(pack, { headers: { 'Cache-Control': 'no-store' } })
 }

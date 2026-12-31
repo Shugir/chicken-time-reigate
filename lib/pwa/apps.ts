@@ -27,7 +27,7 @@ export interface PwaApp {
 
 export const PWA_APPS: Record<PwaAppKey, PwaApp> = {
   customer: {
-    key: 'customer', name: 'Chicken Time', shortName: 'Chicken Time',
+    key: 'customer', name: 'New Chicken Time', shortName: 'New Chicken Time',
     id: '/?app=customer', startUrl: '/deals?source=pwa', scope: '/',
     manifestPath: '/manifest.webmanifest', badge: null,
     description: 'Order fresh, crispy chicken for delivery or collection.',

@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ dealId: s
       path: `/deals/${dealId}`,
       title: 'Deal & Bundle',
       description:
-        'Build your Chicken Time Reigate deal: choose your chicken, sides and drink, then add it to your order for delivery or collection.',
+        'Build your New Chicken Time deal: choose your chicken, sides and drink, then add it to your order for delivery or collection.',
       image: context.settings.default_og_image_url,
     },
     context,

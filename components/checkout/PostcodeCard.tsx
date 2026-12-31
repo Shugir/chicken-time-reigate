@@ -45,7 +45,7 @@ export function PostcodeCard({
         </h2>
         <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
           <MapPin size={12} aria-hidden="true" />
-          Chicken Time Reigate{storeAddress ? `, ${storeAddress}` : ''}
+          New Chicken Time{storeAddress ? `, ${storeAddress}` : ''}
         </p>
       </section>
     )

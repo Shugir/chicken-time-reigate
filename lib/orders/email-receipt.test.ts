@@ -183,7 +183,7 @@ describe('the two emails', () => {
   it('plain text reads as a receipt', () => {
     const { text } = emails(buildOrderReceipt(mixed, twoVouchers))
     expect(text).toMatchInlineSnapshot(`
-      "ORDER CONFIRMED - CHICKEN TIME REIGATE
+      "ORDER CONFIRMED - NEW CHICKEN TIME
 
       Hi Sam,
 
@@ -214,7 +214,7 @@ describe('the two emails', () => {
 
       Questions? Reply to this email.
 
-      Chicken Time, Reigate, Surrey
+      New Chicken Time, Reigate, Surrey
       newchickentime.com"
     `)
   })

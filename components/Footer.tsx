@@ -58,7 +58,7 @@ export function Footer() {
         {/* Brand */}
         <div className="space-y-4">
           <Link href="/" className="flex items-center">
-            <Image src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)} alt="Chicken Time Reigate" width={960} height={200} className="w-full max-w-[280px] h-auto" unoptimized={!!logoUrl} />
+            <Image src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)} alt="New Chicken Time" width={960} height={200} className="w-full max-w-[280px] h-auto" unoptimized={!!logoUrl} />
           </Link>
           <p className="text-sm text-white/60 leading-relaxed max-w-[220px]">
             Fresh, crispy chicken made to order. Proudly serving Reigate since 2019.
@@ -107,13 +107,13 @@ export function Footer() {
 
       <div className="border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/35">
-          <p suppressHydrationWarning>© {new Date().getFullYear()} Chicken Time Reigate. All rights reserved.</p>
+          <p suppressHydrationWarning>© {new Date().getFullYear()} New Chicken Time. All rights reserved.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-5">
             <Link href="/privacy"   className="hover:text-white/60 transition-colors">Privacy</Link>
             <Link href="/terms"     className="hover:text-white/60 transition-colors">Terms</Link>
             <Link href="/refund-policy" className="hover:text-white/60 transition-colors">Refund Policy</Link>
             <Link href="/allergens" className="hover:text-white/60 transition-colors">Allergens</Link>
-            <InstallAppControl appName="Chicken Time" variant="link" />
+            <InstallAppControl appName="New Chicken Time" variant="link" />
             {hasTracking && (
               <button
                 type="button"

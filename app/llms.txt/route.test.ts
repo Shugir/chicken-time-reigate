@@ -10,7 +10,7 @@ vi.mock('@/lib/marketing-settings-server', () => ({
 }))
 
 const input: LlmsInput = {
-  siteUrl: 'https://newchickentime.com', name: 'Chicken Time Reigate', summary: 'Fried chicken in Reigate.',
+  siteUrl: 'https://newchickentime.com', name: 'New Chicken Time', summary: 'Fried chicken in Reigate.',
   address: null, phone: null, email: null, hours: null, serviceAreas: ['Reigate'], priceRange: '££',
   cuisines: ['Fried Chicken'], categories: [], deals: [], faqs: [],
 }
@@ -26,7 +26,7 @@ describe('GET /llms.txt', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8')
     const body = await res.text()
-    expect(body).toContain('# Chicken Time Reigate')
+    expect(body).toContain('# New Chicken Time')
     expect(body).toContain('> Fried chicken in Reigate.')
     expect(body).toContain('[Order online](https://newchickentime.com/order)')
   })
@@ -35,6 +35,6 @@ describe('GET /llms.txt', () => {
     settings = { ...DEFAULT_MARKETING_SETTINGS, llms_txt_enabled: false }
     const res = await GET()
     expect(res.status).toBe(404)
-    expect(await res.text()).not.toContain('Chicken Time')
+    expect(await res.text()).not.toContain('New Chicken Time')
   })
 })

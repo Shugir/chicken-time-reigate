@@ -14,7 +14,7 @@ const src = (over: Partial<FeedSource> = {}): FeedSource => ({
 })
 
 const input = (sources: FeedSource[], over: Partial<FeedInput> = {}): FeedInput => ({
-  siteUrl: SITE, brand: 'Chicken Time Reigate', summary: 'Fried chicken in Reigate.', sources, ...over,
+  siteUrl: SITE, brand: 'New Chicken Time', summary: 'Fried chicken in Reigate.', sources, ...over,
 })
 
 describe('buildMerchantFeedXml', () => {
@@ -36,7 +36,7 @@ describe('buildMerchantFeedXml', () => {
       '<g:availability>in_stock</g:availability>',
       '<g:price>5.99 GBP</g:price>',
       '<g:condition>new</g:condition>',
-      '<g:brand>Chicken Time Reigate</g:brand>',
+      '<g:brand>New Chicken Time</g:brand>',
       '<g:google_product_category>5814</g:google_product_category>',
       '<g:product_type>Takeaway &gt; Burgers</g:product_type>',
       '<g:identifier_exists>no</g:identifier_exists>',
@@ -89,7 +89,7 @@ describe('buildFeedSummary', () => {
 
   it('falls back to the category and store summary for a blank description', () => {
     const s = buildFeedSummary(input([src({ description: '  ' })]))
-    expect(s.products[0].description).toBe('Burgers from Chicken Time Reigate. Fried chicken in Reigate.')
+    expect(s.products[0].description).toBe('Burgers from New Chicken Time. Fried chicken in Reigate.')
     expect(s.missingDescription).toEqual(['Zinger Burger'])
   })
 

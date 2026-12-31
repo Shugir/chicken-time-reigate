@@ -10,7 +10,7 @@ const doc: ReportDoc = {
   }],
   notes: ['Note line'],
 }
-const store = { name: 'Chicken Time', address: '1 Test St', phone: null, vatNumber: 'GB123456789', vatRate: 20 }
+const store = { name: 'New Chicken Time', address: '1 Test St', phone: null, vatNumber: 'GB123456789', vatRate: 20 }
 const meta = { rangeLabel: '1 Dec 2026 – 31 Dec 2026', generatedAt: '10 Dec 2026, 09:00', preparedBy: 'm@x', from: '2026-12-01', to: '2026-12-31' }
 
 describe('CSV', () => {
@@ -24,7 +24,7 @@ describe('CSV', () => {
     expect(csv).toContain('Net sales (£),1234.56')
   })
   it('carries the header block, VAT number and section tables', () => {
-    expect(lines.slice(0, 5)).toEqual(['Chicken Time', 'Sales & HMRC VAT Report', 'Period: 1 Dec 2026 – 31 Dec 2026', '"Generated: 10 Dec 2026, 09:00 by m@x"', 'VAT reg: GB123456789'])
+    expect(lines.slice(0, 5)).toEqual(['New Chicken Time', 'Sales & HMRC VAT Report', 'Period: 1 Dec 2026 – 31 Dec 2026', '"Generated: 10 Dec 2026, 09:00 by m@x"', 'VAT reg: GB123456789'])
     expect(lines).toContain('Item,Value (£)')
     expect(lines).toContain('Total,9.51')
   })

@@ -16,7 +16,7 @@ const doc: ReportDoc = {
   }],
   notes: ['A note'],
 }
-const store = { name: 'Chicken Time', address: '12 Real Road, Reigate', phone: '01737 123456', vatNumber: 'GB123456789', vatRate: 20 }
+const store = { name: 'New Chicken Time', address: '12 Real Road, Reigate', phone: '01737 123456', vatNumber: 'GB123456789', vatRate: 20 }
 const meta = { rangeLabel: '1 Dec 2026', generatedAt: '01 Dec 2026, 23:59', preparedBy: 'manager@x', from: '2026-12-01', to: '2026-12-01' }
 
 describe('A4 report sheet', () => {
@@ -27,7 +27,7 @@ describe('A4 report sheet', () => {
     expect(html).not.toContain('receipt-print')
   })
   it('formal header: store, address, phone, VAT reg, title, period, generated, prepared by', () => {
-    for (const s of ['Chicken Time', '12 Real Road, Reigate', 'Tel: 01737 123456', 'VAT Reg No: GB123456789', 'Day End Report (Z-Report)', 'Period: 1 Dec 2026', 'Generated: 01 Dec 2026, 23:59', 'Prepared by: manager@x']) {
+    for (const s of ['New Chicken Time', '12 Real Road, Reigate', 'Tel: 01737 123456', 'VAT Reg No: GB123456789', 'Day End Report (Z-Report)', 'Period: 1 Dec 2026', 'Generated: 01 Dec 2026, 23:59', 'Prepared by: manager@x']) {
       expect(html).toContain(s)
     }
   })

@@ -72,9 +72,9 @@ describe('buildPromotions', () => {
 
 describe('buildPromotionsXml', () => {
   it('writes the attributes Google requires', () => {
-    const xml = buildPromotionsXml('https://newchickentime.com', 'Chicken Time & Co', build(deal()))
+    const xml = buildPromotionsXml('https://newchickentime.com', 'New Chicken Time & Co', build(deal()))
     for (const line of [
-      '<title>Chicken Time &amp; Co promotions</title>',
+      '<title>New Chicken Time &amp; Co promotions</title>',
       '<g:promotion_id>deal_11111111222233334444555555555555_110_0</g:promotion_id>',
       '<g:product_applicability>specific_products</g:product_applicability>',
       '<g:offer_type>no_code</g:offer_type>',

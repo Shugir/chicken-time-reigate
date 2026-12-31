@@ -71,7 +71,7 @@ export function CustomerReceipt({ order, vat, phone }: {
         </div>
       )}
       <div className="text-center mb-3">
-        <p className="font-black text-sm tracking-widest uppercase">Chicken Time</p>
+        <p className="font-black text-sm tracking-widest uppercase">New Chicken Time</p>
         <p className="font-black text-sm tracking-widest uppercase">Reigate</p>
         {storePhone && <p className="text-xs mt-1">{storePhone}</p>}
         <p className="text-xs">newchickentime.com</p>

@@ -38,7 +38,7 @@ export function InstallAppPrompt() {
     <div role="region" aria-label="Install the app" className="border-b border-white/10 bg-[#171515] text-white">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
         <p className="min-w-0 flex-1 text-sm text-white/80">
-          <span className="font-bold text-white">Get the Chicken Time app</span>
+          <span className="font-bold text-white">Get the New Chicken Time app</span>
           <span className="hidden sm:inline"> · faster ordering from your home screen</span>
         </p>
         <button
@@ -57,7 +57,7 @@ export function InstallAppPrompt() {
           <X size={16} aria-hidden="true" />
         </button>
       </div>
-      {guideOpen && mode !== 'prompt' && <InstallGuide mode={mode} appName="Chicken Time" onClose={closeGuide} />}
+      {guideOpen && mode !== 'prompt' && <InstallGuide mode={mode} appName="New Chicken Time" onClose={closeGuide} />}
     </div>
   )
 }

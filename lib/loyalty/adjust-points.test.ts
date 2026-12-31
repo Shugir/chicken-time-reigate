@@ -60,10 +60,10 @@ describe('points changed by staff', () => {
     expect(await (await user({ delta: -25 })).json()).toMatchObject({ balance: 100, applied: -25 })
     expect(profiles.get('u1')).toBe(100)
     expect(ledger.map((r) => [r.user_id, r.points, r.type, r.note])).toEqual([
-      ['u1', 50, 'admin_credit', 'Points added by Chicken Time'],
+      ['u1', 50, 'admin_credit', 'Points added by New Chicken Time'],
       ['u1', -30, 'admin_debit', 'Mistake'],
-      ['u1', 5, 'admin_credit', 'Points added by Chicken Time'],
-      ['u1', -25, 'admin_debit', 'Points removed by Chicken Time'],
+      ['u1', 5, 'admin_credit', 'Points added by New Chicken Time'],
+      ['u1', -25, 'admin_debit', 'Points removed by New Chicken Time'],
     ])
   })
 

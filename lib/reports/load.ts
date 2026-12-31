@@ -97,7 +97,7 @@ export async function loadReportInput(report: ReportId, range: DateRange, bucket
       loyalty,
     },
     store: {
-      name: marketing.legal_name?.trim() || 'Chicken Time',
+      name: marketing.legal_name?.trim() || 'New Chicken Time',
       address: identity.address?.trim() || null,
       phone: identity.phone?.trim() || null,
       vatNumber: vat?.number ?? null,

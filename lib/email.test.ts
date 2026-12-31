@@ -13,7 +13,7 @@ describe('buildStaffAddedHtml', () => {
   it('names the portal, says to use the existing password, and escapes the name', () => {
     const html = buildStaffAddedHtml({ name: 'Jo <i>', roleLabel: 'Driver', portalLabel: 'Driver app', portalPath: '/driver' })
     expect(html).toContain('added as staff')
-    expect(html).toContain('Chicken Time Reigate')
+    expect(html).toContain('New Chicken Time')
     expect(html).toContain('href="https://newchickentime.com/driver"')
     expect(html).toContain('existing email and password')
     expect(html).toContain('href="https://newchickentime.com/forgot-password"')
@@ -111,7 +111,7 @@ describe('sendVoucherEmail', () => {
     expect(readUnsubscribeToken(token, Date.parse('2027-12-31'))).toEqual({ ok: true, userId: 'user-1' })
     expect(first.html).toContain(`<a href="https://newchickentime.com/unsubscribe?token=${token}"`)
     // The logo is partly white: dark behind it even where backgrounds are not printed.
-    expect(first.html).toMatch(/<div style="[^"]*background:#111111;border-radius:12px;print-color-adjust:exact;-webkit-print-color-adjust:exact;">\s*<svg [^>]*><rect [^>]*fill="#111111"\/><\/svg>\s*<img [^>]*alt="Chicken Time Reigate"/)
+    expect(first.html).toMatch(/<div style="[^"]*background:#111111;border-radius:12px;print-color-adjust:exact;-webkit-print-color-adjust:exact;">\s*<svg [^>]*><rect [^>]*fill="#111111"\/><\/svg>\s*<img [^>]*alt="New Chicken Time"/)
     // A retry must be identical, or the mail provider refuses its idempotency key.
     expect(again).toEqual(first)
   })

@@ -24,7 +24,7 @@ export function CampaignLanding({ title, description, image, href }: {
           <div className="aspect-[1.91/1] w-full bg-gradient-to-br from-[#800000] to-[#E4002B]" aria-hidden="true" />
         )}
         <div className="space-y-3 p-5 sm:p-6">
-          <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Chicken Time Reigate</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">New Chicken Time</p>
           <h1 className="font-heading text-2xl font-bold leading-tight break-words">{title}</h1>
           <p className="text-sm text-zinc-300 break-words">{description}</p>
           <Link href={href} replace

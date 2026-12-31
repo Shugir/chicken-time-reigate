@@ -115,7 +115,7 @@ export function SiteHeader() {
         <Link href="/" className="flex items-center shrink-0">
           <Image
             src={brandLogo(logoUrl)}
-            alt="Chicken Time Reigate Logo"
+            alt="New Chicken Time Logo"
             width={700}
             height={150}
             className="h-8 w-auto max-w-[34vw] object-contain object-left sm:h-14 sm:max-w-none"

@@ -99,7 +99,7 @@ export function CampaignStudio({ deals, menuItems, aiEnabled, textModels, imageM
 
   const shareUrl = saved ? campaignShareUrl(saved.slug) : null
   const shareLabel = saved ? `${SHARE_HOST}/c/${saved.slug}` : `${SHARE_HOST}/c/${slugCampaign(name || target?.name || 'your-campaign')}-····`
-  const fileBase = `chicken-time-${saved?.slug ?? slugCampaign(name)}`
+  const fileBase = `new-chicken-time-${saved?.slug ?? slugCampaign(name)}`
 
   const loadShelf = useCallback(async () => {
     setShelfState('loading')
@@ -130,7 +130,7 @@ export function CampaignStudio({ deals, menuItems, aiEnabled, textModels, imageM
       const p = gbp(picked.price)
       setName(picked.name)
       setOgTitle(`${picked.name}${p ? ` – ${p}` : ''}`.slice(0, OG_TITLE_MAX))
-      setOgDescription('Order online for delivery or collection from Chicken Time Reigate.')
+      setOgDescription('Order online for delivery or collection from New Chicken Time.')
     }
   }
 
@@ -191,14 +191,14 @@ export function CampaignStudio({ deals, menuItems, aiEnabled, textModels, imageM
   }
 
   const payload = () => ({
-    name: name.trim() || target?.name || 'Chicken Time campaign',
+    name: name.trim() || target?.name || 'New Chicken Time campaign',
     target_path: targetPath,
     deal_id: targetType === 'deal' ? targetId : null,
     menu_item_id: targetType === 'item' ? targetId : null,
     platform: platforms.length === 1 ? platforms[0] : 'multi',
     utm_campaign: slugCampaign(name || target?.name || 'campaign'),
-    og_title: ogTitle.trim() || target?.name || 'Chicken Time Reigate',
-    og_description: ogDescription.trim() || 'Order online for delivery or collection from Chicken Time Reigate.',
+    og_title: ogTitle.trim() || target?.name || 'New Chicken Time',
+    og_description: ogDescription.trim() || 'Order online for delivery or collection from New Chicken Time.',
     image_url: ownImage,
     generated_copy: posts,
   })
@@ -540,7 +540,7 @@ export function CampaignStudio({ deals, menuItems, aiEnabled, textModels, imageM
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <button type="button" className={secondaryButton} onClick={() => loadCampaign(c)}>Open</button>
                   <button type="button" className={secondaryButton} onClick={() => copyText(url, 'Link')}><Link2 className="h-4 w-4" aria-hidden="true" /> Link</button>
-                  <button type="button" className={secondaryButton} onClick={() => downloadQr(url, `chicken-time-${c.slug}`, 'png')}><QrCode className="h-4 w-4" aria-hidden="true" /> QR</button>
+                  <button type="button" className={secondaryButton} onClick={() => downloadQr(url, `new-chicken-time-${c.slug}`, 'png')}><QrCode className="h-4 w-4" aria-hidden="true" /> QR</button>
                   <button type="button" className={secondaryButton} onClick={() => duplicate(c)}><CopyPlus className="h-4 w-4" aria-hidden="true" /> Duplicate</button>
                   <button type="button" className={`${secondaryButton} col-span-2 text-red-300 hover:bg-red-950/40`} onClick={() => remove(c)}>
                     <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete

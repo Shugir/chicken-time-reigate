@@ -432,7 +432,7 @@ function KitchenTicket({ order }: { order: Order }) {
   return (
     <div className="receipt-print hidden print:block w-[80mm] text-black bg-white font-mono text-sm p-2">
       <div className="text-center font-black text-base tracking-widest uppercase border-b border-black pb-2 mb-2">
-        Chicken Time Reigate
+        New Chicken Time
       </div>
       <div className="text-center text-xs tracking-widest uppercase mb-3">
         *** Kitchen Ticket ***
@@ -933,7 +933,7 @@ export default function KitchenDashboard() {
             </div>
             <div className="min-w-0">
               <p className="font-black text-white text-sm sm:text-base leading-none truncate">Kitchen Display</p>
-              <p className="text-[10px] sm:text-xs text-white/40 mt-0.5 truncate">Chicken Time Reigate</p>
+              <p className="text-[10px] sm:text-xs text-white/40 mt-0.5 truncate">New Chicken Time</p>
             </div>
           </div>
 

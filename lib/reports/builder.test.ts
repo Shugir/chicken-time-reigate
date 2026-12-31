@@ -9,7 +9,7 @@ const config = (p: Partial<BuilderConfig> = {}): BuilderConfig => ({
   version: 1, title: 'Monthly pack', subtitle: '', showStore: true, showVatNumber: true, orientation: 'portrait', density: 'detailed',
   period: { preset: 'monthly' }, blocks: [{ type: 'kpis', kpis: ['net_sales', 'order_count'] }, { type: 'pnl' }], footerNote: '', ...p,
 })
-const store = { name: 'Chicken Time', address: '1 High St', phone: '01737 000000', vatNumber: 'GB1', vatRate: 20 }
+const store = { name: 'New Chicken Time', address: '1 High St', phone: '01737 000000', vatNumber: 'GB1', vatRate: 20 }
 
 describe('parseConfig', () => {
   it('accepts every starter preset as-is', () => {

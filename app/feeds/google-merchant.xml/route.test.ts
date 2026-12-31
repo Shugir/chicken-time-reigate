@@ -7,7 +7,7 @@ vi.mock('@/lib/seo/merchant-feed-server', () => ({ loadMerchantFeedInput: () => 
 import { GET } from './route'
 
 const input: FeedInput = {
-  siteUrl: 'https://newchickentime.com', brand: 'Chicken Time Reigate', summary: null,
+  siteUrl: 'https://newchickentime.com', brand: 'New Chicken Time', summary: null,
   sources: [{ kind: 'item', id: 'a1', name: 'Wings & Fries', description: 'Six wings', price: 6.5,
     image: '/wings.jpg', available: true, category: 'Wings' }],
 }

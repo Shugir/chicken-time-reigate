@@ -35,7 +35,7 @@ export async function adjustPoints(userId: string, delta: unknown, note?: unknow
     const text = typeof note === 'string' ? note.trim() : ''
     const { error } = await supabaseAdmin.from('loyalty_transactions').insert({
       user_id: userId, points: applied, type: applied > 0 ? 'admin_credit' : 'admin_debit',
-      note: text || (applied > 0 ? 'Points added by Chicken Time' : 'Points removed by Chicken Time'),
+      note: text || (applied > 0 ? 'Points added by New Chicken Time' : 'Points removed by New Chicken Time'),
     })
     if (error) {
       const undone = await supabaseAdmin.rpc('redeem_loyalty_points', { uid: userId, cost: applied })

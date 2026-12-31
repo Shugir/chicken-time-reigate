@@ -9,7 +9,7 @@
  */
 export const OFFLINE_CACHE = 'ct-offline-v1'
 
-export const SERVICE_WORKER_SOURCE = `/* Chicken Time service worker: offline fallback + Web Push alerts. */
+export const SERVICE_WORKER_SOURCE = `/* New Chicken Time service worker: offline fallback + Web Push alerts. */
 const OFFLINE_URL = '/offline'
 const CACHE = '${OFFLINE_CACHE}'
 

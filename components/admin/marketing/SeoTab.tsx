@@ -7,7 +7,7 @@ import type { MarketingSettings, SeoOverride } from '@/lib/marketing-settings'
 
 /** Routes that get an explicit override row. Others can still be added later. */
 const ROUTES: Array<{ path: string; label: string; autoTitle: string }> = [
-  { path: '/',       label: 'Home',       autoTitle: 'Chicken Time Reigate | Fried Chicken Delivery' },
+  { path: '/',       label: 'Home',       autoTitle: 'New Chicken Time | Fried Chicken Delivery in Reigate' },
   { path: '/order',  label: 'Menu',       autoTitle: 'Order Fried Chicken Online' },
   { path: '/deals',  label: 'Deals',      autoTitle: 'Deals & Bundles in Reigate' },
   { path: '/about',  label: 'About',      autoTitle: 'About Us' },

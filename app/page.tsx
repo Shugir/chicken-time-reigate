@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata(
     {
       path: '/',
-      title: 'Chicken Time Reigate | Fried Chicken Delivery',
+      title: 'New Chicken Time | Fried Chicken Delivery in Reigate',
       description: 'Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks online for delivery or collection.',
     },
     await loadSeoContextCached(),
@@ -113,7 +113,7 @@ export default function LandingPage() {
         {/* Background food photo */}
         <Image
           src="/hero-menu.webp"
-          alt="Chicken Time burgers, grilled chicken, wings, buckets, rice boxes, fries and drinks"
+          alt="New Chicken Time burgers, grilled chicken, wings, buckets, rice boxes, fries and drinks"
           fill
           priority
           sizes="max(100vw, 200vh)" // twice as wide as tall, and it fills the height

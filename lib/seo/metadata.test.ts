@@ -8,7 +8,7 @@ const BASE = {
   fallbackTitle: 'Deals',
   fallbackDescription: 'Hot deals in Reigate.',
   defaultOgImage: 'https://newchickentime.com/og.jpg',
-  siteName: 'Chicken Time Reigate',
+  siteName: 'New Chicken Time',
 }
 
 const meta = (overrides: Record<string, SeoOverride> = {}) => buildMetadata({ ...BASE, overrides })
@@ -68,7 +68,7 @@ describe('buildMetadata', () => {
     expect(og.title).toBe('Deals')
     expect(og.description).toBe('Hot deals in Reigate.')
     expect(og.url).toBe('https://newchickentime.com/deals')
-    expect(og.siteName).toBe('Chicken Time Reigate')
+    expect(og.siteName).toBe('New Chicken Time')
     expect(og.type).toBe('website')
   })
 

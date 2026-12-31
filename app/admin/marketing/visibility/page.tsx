@@ -23,7 +23,7 @@ export default async function MarketingVisibilityPage() {
           <div className="mx-auto max-w-5xl">
             <h1 className="text-xl sm:text-2xl font-bold text-white">AI Visibility Check</h1>
             <p className="text-sm text-zinc-400 mt-1">
-              A live technical audit of what Google and AI assistants can read about Chicken Time Reigate. No estimates: every check reads the real settings and generated files.
+              A live technical audit of what Google and AI assistants can read about New Chicken Time. No estimates: every check reads the real settings and generated files.
             </p>
           </div>
         </header>

@@ -149,7 +149,7 @@ export function receiptSlip(source: PrintableOrder, options: ReceiptOptions = {}
   const w = slipWriter(width)
   const isPickup = order.order_type === 'pickup'
 
-  w.title('CHICKEN TIME\nREIGATE')
+  w.title('NEW CHICKEN TIME\nREIGATE')
   if (phone?.trim()) w.raw(phone.trim() + '\n')
   w.raw('newchickentime.com\n' + LEFT)
   w.rule()
@@ -225,7 +225,7 @@ export function kitchenSlip(source: PrintableOrder, { width = 48 }: { width?: Sl
   const order = clean(source)
   const w = slipWriter(width)
   w.raw(CENTER)
-  w.bold('CHICKEN TIME REIGATE')
+  w.bold('NEW CHICKEN TIME')
   w.title('KITCHEN TICKET')
   w.raw(LEFT)
   w.rule()
@@ -331,7 +331,7 @@ export function reportSlip(source: { doc: ReportDoc; store: StoreHeader; meta: R
 /** Shows whether the paper width is right and the pound sign prints. */
 export function testSlip(width: SlipWidth): string {
   const w = slipWriter(width)
-  w.title('CHICKEN TIME')
+  w.title('NEW CHICKEN TIME')
   w.raw('Printer connected\n' + LEFT)
   w.rule()
   w.text('The dashed line above should fill one row, edge to edge.')

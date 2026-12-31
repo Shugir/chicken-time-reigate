@@ -8,7 +8,7 @@ import { readUnsubscribeToken } from '@/lib/marketing/unsubscribe-token'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Unsubscribe | Chicken Time Reigate',
+  title: 'Unsubscribe | New Chicken Time',
   robots: { index: false, follow: false },
   // The address holds the signed link: do not pass it on to other sites.
   referrer: 'no-referrer',
@@ -30,7 +30,7 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-[#0f0d0d] px-4 py-10 text-white">
       <div className="w-full max-w-md">
-        <Image src={brandLogo(logo)} alt="Chicken Time Reigate" unoptimized={!!logo} width={700} height={150} className="mx-auto h-14 w-auto" priority />
+        <Image src={brandLogo(logo)} alt="New Chicken Time" unoptimized={!!logo} width={700} height={150} className="mx-auto h-14 w-auto" priority />
         <div className="mt-8 rounded-2xl border border-white/10 bg-[#171515] p-6 text-center sm:p-8">
           <h1 className="font-heading text-2xl font-black">
             {{ ask: 'Stop voucher emails?', done: 'You are unsubscribed', expired: 'This link has expired', invalid: 'This link does not work' }[view]}
@@ -52,7 +52,7 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
             </form>
           )}
         </div>
-        <p className="mt-6 text-center text-sm"><Link href="/" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white">Go to Chicken Time</Link></p>
+        <p className="mt-6 text-center text-sm"><Link href="/" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white">Go to New Chicken Time</Link></p>
       </div>
     </div>
   )

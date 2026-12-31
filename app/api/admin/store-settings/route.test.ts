@@ -106,7 +106,7 @@ describe('PATCH /api/admin/store-settings field allow-list', () => {
   it.each([
     [{ is_accepting_orders: true, is_open: true }],
     [{ contact_email: 'a@b.co' }], [{ contact_phone: null }], [{ store_address: 'High St' }],
-    [{ email_sender_name: 'Chicken Time' }], [{ email_sender_address: 'orders@x.co' }],
+    [{ email_sender_name: 'New Chicken Time' }], [{ email_sender_address: 'orders@x.co' }],
     [{ business_hours: {} }], [{ holidays: [] }], [{ logo_url: 'https://x/logo.png' }],
   ])('saves settings-page field %j', async (body) => {
     const res = await PATCH(patchReq(body))

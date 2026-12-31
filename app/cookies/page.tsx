@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
       path: '/cookies',
       title: 'Cookie Policy',
       description:
-        'The cookies Chicken Time Reigate uses, what each one does, and how to accept or decline optional analytics cookies.',
+        'The cookies New Chicken Time uses, what each one does, and how to accept or decline optional analytics cookies.',
       image: context.settings.default_og_image_url,
     },
     context,

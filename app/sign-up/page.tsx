@@ -176,11 +176,11 @@ export default function SignUpPage() {
           </Link>
         </div>
         <div className="relative z-10 flex flex-col gap-8">
-          <Image src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)} alt="Chicken Time" width={960} height={200} className="w-full h-auto drop-shadow-2xl" unoptimized={!!logoUrl} />
+          <Image src={brandLogo(logoUrl, DEFAULT_BRAND_WORDMARK)} alt="New Chicken Time" width={960} height={200} className="w-full h-auto drop-shadow-2xl" unoptimized={!!logoUrl} />
           <div>
             <h2 className="font-heading font-black text-white text-5xl leading-tight">
               Join the<br />
-              <span className="text-brand-red">Chicken Time</span><br />
+              <span className="text-brand-red">New Chicken Time</span><br />
               family.
             </h2>
             <p className="text-white/50 text-base mt-5 leading-relaxed max-w-xs">
@@ -201,7 +201,7 @@ export default function SignUpPage() {
           </div>
         </div>
         <div className="relative z-10">
-          <p className="text-white/20 text-xs">© {new Date().getFullYear()} Chicken Time Reigate</p>
+          <p className="text-white/20 text-xs">© {new Date().getFullYear()} New Chicken Time</p>
         </div>
       </div>
 
@@ -224,7 +224,7 @@ export default function SignUpPage() {
 
           <div className="mb-8">
             <h1 className="font-heading font-black text-3xl text-brand-dark dark:text-white">Create account</h1>
-            <p className="text-gray-500 dark:text-zinc-400 text-sm mt-1.5">Join Chicken Time — it&apos;s free</p>
+            <p className="text-gray-500 dark:text-zinc-400 text-sm mt-1.5">Join New Chicken Time — it&apos;s free</p>
           </div>
 
           {/* Google / Facebook sign-in is off until the providers are configured in Supabase.
@@ -513,7 +513,7 @@ export default function SignUpPage() {
                 onChange={(e) => setMarketingOptIn(e.target.checked)}
                 className="mt-0.5 h-5 w-5 shrink-0 accent-brand-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950"
               />
-              Send me exclusive Chicken Time voucher codes and savings booklets by email (unsubscribe anytime).
+              Send me exclusive New Chicken Time voucher codes and savings booklets by email (unsubscribe anytime).
             </label>
 
             {error && (

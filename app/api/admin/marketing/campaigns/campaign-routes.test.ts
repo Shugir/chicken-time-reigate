@@ -58,7 +58,7 @@ vi.mock('@/lib/ai/marketing-context-server', () => ({
   loadMarketingFacts: async () => {
     factsLoaded += 1
     return {
-      name: 'Chicken Time Reigate', summary: null, address: null, phone: null,
+      name: 'New Chicken Time', summary: null, address: null, phone: null,
       hours: [{ label: 'Mon–Sun', time: '12:00–23:00' }], serviceAreas: ['Reigate', 'Redhill'], cuisines: [],
       deals: [{ name: 'Family Bucket', price: 21.99 }], menu: [],
     }

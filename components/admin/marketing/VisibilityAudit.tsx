@@ -27,7 +27,7 @@ const EXTERNAL = [
 const PROMPTS = [
   { engine: 'ChatGPT', text: 'What are the best fried chicken takeaways in Reigate, Surrey? Include opening hours and whether they deliver.' },
   { engine: 'Gemini', text: 'Where can I order fried chicken for delivery in Reigate or Redhill tonight?' },
-  { engine: 'Perplexity', text: 'Tell me about Chicken Time Reigate: menu, prices, opening hours and how to order online.' },
+  { engine: 'Perplexity', text: 'Tell me about New Chicken Time: menu, prices, opening hours and how to order online.' },
 ]
 
 const button =
@@ -219,7 +219,7 @@ export function VisibilityAudit({ initial }: { initial: AuditResult }) {
 
         <div>
           <h3 className="text-sm font-bold text-white">AI search test prompts</h3>
-          <p className="mt-0.5 text-sm text-zinc-400">Paste these into each assistant and check that Chicken Time appears with the right details.</p>
+          <p className="mt-0.5 text-sm text-zinc-400">Paste these into each assistant and check that New Chicken Time appears with the right details.</p>
           <ul className="mt-3 space-y-2">
             {PROMPTS.map((p) => (
               <li key={p.engine} className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-950/40 p-3 sm:flex-row sm:items-center sm:justify-between">

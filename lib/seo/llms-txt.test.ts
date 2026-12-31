@@ -10,7 +10,7 @@ const hours = {
 
 const full: LlmsInput = {
   siteUrl: 'https://newchickentime.com',
-  name: 'Chicken Time Reigate',
+  name: 'New Chicken Time',
   summary: 'Fried chicken takeaway in Reigate.',
   address: '1 Test Road, Reigate',
   phone: '01737 123456',
@@ -28,7 +28,7 @@ describe('buildLlmsTxt', () => {
   const txt = buildLlmsTxt(full)
 
   it('leads with the store name and summary', () => {
-    expect(txt.startsWith('# Chicken Time Reigate\n\n> Fried chicken takeaway in Reigate.')).toBe(true)
+    expect(txt.startsWith('# New Chicken Time\n\n> Fried chicken takeaway in Reigate.')).toBe(true)
   })
 
   it('includes the real contact facts, areas and price range', () => {

@@ -18,14 +18,14 @@ const SNIPPET_DOMAIN = 'newchickentime.com'
 /** The three pages with editable copy; fallbacks match what the pages emit when blank. */
 const PAGES = [
   { id: 'home',  label: 'Home',        path: '/',      title: 'seo_home_title',  description: 'seo_home_description',
-    fallbackTitle: 'Chicken Time Reigate | Fried Chicken Delivery',
+    fallbackTitle: 'New Chicken Time | Fried Chicken Delivery in Reigate',
     fallbackDescription: 'Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks online for delivery or collection.' },
   { id: 'deals', label: 'Deals',       path: '/deals', title: 'seo_deals_title', description: 'seo_deals_description',
     fallbackTitle: 'Deals & Bundles in Reigate',
-    fallbackDescription: 'Meal deals, family buckets and bundles from Chicken Time Reigate. Order online for delivery or collection.' },
+    fallbackDescription: 'Meal deals, family buckets and bundles from New Chicken Time. Order online for delivery or collection.' },
   { id: 'menu',  label: 'Order / Menu', path: '/order', title: 'seo_menu_title',  description: 'seo_menu_description',
     fallbackTitle: 'Order Fried Chicken Online',
-    fallbackDescription: 'Browse the full Chicken Time Reigate menu: fried chicken, burgers, wings, wraps, sides and drinks. Order online for delivery or collection.' },
+    fallbackDescription: 'Browse the full New Chicken Time menu: fried chicken, burgers, wings, wraps, sides and drinks. Order online for delivery or collection.' },
 ] as const
 
 const TONE_TEXT: Record<LengthTone, string> = {
@@ -178,7 +178,7 @@ export function SeoGeoForm({ initial, aiEnabled = false }: { initial: MarketingS
           hint="Two or three factual sentences: what you sell, where, and how people order. No slogans."
           counter={<span className="text-xs tabular-nums text-zinc-500">{draft.business_summary.length} / 1000</span>}>
           <textarea id="business_summary" className={`${inputClass} min-h-28`} rows={4} maxLength={1000} value={draft.business_summary}
-            placeholder="Chicken Time is a fried chicken takeaway in Reigate serving burgers, wings, wraps and family buckets, with online ordering for delivery and collection."
+            placeholder="New Chicken Time is a fried chicken takeaway in Reigate serving burgers, wings, wraps and family buckets, with online ordering for delivery and collection."
             onChange={(e) => setText('business_summary', e.target.value)} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">

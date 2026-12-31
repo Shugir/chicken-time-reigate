@@ -20,7 +20,7 @@ import { splitList, type MarketingSettings } from '../marketing-settings'
 import type { StoreBasics } from '../marketing-settings-server'
 import { brandLogo, customBrandLogo } from '@/lib/brand-logo'
 
-export const SITE_NAME = 'Chicken Time Reigate'
+export const SITE_NAME = 'New Chicken Time'
 
 export interface PageSeoInput {
   /** Canonical path, e.g. "/deals". Used as the override key too. */

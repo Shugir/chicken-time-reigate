@@ -26,8 +26,8 @@ const HOURS: BusinessHours = {
 
 const RESTAURANT = {
   siteUrl: 'https://newchickentime.com',
-  name: 'Chicken Time Reigate',
-  legalName: 'Chicken Time Ltd',
+  name: 'New Chicken Time',
+  legalName: 'New Chicken Time Ltd',
   streetAddress: 'High Street',
   addressLocality: 'Reigate',
   addressRegion: 'Surrey',
@@ -249,7 +249,7 @@ describe('buildRestaurantSchema: Part 2 fields', () => {
   })
 
   it('invents nothing when contact data is missing: no address, phone or hours', () => {
-    const s = buildRestaurantSchema({ siteUrl: 'https://newchickentime.com', name: 'Chicken Time Reigate' }) as any
+    const s = buildRestaurantSchema({ siteUrl: 'https://newchickentime.com', name: 'New Chicken Time' }) as any
     expect(s.address).toBeUndefined()
     expect(s.telephone).toBeUndefined()
     expect(s.openingHoursSpecification).toBeUndefined()

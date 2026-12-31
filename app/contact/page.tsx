@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
       path: '/contact',
       title: 'Contact & FAQ',
       description:
-        `Get in touch with Chicken Time Reigate${phone ? ` on ${phone}` : ''}${email ? ` or ${email}` : ''}. Opening hours, delivery areas, allergens and ordering questions answered.`,
+        `Get in touch with New Chicken Time${phone ? ` on ${phone}` : ''}${email ? ` or ${email}` : ''}. Opening hours, delivery areas, allergens and ordering questions answered.`,
       image: context.settings.default_og_image_url,
     },
     context,

@@ -106,7 +106,7 @@ export function formatWhatsAppPreview(value: string): string | null {
   return `+${digits}`
 }
 
-export const SITE_DEFAULT_TITLE = 'Chicken Time Reigate'
+export const SITE_DEFAULT_TITLE = 'New Chicken Time'
 export const SITE_DEFAULT_DESCRIPTION =
   'Fresh, crispy chicken delivered fast in Reigate. Order burgers, wings, sides and drinks.'
 

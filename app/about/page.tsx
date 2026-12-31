@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
       path: '/about',
       title: 'About Us',
       description:
-        'Chicken Time Reigate has been frying fresh, crispy chicken for Reigate since 2019. Made to order, never reheated.',
+        'New Chicken Time has been frying fresh, crispy chicken for Reigate since 2019. Made to order, never reheated.',
       image: context.settings.default_og_image_url,
     },
     context,
@@ -47,7 +47,7 @@ export default function AboutPage() {
     <div className={`${oswald.variable} min-h-screen`}>
 
       {/* ── Hero ── */}
-      <section className="relative bg-brand-dark min-h-[92vh] flex flex-col items-center justify-center overflow-hidden px-6 py-24 text-center">
+      <section className="relative bg-brand-dark min-h-[92vh] flex flex-col items-center justify-center overflow-hidden px-6 pt-24 pb-36 text-center">
         {/* Subtle grid texture */}
         <div
           className="absolute inset-0 opacity-[0.04] pointer-events-none"
@@ -76,6 +76,7 @@ export default function AboutPage() {
               animationDelay: '0.15s',
             }}
           >
+            NEW<br />
             CHICKEN<br />
             <span className="text-brand-red">TIME</span>
           </h1>
@@ -156,7 +157,7 @@ export default function AboutPage() {
               </p>
             </blockquote>
             <p className="text-gray-600 leading-relaxed text-[17px]">
-              Chicken Time Reigate opened its doors in 2018 with one obsession: to serve the freshest,
+              New Chicken Time opened its doors in 2018 with one obsession: to serve the freshest,
               crispiest chicken in Surrey. Not frozen. Not reheated. Just whole birds, cut daily,
               coated and cooked to order.
             </p>

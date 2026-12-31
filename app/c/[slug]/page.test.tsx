@@ -18,7 +18,7 @@ vi.mock('@/lib/marketing/campaigns-server', async () => {
   }
 })
 vi.mock('@/lib/seo/page-seo', () => ({
-  SITE_NAME: 'Chicken Time Reigate',
+  SITE_NAME: 'New Chicken Time',
   loadSeoContext: async () => ({ siteUrl: 'https://newchickentime.com', settings: { default_og_image_url: siteImage }, store: {} }),
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })

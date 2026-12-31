@@ -5,7 +5,7 @@ import {
 } from './marketing-prompts'
 
 const facts: MarketingFacts = {
-  name: 'Chicken Time Reigate',
+  name: 'New Chicken Time',
   summary: 'Fried chicken takeaway in Reigate.',
   address: '1 High St, Reigate, RH2 9AA',
   phone: '01737 000000',

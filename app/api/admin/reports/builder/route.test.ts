@@ -13,7 +13,7 @@ vi.mock('@/lib/reports/load', () => ({ loadReportInput: (...a: unknown[]) => loa
 
 import { GET } from './route'
 
-const store = { name: 'Chicken Time', address: null, phone: null, vatNumber: null, vatRate: null }
+const store = { name: 'New Chicken Time', address: null, phone: null, vatNumber: null, vatRate: null }
 const get = (qs: string) => GET(new NextRequest(`http://x/api/admin/reports/builder?${qs}`))
 
 beforeEach(() => {

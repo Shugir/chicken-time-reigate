@@ -11,7 +11,7 @@ import { brandLogo, customBrandLogo } from '@/lib/brand-logo'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Under Maintenance | Chicken Time Reigate',
+  title: 'Under Maintenance | New Chicken Time',
   robots: { index: false, follow: false },
 }
 
@@ -51,7 +51,7 @@ export default async function MaintenancePage() {
           <div className="flex justify-center">
             <Image
               src={brandLogo(logoUrl)}
-              alt="Chicken Time Reigate"
+              alt="New Chicken Time"
               unoptimized={!!logoUrl}
               width={700}
               height={150}

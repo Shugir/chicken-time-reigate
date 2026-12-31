@@ -765,7 +765,7 @@ export default function DispatchPage() {
             </div>
             <div>
               <p className="font-black text-white text-sm sm:text-base leading-none whitespace-nowrap">Dispatch Controller</p>
-              <p className="text-[10px] sm:text-xs text-white/40 mt-0.5 hidden sm:block whitespace-nowrap">Chicken Time Reigate · Auto-synced via Realtime</p>
+              <p className="text-[10px] sm:text-xs text-white/40 mt-0.5 hidden sm:block whitespace-nowrap">New Chicken Time · Auto-synced via Realtime</p>
             </div>
           </div>
 

@@ -34,7 +34,7 @@ export function SocialLinks({ socials, className = '' }: { socials: PublicSocial
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Chicken Time on ${label} (opens in new tab)`}
+            aria-label={`New Chicken Time on ${label} (opens in new tab)`}
             className="flex h-11 w-11 items-center justify-center rounded-full border border-white/12 text-white/70 transition-colors hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">{ICONS[platform]}</svg>

@@ -45,7 +45,7 @@ function VoucherSheet({ sheet: { cover, firstName, strips, perSheet }, shop }: {
           {/* Drawn as well as set as the background, because browsers can leave backgrounds out of a print. */}
           <svg aria-hidden="true"><rect width="100%" height="100%" fill="#111111" /></svg>
           {/* eslint-disable-next-line @next/next/no-img-element -- printed at its own size; may be any uploaded logo */}
-          <img src={brandLogo(shop.logoUrl, DEFAULT_BRAND_MARK)} alt="Chicken Time Reigate" />
+          <img src={brandLogo(shop.logoUrl, DEFAULT_BRAND_MARK)} alt="New Chicken Time" />
         </span>
         <div>
           {firstName && <p className="vs-for">For {firstName}</p>}
@@ -57,7 +57,7 @@ function VoucherSheet({ sheet: { cover, firstName, strips, perSheet }, shop }: {
       <ol className="vs-strips">{strips.map((s, i) => <TearOff key={i} strip={s} />)}</ol>
       <footer className="vs-foot">
         <p>{cover.footer_terms ?? STANDARD_TERMS}</p>
-        <p><strong>{['Chicken Time Reigate', shop.address, shop.phone, 'newchickentime.com'].filter(Boolean).join(' · ')}</strong></p>
+        <p><strong>{['New Chicken Time', shop.address, shop.phone, 'newchickentime.com'].filter(Boolean).join(' · ')}</strong></p>
       </footer>
     </article>
   )

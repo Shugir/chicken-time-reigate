@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
       path: '/refund-policy',
       title: 'Returns & Refund Policy',
       description:
-        'Returns, cancellations and refunds for Chicken Time Reigate orders: no returns on fresh food, what to do about missing or wrong items, and how refunds are paid.',
+        'Returns, cancellations and refunds for New Chicken Time orders: no returns on fresh food, what to do about missing or wrong items, and how refunds are paid.',
       image: context.settings.default_og_image_url,
     },
     context,

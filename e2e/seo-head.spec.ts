@@ -54,5 +54,5 @@ test('root metadata template is applied to page titles', async ({ page }) => {
   await page.goto('/about', { waitUntil: 'domcontentloaded' })
   const title = await page.title()
   // The layout template appends the site name to non-root titles.
-  expect(title).toContain('Chicken Time Reigate')
+  expect(title).toContain('New Chicken Time')
 })

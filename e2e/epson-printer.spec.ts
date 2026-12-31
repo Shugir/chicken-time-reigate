@@ -34,14 +34,14 @@ const REFUND = {
   reason: 'Missing item', stripe_refund_id: 're_123', order_ref: '#AAA111', customer_name: 'Jane Smith', customer_phone: null,
 }
 const REFUND_RECEIPT = {
-  storeName: 'Chicken Time Reigate', storeAddress: null, storePhone: null, vat: null, orderRef: '#AAA111',
+  storeName: 'New Chicken Time', storeAddress: null, storePhone: null, vat: null, orderRef: '#AAA111',
   stripeRefundId: 're_123', refundedAt: REFUND.created_at, customerName: 'Jane Smith', customerContact: null,
   typeLabel: 'Custom Amount', items: [], reason: 'Missing item', note: null, originalPence: 750, refundedNowPence: 300,
   refundedToDatePence: 300, netPence: 450, issuedBy: 'manager@shop.test',
 }
 const REPORT = {
   doc: { id: 'day_end', title: 'Day End Report (Z-Report)', kpis: [{ label: 'Net sales', value: 4250, kind: 'money', strong: true }], sections: [], notes: [] },
-  store: { name: 'Chicken Time', address: null, phone: null, vatNumber: null, vatRate: null },
+  store: { name: 'New Chicken Time', address: null, phone: null, vatNumber: null, vatRate: null },
   meta: { rangeLabel: '', generatedAt: '10 Dec 2026, 23:59', preparedBy: 'manager@shop.test', from: '2026-12-10', to: '2026-12-10' },
 }
 
