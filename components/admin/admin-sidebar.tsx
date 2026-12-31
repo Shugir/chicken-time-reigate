@@ -8,7 +8,7 @@ import {
   LayoutDashboard, UtensilsCrossed, Settings, MapPin, Tag,
   Truck, Shield, ExternalLink, Layers, TrendingUp, Users, Star, Trophy, Radio, ReceiptText,
   Megaphone, Ticket, Gauge, Undo2, ChartPie, ChartLine, Wallet, Blocks, Search, Sparkles,
-  Menu, X, ChefHat, ClipboardList, Contact,
+  Menu, X, ChefHat, ClipboardList, Contact, House,
 } from 'lucide-react'
 import SignOutButton from './sign-out-button'
 import { InstallAppControl } from '@/components/pwa/InstallAppControl'
@@ -17,7 +17,7 @@ import { usePermissions } from './permissions-provider'
 import { brandLogo, DEFAULT_BRAND_MARK } from '@/lib/brand-logo'
 import { useBrandLogo } from '@/lib/use-brand-logo'
 
-/** Each item needs the same permission as the page it opens. Numbered 01 to 10 in this order. */
+/** Each item needs the same permission as the page it opens. Numbered 01 to 11 in this order. */
 export const NAV_GROUPS = [
   {
     label: 'Overview',
@@ -95,6 +95,12 @@ export const NAV_GROUPS = [
     label: 'System Configuration',
     items: [
       { id: 'settings', label: 'Store Settings', icon: Settings, href: '/admin/settings', permission: 'StoreSettings' },
+    ],
+  },
+  {
+    label: 'Design Page',
+    items: [
+      { id: 'homepage', label: 'HomePage', icon: House, href: '/admin/design/homepage', permission: 'DesignPage' },
     ],
   },
 ]

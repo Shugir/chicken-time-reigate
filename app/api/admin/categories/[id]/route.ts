@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { syncGoogleMenuAfterSave } from '@/lib/seo/google-food-menu-server'
+import { refreshHomepage } from '@/lib/homepage/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +35,7 @@ export async function PATCH(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   syncGoogleMenuAfterSave()
+  refreshHomepage()
   return NextResponse.json(data)
 }
 
@@ -50,5 +52,6 @@ export async function DELETE(
   const { error } = await supabaseAdmin.from('categories').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   syncGoogleMenuAfterSave()
+  refreshHomepage()
   return new NextResponse(null, { status: 204 })
 }

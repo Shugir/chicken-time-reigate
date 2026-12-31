@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { BOOSTER_MODES, MODE_LABELS, rowToBooster, validateBoosterInput, type BoosterMode } from '@/lib/pricing/price-booster'
 import { syncGoogleMenuAfterSave } from '@/lib/seo/google-food-menu-server'
+import { refreshHomepage } from '@/lib/homepage/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,5 +64,6 @@ export async function PUT(request: NextRequest) {
   if (!data) return NextResponse.json({ error: 'Booster not found. Has the migration been applied?' }, { status: 404 })
 
   syncGoogleMenuAfterSave()
+  refreshHomepage()
   return NextResponse.json({ booster: rowToBooster(data) })
 }

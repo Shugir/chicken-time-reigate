@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getUserPermissions, hasPermission } from '@/lib/get-user-permissions'
 import { validateMenuItemInput } from '@/lib/menu-item-input'
 import { syncGoogleMenuAfterSave } from '@/lib/seo/google-food-menu-server'
+import { refreshHomepage } from '@/lib/homepage/server'
 
 export async function GET(
   _request: NextRequest,
@@ -50,6 +51,7 @@ export async function PATCH(
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Menu item not found' }, { status: 404 })
   syncGoogleMenuAfterSave()
+  refreshHomepage()
   return NextResponse.json(data)
 }
 
@@ -71,5 +73,6 @@ export async function DELETE(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   syncGoogleMenuAfterSave()
+  refreshHomepage()
   return NextResponse.json({ success: true })
 }

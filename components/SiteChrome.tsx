@@ -17,7 +17,8 @@ const BACK_OFFICE_PREFIXES = ['/admin', '/kitchen', '/driver', '/ops']
 // The maintenance page is a closed shop's whole storefront: the header and footer both
 // read settings and offer routes that are not reachable while it is showing.
 // /unsubscribe has a signed link in its address, which analytics must not pick up.
-const STANDALONE_PREFIXES = ['/maintenance', '/unsubscribe']
+// /preview is shown to staff inside the admin, so it must not count as a visit.
+const STANDALONE_PREFIXES = ['/maintenance', '/unsubscribe', '/preview']
 
 // Where customers choose food. Checkout has the choice in its own form.
 const ORDERING_PREFIXES = ['/order', '/deals']

@@ -7,7 +7,7 @@ import {
   Loader2, Plus, Pencil, X, Check, Shield, ShieldCheck,
 } from 'lucide-react'
 import AdminSidebar from '@/components/admin/admin-sidebar'
-import { ADMIN_GRANTS } from '@/lib/staff/promote'
+import { roleGrants } from '@/lib/staff/promote'
 import { AdminDataTable, type Column, type FilterConfig } from '@/components/AdminDataTable'
 
 interface StaffMember {
@@ -42,6 +42,7 @@ const ALL_PERMISSIONS = [
   { key: 'Refunds',            label: 'Refunds',             desc: 'Issue full or partial Stripe refunds (admins/managers)' },
   { key: 'Reports',            label: 'Reports',             desc: 'Expenses, Stripe fees and financial reports (admins/managers)' },
   { key: 'Marketing',          label: 'Marketing',           desc: 'Social links, WhatsApp, tracking pixels and SEO (admins/managers)' },
+  { key: 'DesignPage',         label: 'Design Page',         desc: 'Change the homepage picture and products row (Owner, Admin and Manager always can)' },
 ]
 
 interface StaffForm {
@@ -322,8 +323,8 @@ export default function StaffPage() {
                   <label className="block text-sm font-medium text-zinc-400 mb-3">Page Access</label>
                   <div className="space-y-2">
                     {ALL_PERMISSIONS.map((perm) => {
-                      // Owner and Admin hold these whatever is ticked, so they show as on and locked.
-                      const always = form.role === 'admin' && ADMIN_GRANTS.includes(perm.key)
+                      // The role holds these whatever is ticked, so they show as on and locked.
+                      const always = roleGrants(form.role).includes(perm.key)
                       const enabled = always || form.permissions.includes(perm.key)
                       return (
                         <button

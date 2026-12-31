@@ -22,6 +22,7 @@ const PAGES = [
   { permission: 'Customers',          href: '/admin/customers'  },
   { permission: 'Marketing',          href: '/admin/marketing'  },
   { permission: 'PriceBooster',       href: '/admin/price-booster' },
+  { permission: 'DesignPage',         href: '/admin/design/homepage' },
   // Last: it is the only one outside the admin, so it is for staff with nothing else.
   { permission: 'Kitchen',            href: '/kitchen'          },
 ]

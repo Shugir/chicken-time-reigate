@@ -36,10 +36,13 @@ describe('role helpers', () => {
 
 describe('effectivePermissions', () => {
   it('always lets an admin see and manage orders', () => {
-    expect(effectivePermissions('admin', ['Deals'])).toEqual(['Deals', 'Orders', 'OrdersDispatch', 'Customers'])
+    expect(effectivePermissions('admin', ['Deals'])).toEqual(['Deals', 'Orders', 'OrdersDispatch', 'Customers', 'DesignPage'])
+  })
+  it('always lets a manager change the homepage, and nothing else unticked', () => {
+    expect(effectivePermissions('manager', ['Orders'])).toEqual(['Orders', 'DesignPage'])
+    expect(effectivePermissions('manager', ['DesignPage'])).toEqual(['DesignPage'])
   })
   it('gives everyone else only what is ticked, and managing orders includes seeing them', () => {
-    expect(effectivePermissions('manager', ['Orders'])).toEqual(['Orders'])
     expect(effectivePermissions('staff', ['OrdersDispatch'])).toEqual(['OrdersDispatch', 'Orders'])
     expect(effectivePermissions('kitchen', ['Kitchen'])).toEqual(['Kitchen'])
   })

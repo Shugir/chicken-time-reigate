@@ -47,6 +47,7 @@ const ROUTES = [
   '/admin/settings',
   '/admin/marketing',
   '/admin/marketing/overview',
+  '/admin/design/homepage',
 ]
 
 async function signIn(page: Page) {

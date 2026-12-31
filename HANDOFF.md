@@ -1,5 +1,14 @@
 STATUS: IN PROGRESS
 
+## Homepage picture and products from the admin (2026-12-31), committed, NOT pushed
+- **Before pushing:** the owner must run `npx supabase db push --linked` for `20270114000000_homepage_settings.sql`. It adds the `homepage_settings` table and the public `site-images` storage bucket. Applied to the local database only.
+- New sidebar group "11 Design Page" > "HomePage" at `/admin/design/homepage`. Permission `DesignPage`: Owner, Admin and Manager always have it, and User Control can give it to other staff. The page, its APIs and `/preview/home` all check it on the server.
+- Main picture: JPG, PNG or WebP, at least 1920 x 1016 pixels, with at least a quarter of it showing in every view (about twice as wide as tall at most). The size comes from the hero box, the full width by the screen height less the 64px header (`lib/homepage/hero.ts`). An upload is only a preview until Publish. The default picture is 1774 x 887, so it would fail its own check; it is built in and not checked.
+- Products row: the cards were invented samples and are now real menu items (`lib/homepage/products.ts`): products in a chosen order, whole categories, or automatic. Sold-out, hidden and deleted products are left out. When nothing chosen can be ordered the automatic mix is used.
+- The homepage is cached for a minute at most and refreshed at once when staff save the homepage, a menu item, a category or the price booster.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3399/3399 (without `.claude`), next build 0 with Supabase pointed at the local stack. Playwright on that build: new `homepage-design` 3/3 at each of 1440, 768 and 375, `admin-kitchen-responsive` 7/7 and `app-separation` 6/6 at 1440. `homepage-design` changes the one settings row, so run it one project at a time; it puts the row back.
+- Open: pictures that are uploaded but never published stay in `site-images`. The hero still says "OPEN NOW" when the shop is closed. The `menu-images` storage rules let any signed-in user, customers included, change or delete menu photos.
+
 ## Draft Terms of Service (2026-12-31), waiting for a solicitor
 - The draft is `docs/legal/terms-of-service-draft.docx`, kept out of git because it holds notes for the solicitor. `/terms` is unchanged and still says "coming soon".
 - Open: the solicitor's review, a terms link at checkout, and menu items with no allergens recorded (33 of 94 in the local database, mostly drinks, but also Mac & Cheese, Strawberry Milkshake and Beer-Battered Onion Rings).

@@ -14,10 +14,11 @@ import AdminSidebar, { NAV_GROUPS } from './admin-sidebar'
 const items = NAV_GROUPS.flatMap((g) => g.items)
 
 describe('admin sidebar', () => {
-  it('has the ten groups in order, none empty', () => {
+  it('has the eleven groups in order, none empty', () => {
     expect(NAV_GROUPS.map((g) => g.label)).toEqual([
       'Overview', 'Catalogue', 'Promotions', 'Order Management', 'Delivery & Logistics',
       'Customers & Loyalty', 'Reporting', 'Marketing & Growth', 'User & Settings', 'System Configuration',
+      'Design Page',
     ])
     expect(NAV_GROUPS.every((g) => g.items.length > 0)).toBe(true)
   })

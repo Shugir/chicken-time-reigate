@@ -18,14 +18,20 @@ export const ORDERS_DISPATCH_PERMISSION = 'OrdersDispatch'
 /** Customers & Loyalty > Customers: the directory, contact details, suspending and exporting. */
 export const CUSTOMERS_PERMISSION = 'Customers'
 
-/** What an admin always holds, whatever is ticked for them. Owners hold everything. */
-export const ADMIN_GRANTS: readonly string[] = [ORDERS_PERMISSION, ORDERS_DISPATCH_PERMISSION, CUSTOMERS_PERMISSION]
+/** Design Page > HomePage: the homepage picture and products row. */
+export const DESIGN_PAGE_PERMISSION = 'DesignPage'
+
+/** What a role always holds, whatever is ticked for them. Owners hold everything. */
+const ROLE_GRANTS: Record<string, readonly string[]> = {
+  admin: [ORDERS_PERMISSION, ORDERS_DISPATCH_PERMISSION, CUSTOMERS_PERMISSION, DESIGN_PAGE_PERMISSION],
+  manager: [DESIGN_PAGE_PERMISSION],
+}
+export const roleGrants = (role: string): readonly string[] => ROLE_GRANTS[role] ?? []
 
 /** The permissions a staff row really gives. Managing orders includes seeing them. */
 export function effectivePermissions(role: string, permissions: string[]): string[] {
-  const granted = role === 'admin' ? ADMIN_GRANTS
-    : permissions.includes(ORDERS_DISPATCH_PERMISSION) ? [ORDERS_PERMISSION] : []
-  return [...new Set([...permissions, ...granted])]
+  const implied = permissions.includes(ORDERS_DISPATCH_PERMISSION) ? [ORDERS_PERMISSION] : []
+  return [...new Set([...permissions, ...implied, ...roleGrants(role)])]
 }
 
 export interface Grantor {
