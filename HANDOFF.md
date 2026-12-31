@@ -1,5 +1,14 @@
 STATUS: IN PROGRESS
 
+## Only staff can change menu photos and the logo (2026-12-31), committed, NOT pushed
+- **The owner must run** `npx supabase db push --linked` for `20270115000000_storage_staff_writes.sql` (the same command also applies `20270114000000`). No site code changed, so it can run before or after the push. Applied to the local database only; the live policies were not looked at.
+- Before: any signed-in user, customers included, could add or replace files in `menu-images` and `brand`, and delete menu photos. Shown on the local stack.
+- `menu-images`: no login can write directly. Every menu, deal and category photo already goes through `/api/admin/menu/upload`, which checks Menu Manager or Deals and uses the service role.
+- `brand`: the logo still uploads from the browser in Store Settings, so its policies now need an owner or the `StoreSettings` permission, and allow only the file `logos/logo`. Campaign pictures go through the server. Anyone can still view both buckets.
+- Checks: tsc 0, eslint 0, vitest 3399/3399 (without `.claude`), next build 0 against the local stack, Playwright `storage-writes` (new) 4/4 at each of 1440, 768 and 375, `homepage-design` 3/3 at 1440.
+- The local `brand` bucket had a `logos/logo` record whose file was already missing; the test clean-up removed that record. The live logo is not affected.
+- If `next build` fails with "unclosed alternate group", look for a new empty file in the project root with `{` in its name after a dot. A shell hook makes them.
+
 ## Homepage picture and products from the admin (2026-12-31), committed, NOT pushed
 - **Before pushing:** the owner must run `npx supabase db push --linked` for `20270114000000_homepage_settings.sql`. It adds the `homepage_settings` table and the public `site-images` storage bucket. Applied to the local database only.
 - New sidebar group "11 Design Page" > "HomePage" at `/admin/design/homepage`. Permission `DesignPage`: Owner, Admin and Manager always have it, and User Control can give it to other staff. The page, its APIs and `/preview/home` all check it on the server.
@@ -7,7 +16,7 @@ STATUS: IN PROGRESS
 - Products row: the cards were invented samples and are now real menu items (`lib/homepage/products.ts`): products in a chosen order, whole categories, or automatic. Sold-out, hidden and deleted products are left out. When nothing chosen can be ordered the automatic mix is used.
 - The homepage is cached for a minute at most and refreshed at once when staff save the homepage, a menu item, a category or the price booster.
 - Checks: tsc 0, eslint 0 on touched files, vitest 3399/3399 (without `.claude`), next build 0 with Supabase pointed at the local stack. Playwright on that build: new `homepage-design` 3/3 at each of 1440, 768 and 375, `admin-kitchen-responsive` 7/7 and `app-separation` 6/6 at 1440. `homepage-design` changes the one settings row, so run it one project at a time; it puts the row back.
-- Open: pictures that are uploaded but never published stay in `site-images`. The hero still says "OPEN NOW" when the shop is closed. The `menu-images` storage rules let any signed-in user, customers included, change or delete menu photos.
+- Open: pictures that are uploaded but never published stay in `site-images`. The hero still says "OPEN NOW" when the shop is closed.
 
 ## Draft Terms of Service (2026-12-31), waiting for a solicitor
 - The draft is `docs/legal/terms-of-service-draft.docx`, kept out of git because it holds notes for the solicitor. `/terms` is unchanged and still says "coming soon".
