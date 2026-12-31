@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { signInTo } from '@/lib/safe-next'
 import { boardNavLinks } from '@/lib/ops/scope'
 import { usePermissions } from '@/components/admin/permissions-provider'
 import { supabase } from '@/lib/supabase-browser'
@@ -508,7 +509,8 @@ export default function KitchenDashboard() {
   const router = useRouter()
   const { can, email } = usePermissions()
   // Inside /ops the board tabs switch boards; links out would leave the installed app.
-  const navLinks = boardNavLinks('kitchen', usePathname())
+  const pathname = usePathname()
+  const navLinks = boardNavLinks('kitchen', pathname)
 
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -544,7 +546,7 @@ export default function KitchenDashboard() {
 
   async function handleSignOut() {
     await supabase.auth.signOut()
-    router.push('/')
+    router.push(signInTo(pathname))
   }
 
   // The shared, module-level AudioContext — not one per mount. Coming back from the

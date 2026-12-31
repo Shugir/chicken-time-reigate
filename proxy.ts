@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getStaffUser } from '@/lib/maintenance/staff'
 import { readMaintenanceState } from '@/lib/maintenance/state'
+import { signInTo } from '@/lib/safe-next'
 import {
   canSkipIdentityLookup,
   decideMaintenanceAccess,
@@ -79,9 +80,10 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  // The back office keeps its own rule: no session means sign in first.
+  // The back office keeps its own rule: no session means sign in first, then back to the
+  // page asked for, so signing in to the kitchen app opens the kitchen and not the admin.
   if (!user && isProtected(pathname)) {
-    return NextResponse.redirect(new URL('/sign-in', request.url))
+    return NextResponse.redirect(new URL(signInTo(pathname + search), request.url))
   }
 
   if (!maintenanceOn) {

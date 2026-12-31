@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { safeNextPath } from '@/lib/safe-next'
+import { afterSignIn } from '@/lib/auth/after-sign-in'
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
@@ -37,12 +38,12 @@ export async function GET(request: NextRequest) {
           .maybeSingle()
 
         if (staffRecord) {
-          return NextResponse.redirect(`${origin}/admin/redirect`)
+          return NextResponse.redirect(`${origin}${afterSignIn({ next: safeNextPath(searchParams.get('next')), isStaff: true, isDriver: false })}`)
         }
       }
 
-      // Customers may return where they signed in from (e.g. the customizer); staff keep their redirect
-      return NextResponse.redirect(`${origin}${safeNextPath(searchParams.get('next')) ?? '/account'}`)
+      // Customers may return where they signed in from (e.g. the customizer)
+      return NextResponse.redirect(`${origin}${afterSignIn({ next: safeNextPath(searchParams.get('next')), isStaff: false, isDriver: false })}`)
     }
   }
 

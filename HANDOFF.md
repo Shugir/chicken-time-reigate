@@ -1,5 +1,15 @@
 STATUS: IN PROGRESS
 
+## Each installed app stays in its own area (2026-12-31), committed locally, not pushed
+- **Cause:** `proxy.ts` sent a signed-out visitor to `/sign-in` without saying which page they had opened, and sign-in then sent all staff to the admin. So CT Kitchen opened the admin after signing in.
+- The proxy now passes the page as `next`, and `afterSignIn` (`lib/auth/after-sign-in.ts`) returns staff to that app. Customers are never sent into a staff area. In the installed customer app, staff stay on the public site. In a browser tab, staff who sign in from the website still go to the admin or driver board.
+- Signing in to a staff app shows that app's name, without the public header, footer, Home or Sign up. Sign out and "Session expired" return to the same app's sign-in; before, kitchen and admin sign-out went to the public home page.
+- Installed CT Admin hides its links to the kitchen and dispatch (`installed:` variant in `globals.css`); a browser tab keeps them. The dashboard's order tiles now open `/admin/orders` everywhere.
+- Access Denied offers "Sign in as someone else". In `/ops` it no longer links to the admin.
+- `/admin/redirect` tries Kitchen last, so staff with any admin page land on that, and staff with none see Access Denied instead of the sign-in form again.
+- **Limit:** the four apps share one address, so they share one sign-in per device. Signing in or out in one changes all of them. What a person can open is still decided by their permissions in User Control.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3356/3356 (without `.claude`), next build 0. Playwright `app-separation` (new), `pwa`, `epson-printer` and `kitchen-acceptance` 29/29 at each of 1440, 768 and 375. At 1440, `driver-dashboard`, `ops-keep-alive`, `admin-orders`, `account`, `signup-and-history` and `admin-kitchen-responsive`: 19 passed, 9 skipped. `maintenance-mode` skipped itself, so it did not run. The installed state was simulated; it has not been seen on the shop tablet. No migration.
+
 ## Every shop receipt prints on the Epson (2026-12-30), committed locally, not pushed
 - The owner confirmed on 30 December that the shop tablet now prints on the TM-m30II.
 - Moved from the browser's print window to the Epson, on devices that have it set up: the receipt in Orders and in Receipts (list button and drawer), refund receipts in Receipts and Refunds, and "Print 80mm" in the Reports Hub. `refundSlip` and `reportSlip` in `lib/escpos.ts` carry the same content as the browser slips. With no Epson set up, the browser window is used as before.

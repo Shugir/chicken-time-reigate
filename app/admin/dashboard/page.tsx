@@ -207,12 +207,14 @@ export default function DashboardPage() {
   const unassigned   = data?.unassigned_deliveries ?? 0
   const failedRefunds = data?.failed_refunds ?? 0
   const canReceipts  = can('Receipts')
+  // Live orders are worked in the admin's own Orders page; the kitchen has its own app.
+  const ordersHref   = can('Orders') ? '/admin/orders' : '/admin/dashboard'
 
   const pipelineTiles = data ? [
-    { key: 'pending_approval', label: 'To accept',   count: data.pipeline.pending_approval, tone: 'text-red-400',     dot: 'bg-red-400',     icon: AlertTriangle, href: '/kitchen' },
-    { key: 'preparing',  label: 'Preparing',        count: data.pipeline.preparing,  tone: 'text-amber-400',   dot: 'bg-amber-400',   icon: ChefHat,       href: '/kitchen' },
-    { key: 'ready',      label: 'Ready',            count: data.pipeline.ready,      tone: 'text-blue-400',    dot: 'bg-blue-400',    icon: PackageCheck,  href: '/admin/dispatch' },
-    { key: 'dispatched', label: 'Out for delivery', count: data.pipeline.dispatched, tone: 'text-violet-400', dot: 'bg-violet-400',  icon: Bike,          href: '/admin/dispatch' },
+    { key: 'pending_approval', label: 'To accept',   count: data.pipeline.pending_approval, tone: 'text-red-400',     dot: 'bg-red-400',     icon: AlertTriangle, href: ordersHref },
+    { key: 'preparing',  label: 'Preparing',        count: data.pipeline.preparing,  tone: 'text-amber-400',   dot: 'bg-amber-400',   icon: ChefHat,       href: ordersHref },
+    { key: 'ready',      label: 'Ready',            count: data.pipeline.ready,      tone: 'text-blue-400',    dot: 'bg-blue-400',    icon: PackageCheck,  href: ordersHref },
+    { key: 'dispatched', label: 'Out for delivery', count: data.pipeline.dispatched, tone: 'text-violet-400', dot: 'bg-violet-400',  icon: Bike,          href: ordersHref },
     { key: 'delivered',  label: 'Completed',        count: data.pipeline.delivered,  tone: 'text-emerald-400', dot: 'bg-emerald-400', icon: CheckCircle2,  href: canReceipts ? '/admin/receipts' : '/admin/dashboard' },
   ] : []
 
@@ -269,7 +271,7 @@ export default function DashboardPage() {
                 {pending > 0 && (
                   <Link
                     href="/kitchen"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-red px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    className="installed:hidden inline-flex items-center gap-1.5 rounded-lg bg-brand-red px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                   >
                     Open Kitchen <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
@@ -277,7 +279,7 @@ export default function DashboardPage() {
                 {unassigned > 0 && (
                   <Link
                     href="/admin/dispatch"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-500/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                    className="installed:hidden inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-500/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                   >
                     Assign drivers <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
@@ -346,7 +348,7 @@ export default function DashboardPage() {
             title="Order pipeline"
             subtitle="Today, live"
             action={
-              <Link href="/admin/dispatch" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-white transition-colors">
+              <Link href="/admin/dispatch" className="installed:hidden inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-white transition-colors">
                 Dispatch <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
             }
@@ -513,7 +515,7 @@ export default function DashboardPage() {
 
                   <Link
                     href="/admin/dispatch"
-                    className="flex items-center justify-center gap-1.5 w-full rounded-xl border border-zinc-800 px-3 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+                    className="installed:hidden flex items-center justify-center gap-1.5 w-full rounded-xl border border-zinc-800 px-3 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
                   >
                     <Radio className="w-3.5 h-3.5" aria-hidden="true" /> Open Live Dispatch
                   </Link>

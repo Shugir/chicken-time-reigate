@@ -99,7 +99,8 @@ export const NAV_GROUPS = [
   },
 ]
 
-/** /ops is a separate full-screen app with no way back to the console, so it opens in its own tab. */
+/** /ops is a separate full-screen app with no way back to the console, so it opens in its own
+ *  tab. The installed CT Admin app hides these links: that work belongs to CT Kitchen. */
 const opensOwnTab = (href: string) => href.startsWith('/ops')
 
 export default function AdminSidebar() {
@@ -163,7 +164,7 @@ export default function AdminSidebar() {
         <Link
           href="/ops?view=kitchen"
           aria-label="Open the Kitchen Display"
-          className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
+          className="installed:hidden h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red"
         >
           <UtensilsCrossed size={18} aria-hidden="true" />
         </Link>
@@ -233,7 +234,7 @@ export default function AdminSidebar() {
                       onClick={() => setOpen(false)}
                       {...(ownTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                       aria-current={active ? 'page' : undefined}
-                      className={`w-full flex items-center gap-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
+                      className={`w-full ${ownTab ? 'installed:hidden' : ''} flex items-center gap-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
                         active
                           ? 'bg-brand-red/10 text-white border-l-[3px] border-brand-red rounded-r-xl pl-[9px] pr-3'
                           : 'rounded-xl text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900 border-l-[3px] border-transparent pl-[9px] pr-3'

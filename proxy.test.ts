@@ -43,7 +43,15 @@ describe('proxy', () => {
     const res = await proxy(req('/admin/dashboard'))
 
     expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toBe('http://localhost/sign-in')
+    expect(res.headers.get('location')).toBe('http://localhost/sign-in?next=%2Fadmin%2Fdashboard')
+  })
+
+  it('remembers which installed app was opened', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null } })
+
+    const res = await proxy(req('/ops?source=pwa'))
+
+    expect(res.headers.get('location')).toBe('http://localhost/sign-in?next=%2Fops%3Fsource%3Dpwa')
   })
 
   it('lets authenticated requests through without redirecting', async () => {
@@ -67,7 +75,7 @@ describe('proxy', () => {
     for (const path of ['/admin/dispatch', '/kitchen', '/account', '/driver/me']) {
       const res = await proxy(req(path))
       expect(res.status).toBe(307)
-      expect(res.headers.get('location')).toBe('http://localhost/sign-in')
+      expect(res.headers.get('location')).toBe(`http://localhost/sign-in?next=${encodeURIComponent(path)}`)
     }
   })
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase-browser'
+import { signInTo } from '@/lib/safe-next'
 import { LogOut } from 'lucide-react'
 
 /**
@@ -13,7 +14,7 @@ export default function SignOutButton({ compact = false }: { compact?: boolean }
 
   async function handleSignOut() {
     await supabase.auth.signOut()
-    router.push('/')
+    router.push(signInTo('/admin'))
     router.refresh()
   }
 

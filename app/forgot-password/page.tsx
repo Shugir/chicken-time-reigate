@@ -2,12 +2,15 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ArrowLeft, Mail, Loader2, AlertCircle, CheckCircle2, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase-browser'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { withNext } from '@/lib/safe-next'
 import { RESET_SENT_MESSAGE, resetRedirectUrl } from '@/lib/auth/password-reset'
 
 export default function ForgotPasswordPage() {
+  const router = useRouter()
   const [email, setEmail]     = useState('')
   const [loading, setLoading] = useState(false)
   const [sent, setSent]       = useState(false)
@@ -35,6 +38,7 @@ export default function ForgotPasswordPage() {
         <div className="flex items-center justify-between mb-8">
           <Link
             href="/sign-in"
+            onClick={(e) => { e.preventDefault(); router.push(withNext('/sign-in', window.location.search)) }}
             className="inline-flex items-center gap-1.5 min-h-11 text-gray-400 hover:text-gray-700 dark:text-zinc-500 dark:hover:text-zinc-300 text-xs font-semibold uppercase tracking-wider transition-colors"
           >
             <ArrowLeft size={13} /> Back to sign in

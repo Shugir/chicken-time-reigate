@@ -47,7 +47,7 @@ export function MaintenanceBanner() {
       <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
         <AlertTriangle size={14} aria-hidden="true" className="shrink-0" />
         Maintenance Mode is ON — Only admins can view this site
-        <Link href="/admin/settings" className="underline underline-offset-2 hover:text-white/80 whitespace-nowrap">
+        <Link href="/admin/settings" className="installed:hidden underline underline-offset-2 hover:text-white/80 whitespace-nowrap">
           Manage settings
         </Link>
       </span>

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { signInTo } from '@/lib/safe-next'
 import { AlertTriangle, LogIn, WifiOff } from 'lucide-react'
 import type { ConnectionStatus } from '@/lib/ops/keep-alive'
 import { CONNECTION_STATUS_LABELS } from '@/lib/ops/keep-alive'
@@ -97,6 +99,7 @@ export function LiveStatusBar({
   sessionExpired: boolean
   className?: string
 }) {
+  const pathname = usePathname()
   if (!sessionExpired && status !== 'offline') return null
 
   if (sessionExpired) {
@@ -109,7 +112,7 @@ export function LiveStatusBar({
         <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
         <span className="text-xs font-bold">Session expired — Sign in to resume live updates</span>
         <Link
-          href="/sign-in"
+          href={signInTo(pathname)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-red-500 px-2.5 py-1 text-[11px] font-black text-white hover:bg-red-400 transition-colors"
         >
           <LogIn size={12} aria-hidden="true" />

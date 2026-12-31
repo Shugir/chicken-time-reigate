@@ -15,8 +15,8 @@ export function generateMetadata(): Promise<Metadata> {
 export default async function OpsLayout({ children }: { children: ReactNode }) {
   const perms = await getUserPermissions()
   const access = opsAccess(perms)
-  if (access.status === 401) return <AccessDenied back="/sign-in" />
-  if (access.status === 403 || !perms) return <AccessDenied back="/admin/redirect" />
+  // No way back to the admin from here: CT Kitchen only ever shows the kitchen and dispatch.
+  if (access.status !== 200 || !perms) return <AccessDenied back={null} app="/ops" />
   return (
     <PermissionsProvider email={perms.email} permissions={perms.permissions} isOwner={perms.isOwner}>
       {children}

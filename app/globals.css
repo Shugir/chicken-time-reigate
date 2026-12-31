@@ -1,6 +1,13 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Running as an installed app, not in a browser tab. */
+@custom-variant installed (@media (display-mode: standalone));
+
+/* Signing in to a staff app: no storefront header, footer or banners around the form. */
+body:has([data-staff-sign-in]) > :not(main, [data-rht-toaster]) {
+  display: none;
+}
 
 :root {
   --background: #ffffff;

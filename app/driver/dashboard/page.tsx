@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { signInTo } from '@/lib/safe-next'
 import { supabase } from '@/lib/supabase-browser'
 import { useOpsKeepAlive, type KeepAliveChannelSpec, type AuthorizedFetcher } from '@/lib/ops/use-ops-keep-alive'
 import { LiveStatusBadge, LiveStatusBar } from '@/components/ops/LiveStatusBadge'
@@ -140,7 +141,7 @@ export default function DriverDashboard() {
 
   const fetchOrders = useCallback(async () => {
     const res = await fetcherRef.current('/api/driver/orders')
-    if (res.status === 401) { router.push('/sign-in'); return }
+    if (res.status === 401) { router.push(signInTo('/driver')); return }
     if (res.status === 403) {
       // 'unlinked' and 'inactive' need different words: call your manager about a missing
       // profile, or about a paused one before starting a shift.
@@ -248,7 +249,7 @@ export default function DriverDashboard() {
 
   async function handleSignOut() {
     await supabase.auth.signOut()
-    router.push('/sign-in')
+    router.push(signInTo('/driver'))
   }
 
   if (loading) {

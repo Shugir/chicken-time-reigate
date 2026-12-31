@@ -44,14 +44,14 @@ describe('app/ops/layout.tsx', () => {
   const render = async () => {
     const el = await OpsLayout({ children: 'board' })
     if (!isValidElement(el)) throw new Error('not an element')
-    return el as ReactElement<{ back?: string; children?: unknown }>
+    return el as ReactElement<{ back?: string | null; app?: string; children?: unknown }>
   }
 
   it('401: signed-out visitor gets Access Denied pointing at sign-in, board never mounts', async () => {
     perms = null
     const el = await render()
     expect(el.type).toBe(AccessDenied)
-    expect(el.props.back).toBe('/sign-in')
+    expect(el.props).toMatchObject({ back: null, app: '/ops' })
   })
 
   it('403: staff without Kitchen or Fleet gets Access Denied', async () => {
@@ -59,6 +59,7 @@ describe('app/ops/layout.tsx', () => {
     const el = await render()
     expect(el.type).toBe(AccessDenied)
     expect(el.props.children).toBeUndefined()
+    expect(el.props).toMatchObject({ back: null, app: '/ops' })
   })
 
   it('200: Kitchen staff and owners get the board inside the permissions provider', async () => {
