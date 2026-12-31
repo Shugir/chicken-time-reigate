@@ -2,7 +2,7 @@ STATUS: IN PROGRESS
 
 ## Draft Terms of Service (2026-12-31), waiting for the owner and a solicitor
 - The draft is `docs/legal/terms-of-service-draft.docx`, kept out of git because it holds notes for the solicitor. `/terms` is unchanged and still says "coming soon".
-- Open: the owner's seven decisions (yellow in the draft), the solicitor's review, a terms link at checkout, and menu items with no allergens recorded (33 of 94 in the local database, mostly drinks, but also Mac & Cheese, Strawberry Milkshake and Beer-Battered Onion Rings).
+- Open: the owner's six remaining decisions (yellow in the draft; the shop is at 19 Church Street, the registered office), the solicitor's review, a terms link at checkout, and menu items with no allergens recorded (33 of 94 in the local database, mostly drinks, but also Mac & Cheese, Strawberry Milkshake and Beer-Battered Onion Rings).
 
 ## Company details on the site (2026-12-31), pushed
 - The footer and the privacy page show the company name, number, place of registration and registered office, from `lib/company.ts`. The wording was checked against the Companies House page on 2026-12-31. Change it there if the register changes.
