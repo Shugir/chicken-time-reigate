@@ -1,5 +1,11 @@
 STATUS: IN PROGRESS
 
+## Staff buttons on My Account (2026-12-31), committed locally, not pushed
+- `/account` shows staff a "Staff areas" row with a button for each area they may open: Admin, Kitchen / Dispatch, Driver. The rules are in `lib/staff/areas.ts`, from the same permissions the areas check. Customers get nothing.
+- Driver shows only when the Driver permission is ticked. Owners do not get it, because the board also needs a driver profile.
+- Hidden in the installed customer app, which stays on the public site.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3358/3358 (without `.claude`), next build 0. Playwright `app-separation` 6/6 and `pwa` passed at 1440, 768 and 375. `account.spec` skipped itself (no test customer login set), so the page was not opened as a customer in a browser. No migration.
+
 ## Each installed app stays in its own area (2026-12-31), committed locally, not pushed
 - **Cause:** `proxy.ts` sent a signed-out visitor to `/sign-in` without saying which page they had opened, and sign-in then sent all staff to the admin. So CT Kitchen opened the admin after signing in.
 - The proxy now passes the page as `next`, and `afterSignIn` (`lib/auth/after-sign-in.ts`) returns staff to that app. Customers are never sent into a staff area. In the installed customer app, staff stay on the public site. In a browser tab, staff who sign in from the website still go to the admin or driver board.

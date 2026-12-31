@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import AccountPage from '@/components/account/AccountPage'
+import StaffAreas from '@/components/account/StaffAreas'
 
 /**
  * /account?tab=… — the hub reads its tab from the URL, and useSearchParams needs
@@ -7,6 +8,8 @@ import AccountPage from '@/components/account/AccountPage'
  */
 export default function Page() {
   return (
+    <>
+    <Suspense><StaffAreas /></Suspense>
     <Suspense
       fallback={
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -16,5 +19,6 @@ export default function Page() {
     >
       <AccountPage />
     </Suspense>
+    </>
   )
 }

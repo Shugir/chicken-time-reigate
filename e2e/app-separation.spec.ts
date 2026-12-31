@@ -119,6 +119,32 @@ test('the customer app stays on the public site, even for staff', async ({ page 
   await installed(page)
   await signIn(page, 'manager')
   await expect(page).toHaveURL(/\/account$/)
+  const staff = page.locator('nav[aria-label="Staff areas"]')
+  await expect(page.getByRole('region', { name: 'Account overview' })).toBeVisible()
+  await expect(staff).toHaveCount(1)
+  await expect(staff).toBeHidden()
+})
+
+test('My Account in a browser has a button for each area the person may open, and no other', async ({ page }) => {
+  await page.goto('/ops')
+  await signIn(page, 'manager')
+  await page.goto('/account')
+  const buttons = page.getByRole('navigation', { name: 'Staff areas' }).getByRole('link')
+  await expect(buttons).toHaveText(['Admin', 'Kitchen & Dispatch'])
+  await expect(page.getByRole('region', { name: 'Account overview' })).toBeVisible()
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await shot(page, 'account')
+  await buttons.nth(1).click()
+  await expect(page).toHaveURL(/\/ops/)
+  await page.goto('/account')
+  await buttons.first().click()
+  await expect(page).toHaveURL(/\/admin\/dashboard/)
+
+  await page.context().clearCookies()
+  await page.goto('/ops')
+  await signIn(page, 'kitchen')
+  await page.goto('/account')
+  await expect(buttons).toHaveText(['Kitchen'])
 })
 
 test('an app the person may not use offers another sign-in, not another app', async ({ page }) => {
