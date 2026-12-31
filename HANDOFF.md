@@ -1,6 +1,10 @@
 STATUS: IN PROGRESS
 
-## Company details on the site (2026-12-31), committed locally, not pushed
+## Draft Terms of Service (2026-12-31), waiting for the owner and a solicitor
+- The draft is `docs/legal/terms-of-service-draft.docx`, kept out of git because it holds notes for the solicitor. `/terms` is unchanged and still says "coming soon".
+- Open: the owner's seven decisions (yellow in the draft), the solicitor's review, a terms link at checkout, and menu items with no allergens recorded (33 of 94 in the local database, mostly drinks, but also Mac & Cheese, Strawberry Milkshake and Beer-Battered Onion Rings).
+
+## Company details on the site (2026-12-31), pushed
 - The footer and the privacy page show the company name, number, place of registration and registered office, from `lib/company.ts`. The wording was checked against the Companies House page on 2026-12-31. Change it there if the register changes.
 - Checks: tsc 0, eslint 0, vitest 3358/3358 (without `.claude`), next build 0, Playwright `app-separation` 6/6 at 1440, 768 and 375, and nothing covers the text at those sizes.
 - Open: `/terms` still says the full terms are coming soon. Emails do not show the company details.
