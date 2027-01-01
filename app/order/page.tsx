@@ -1,11 +1,9 @@
 import type { Metadata } from 'next'
 import OrderPageClient from '@/components/Menu/OrderPageClient'
 import { JsonLd } from '@/components/seo/JsonLd'
-import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildMenuSchema } from '@/lib/seo/jsonld'
 import { loadSeoContext, pageMetadata } from '@/lib/seo/page-seo'
-import { boostMenuRow } from '@/lib/pricing/price-booster'
-import { loadActiveBooster } from '@/lib/pricing/price-booster-server'
+import { loadMenuSources } from '@/lib/seo/merchant-feed-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,39 +21,24 @@ export async function generateMetadata(): Promise<Metadata> {
   )
 }
 
-interface MenuRow {
-  id:          string
-  name:        string
-  price:       number
-  description: string | null
-  category:    string | null
-  is_available: boolean
-}
-
-/** Menu schema built from live menu_items, so it tracks the kitchen's own data. */
+/**
+ * Menu schema from the same rows as the Google product feed: items in active categories only,
+ * at storefront prices. Items in a hidden category stay in the admin but are not published.
+ */
 export default async function OrderPage() {
-  // The SEO context and the menu query are independent, so issue them together rather
-  // than paying one Supabase round trip after another.
-  const [context, { data }, booster] = await Promise.all([
+  const [context, { items }] = await Promise.all([
     loadSeoContext(),
-    supabaseAdmin
-      .from('menu_items')
-      .select('id, name, price, description, category, is_available')
-      .order('category'),
-    loadActiveBooster(),
+    // Structured data is an extra: customers must still get the menu when it cannot be built.
+    loadMenuSources().catch((err) => {
+      console.error('[order] menu structured data not built:', err)
+      return { items: [] }
+    }),
   ])
-  const now = new Date()
 
   const menu = buildMenuSchema({
     siteUrl: context.siteUrl,
     name: 'New Chicken Time Menu',
-    items: ((data ?? []) as MenuRow[]).map((r) => boostMenuRow(r, booster, now)).map((row) => ({
-      name: row.name,
-      price: Number(row.price),
-      description: row.description,
-      category: row.category,
-      available: row.is_available,
-    })),
+    items: items.map((i) => ({ ...i, price: i.price ?? 0 })),
   })
 
   return (
