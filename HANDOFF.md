@@ -1,7 +1,7 @@
 STATUS: IN PROGRESS
 
-## Refund slips print by themselves (2027-01-01), not pushed
-- **New migration `20270117000000_refund_printed_at.sql`** adds `refunds.printed_at`. The owner applies it to the live database first; push the code only after they confirm. Refunds made before it count as already printed.
+## Refund slips print by themselves (2027-01-01), live
+- **New migration `20270117000000_refund_printed_at.sql`** adds `refunds.printed_at`. The owner confirmed it is applied to the live database; the code went live as `191f1a7c` on 1 Jan 2027. Refunds made before it count as already printed.
 - One server step decides who prints: `POST /api/refunds/claim-print` sets `printed_at` only where it is empty, for completed refunds under 12 hours old, and hands the slip to that caller only. The Refunds page (its own refund) and the kitchen board (any waiting refund) both use it, so a refund prints once.
 - Only a device with the Epson set up asks. Without one, the Refunds page still asks whether to print, and the slip waits for the shop tablet.
 - The kitchen board asks on a live order update and on each 12-second refresh. Live updates cover only orders being prepared or ready; refunds on other orders print at the next refresh. A kitchen tab in the background with no printer connected does not ask.
