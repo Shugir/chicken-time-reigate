@@ -20,7 +20,12 @@ import { isInFutureQueue } from '@/lib/utils/schedule-utils'
 import { CustomerReceipt } from '@/components/CustomerReceipt'
 import type { PackingLine } from '@/lib/orders/packing-view'
 import { orderTicket, type AppliedDeal } from '@/lib/orders/ticket-model'
-import { kitchenSlip, receiptSlip } from '@/lib/escpos'
+import { kitchenSlip, receiptSlip, refundSlip } from '@/lib/escpos'
+import { RefundReceiptSlip } from '@/components/admin/refunds/RefundReceipt'
+import { getPrinterWidth } from '@/lib/ops/printer-setting'
+import { hasPickedPrinter } from '@/lib/bluetooth-printer'
+import { claimRefundSlips } from '@/lib/refunds/claim-slips'
+import type { RefundReceiptData } from '@/lib/refunds/refund-receipt'
 import { getStoreSettings } from '@/lib/store-settings-client'
 import { vatDisplay } from '@/lib/vat'
 import { ALARM_PROFILES, incomingLoopAction, parseAlertCue, type AlertCue } from '@/lib/kitchen/alerts'
@@ -542,7 +547,9 @@ export default function KitchenDashboard() {
   const [printOrder, setPrintOrder] = useState<Order | null>(null)
   const [printMode, setPrintMode] = useState<'kitchen' | 'customer' | null>(null)
   const alertsOnRef = useRef(true)
+  const [printRefund, setPrintRefund] = useState<RefundReceiptData | null>(null)
   const printer = useEpsonPrinter()
+  const { print } = printer
 
   async function handleSignOut() {
     await supabase.auth.signOut()
@@ -592,18 +599,19 @@ export default function KitchenDashboard() {
   }, [])
 
   useEffect(() => {
-    if (!printMode || !printOrder) return
+    if (!printRefund && (!printMode || !printOrder)) return
     const timer = setTimeout(() => {
       window.print()
       const reset = () => {
         setPrintMode(null)
         setPrintOrder(null)
+        setPrintRefund(null)
         window.removeEventListener('afterprint', reset)
       }
       window.addEventListener('afterprint', reset)
     }, 50)
     return () => clearTimeout(timer)
-  }, [printMode, printOrder])
+  }, [printMode, printOrder, printRefund])
 
   const fetchOrders = useCallback(async () => {
     const res = await fetch('/api/kitchen/orders')
@@ -614,6 +622,33 @@ export default function KitchenDashboard() {
     setOrders(data ?? [])
     setLoading(false)
   }, [])
+
+  /**
+   * Prints refunds nobody has printed yet, wherever they were made: this tablet, an office
+   * computer or Stripe. Only on a device with the Epson, which is the one that can.
+   */
+  const printRefunds = useCallback(async () => {
+    if (getPrinterWidth() === null) return
+    // In a background tab with no printer connected, a failed slip would go unseen: leave it
+    // for the screen in front.
+    if (document.hidden && !hasPickedPrinter()) return
+    try {
+      for (const slip of await claimRefundSlips()) {
+        print({
+          label: `Refund receipt ${slip.orderRef}`,
+          slip: (width) => refundSlip(slip, { width }),
+          browserPrint: () => setPrintRefund(slip),
+        })
+      }
+    } catch (err) {
+      console.error('[kitchen] refund slips', err) // the next refresh asks again
+    }
+  }, [print])
+
+  const syncBoard = useCallback(async () => {
+    void printRefunds()
+    await fetchOrders()
+  }, [fetchOrders, printRefunds])
 
   const fetchAutoAccept = useCallback(async () => {
     try {
@@ -712,7 +747,8 @@ export default function KitchenDashboard() {
    * same. Polls go through `fetchOrders` instead, which is deliberately sound-free.
    */
   const handleOrderChange = useCallback((payload: { new: unknown }) => {
-    const updated = payload.new as { id: string; status: string; scheduled_for?: string | null }
+    const updated = payload.new as { id: string; status: string; scheduled_for?: string | null; refund_status?: string | null }
+    if (updated.refund_status) void printRefunds()
     const cue = parseAlertCue(updated.status)
     if (cue === 'incoming') {
       // The repeating loop owns this sound. Refetching is what feeds the queue the
@@ -736,7 +772,7 @@ export default function KitchenDashboard() {
     } else {
       setOrders((prev) => prev.filter((o) => o.id !== updated.id))
     }
-  }, [fetchOrders])
+  }, [fetchOrders, printRefunds])
 
   const kitchenChannel: KeepAliveChannelSpec = useMemo(() => ({
     name: 'kitchen-orders',
@@ -749,7 +785,7 @@ export default function KitchenDashboard() {
       ),
   }), [handleOrderChange])
 
-  const live = useOpsKeepAlive(fetchOrders, { channel: kitchenChannel })
+  const live = useOpsKeepAlive(syncBoard, { channel: kitchenChannel })
 
   async function updateStatus(id: string, status: 'ready' | 'dispatched' | 'delivered') {
     setUpdating(id)
@@ -1304,6 +1340,7 @@ export default function KitchenDashboard() {
       {/* Receipts — only visible during print */}
       {printOrder && printMode === 'kitchen' && <KitchenTicket order={printOrder} />}
       {printOrder && printMode === 'customer' && <CustomerReceipt order={printOrder} />}
+      {printRefund && <RefundReceiptSlip data={printRefund} print />}
 
       {rejectOrder && (
         <RejectVoucherModal

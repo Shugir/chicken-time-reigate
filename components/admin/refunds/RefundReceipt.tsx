@@ -5,6 +5,8 @@ import { Loader2, Printer, X } from 'lucide-react'
 import { PrintPortal, usePrintOnce } from '@/components/admin/receipts/PrintPortal'
 import { useEpsonPrinter } from '@/components/ops/EpsonPrinter'
 import { refundSlip } from '@/lib/escpos'
+import { getPrinterWidth } from '@/lib/ops/printer-setting'
+import { claimRefundSlips } from '@/lib/refunds/claim-slips'
 import { gbp, londonDateTime, type RefundReceiptData } from '@/lib/refunds/refund-receipt'
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -65,15 +67,18 @@ export function RefundReceiptSlip({ data, print = false }: { data: RefundReceipt
 
 /**
  * Preview + print for one refund. `title` lets the post-refund prompt ask its question;
- * `autoPrint` prints as soon as the slip has loaded (reprint buttons).
+ * `autoPrint` prints as soon as the slip has loaded (reprint buttons). `firstPrint` is for a
+ * refund just made: on a device with the Epson it prints by itself, unless the kitchen board
+ * has already taken the slip.
  */
 export function RefundReceiptModal({
-  refundId, title = 'Refund receipt', dismissLabel = 'Close', autoPrint = false, onClose,
+  refundId, title = 'Refund receipt', dismissLabel = 'Close', autoPrint = false, firstPrint = false, onClose,
 }: {
   refundId: string
   title?: string
   dismissLabel?: string
   autoPrint?: boolean
+  firstPrint?: boolean
   onClose: () => void
 }) {
   const [data, setData] = useState<RefundReceiptData | null>(null)
@@ -109,6 +114,18 @@ export function RefundReceiptModal({
     print()
   }, [data, autoPrint, print])
 
+  const [auto, setAuto] = useState<'sent' | 'elsewhere' | 'failed' | null>(null)
+  const claimed = useRef(false)
+  useEffect(() => {
+    if (!firstPrint || claimed.current || getPrinterWidth() === null) return
+    claimed.current = true
+    // Not tied to this window staying open: a claimed slip has to print.
+    claimRefundSlips(refundId).then(([slip]) => {
+      if (slip) epsonPrint({ label: `Refund receipt ${slip.orderRef}`, slip: (width) => refundSlip(slip, { width }), browserPrint })
+      setAuto(slip ? 'sent' : 'elsewhere')
+    }).catch(() => setAuto('failed'))
+  }, [firstPrint, refundId, epsonPrint, browserPrint])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -132,6 +149,13 @@ export function RefundReceiptModal({
               <X className="w-5 h-5" />
             </button>
           </div>
+          {auto && (
+            <p role="status" className="px-5 pb-3 text-sm text-zinc-300">
+              {auto === 'sent' ? 'Sent to the receipt printer.'
+                : auto === 'elsewhere' ? 'The kitchen board is printing this receipt.'
+                  : 'This receipt did not print by itself. Use the button below.'}
+            </p>
+          )}
           <div className="flex-1 overflow-auto px-5 pb-3 flex justify-center">
             {error ? (
               <p role="alert" className="text-sm text-red-400 py-8">Could not load the receipt: {error}</p>

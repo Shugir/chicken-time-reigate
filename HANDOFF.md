@@ -1,5 +1,13 @@
 STATUS: IN PROGRESS
 
+## Refund slips print by themselves (2027-01-01), not pushed
+- **New migration `20270117000000_refund_printed_at.sql`** adds `refunds.printed_at`. The owner applies it to the live database first; push the code only after they confirm. Refunds made before it count as already printed.
+- One server step decides who prints: `POST /api/refunds/claim-print` sets `printed_at` only where it is empty, for completed refunds under 12 hours old, and hands the slip to that caller only. The Refunds page (its own refund) and the kitchen board (any waiting refund) both use it, so a refund prints once.
+- Only a device with the Epson set up asks. Without one, the Refunds page still asks whether to print, and the slip waits for the shop tablet.
+- The kitchen board asks on a live order update and on each 12-second refresh. Live updates cover only orders being prepared or ready; refunds on other orders print at the next refresh. A kitchen tab in the background with no printer connected does not ask.
+- A claimed slip that fails to print shows the usual "did not print" alert with Try again. Reloading the page loses that alert; reprint from Receipts > Refunds.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3425/3425 (without `.claude`), next build 0 against the local stack, Playwright `epson-printer` 13/13 at each of 1440, 768 and 375 with a stand-in printer. Against the local database, ten claims at once gave one slip, five times out of five. Not yet tried on the real Epson.
+
 ## Deals row on the homepage (2026-12-31), live
 - Live as `5b9df121` on newchickentime.com. The owner applied `20270116000000_homepage_deals.sql`, and at 21:56 UTC the live homepage and `GET /api/homepage` both showed 12 deals. The migration adds three columns to `homepage_settings` (`deals_mode`, `deal_ids`, `deal_category_ids`) and starts as "Automatic deals".
 - Two sites, two databases: newchickentime.com uses Supabase project `qsuzcsyhynuuzzvrpfcf` (the linked one). `chicken-time-reigate.vercel.app` uses `nxvtfcfwvqfihqxmtgpc` and is not the shop's site. The Vercel project this repo's tools can see is the second one, so its build log (`Could not find the table 'public.homepage_settings'`) says nothing about the live database.

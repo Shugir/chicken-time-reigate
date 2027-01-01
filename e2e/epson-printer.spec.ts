@@ -105,6 +105,8 @@ test.describe('Epson receipt printer', () => {
     await page.route('**/api/admin/dispatch', (route) => route.fulfill({
       json: { unassigned: [DISPATCH_ORDER], drivers: [], returned: [], pickup_ready: [] },
     }))
+    // Never the real one: it would take slips from the local database.
+    await page.route('**/api/refunds/claim-print', (route) => route.fulfill({ json: { receipts: [] } }))
     await page.goto('/sign-in')
     await page.getByLabel(/email/i).first().fill(EMAIL!)
     await page.getByLabel(/password/i).first().fill(PASSWORD!)
@@ -207,6 +209,34 @@ test.describe('Epson receipt printer', () => {
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
 
+  /** Answers as the server does: each refund slip goes to whoever asks first, once. */
+  async function claims(page: Page, waiting: object[]) {
+    let asked = 0
+    await page.route('**/api/refunds/claim-print', (route) => {
+      asked++
+      return route.fulfill({ json: { receipts: waiting.splice(0) } })
+    })
+    return () => asked
+  }
+
+  test('the kitchen board prints a refund made elsewhere, once', async ({ page }) => {
+    const waiting: object[] = []
+    const asked = await claims(page, waiting)
+    await openKitchen(page)
+    await page.waitForTimeout(13_000) // one full refresh with no Epson on this device
+    expect(asked()).toBe(0)
+    await setUpPrinter(page)
+    waiting.push(REFUND_RECEIPT)
+    await expect.poll(async () => (await printer(page)).sent, { timeout: 20_000 }).toContain('REFUND RECEIPT')
+    const before = asked()
+    await expect.poll(asked, { timeout: 20_000 }).toBeGreaterThan(before)
+    const { sent, browserPrints } = await printer(page)
+    expect(sent.split('REFUND RECEIPT').length - 1).toBe(1)
+    expect(sent).toContain('#AAA111')
+    expect(sent).toContain('Missing item')
+    expect(browserPrints).toBe(0)
+  })
+
   test.describe('admin screens', () => {
     test.beforeEach(async ({ page }) => {
       const paged = { total: 2, page: 1, pages: 1 }
@@ -241,6 +271,56 @@ test.describe('Epson receipt printer', () => {
       expect(await count(page, '#AAA111')).toBe(4)
       expect((await printer(page)).browserPrints).toBe(0)
       expect(await overflow(page)).toBeLessThanOrEqual(1)
+    })
+
+    /** Opens the Refunds page on one refundable order, with the payment itself stubbed. */
+    async function openRefunds(page: Page) {
+      const row = { ...ADMIN_ORDER, refunded_amount: 0, refund_status: null, refunds: [] }
+      await page.route('**/api/admin/refunds?**', (route) => route.fulfill({
+        json: route.request().url().includes('id=')
+          ? { order: row, stripe: { status: 'succeeded', refundablePence: 750 } }
+          : { orders: [row], refunds: [], hasMore: false },
+      }))
+      await page.route('**/api/admin/refunds', (route) => route.fulfill({ json: { refund: { id: 'r1', amount_pence: 750 } } }))
+      await page.goto('/admin/refunds')
+    }
+    async function refund(page: Page) {
+      await page.getByText('#AAA111').filter({ visible: true }).first().click()
+      const panel = page.getByRole('dialog', { name: /Refund #AAA111/ })
+      await panel.getByLabel(/reason/i).selectOption({ index: 1 })
+      await panel.getByRole('button', { name: /^Refund £7\.50$/ }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: /^Refund £7\.50$/ }).click()
+      return page.getByRole('dialog', { name: /Refund of £7\.50 processed/ })
+    }
+
+    test('a new refund prints by itself, and only if the kitchen has not taken it', async ({ page }) => {
+      const waiting: object[] = [REFUND_RECEIPT]
+      await claims(page, waiting)
+      await openRefunds(page)
+      await setUpPrinter(page)
+      const done = await refund(page)
+      await expect(done.getByRole('status')).toHaveText('Sent to the receipt printer.')
+      await expect.poll(() => count(page, 'REFUND RECEIPT')).toBe(1)
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refund-${page.viewportSize()!.width}.png` })
+      expect(await overflow(page)).toBeLessThanOrEqual(1)
+      await done.getByRole('button', { name: 'Skip / Done' }).click()
+      await page.getByRole('button', { name: 'Close refund panel' }).click()
+
+      await expect(page.getByText('Refunded £7.50 on #AAA111')).toHaveCount(0) // it covers the order
+      const again = await refund(page) // nothing waiting: another screen has claimed it
+      await expect(again.getByRole('status')).toHaveText('The kitchen board is printing this receipt.')
+      expect(await count(page, 'REFUND RECEIPT')).toBe(1)
+      expect((await printer(page)).browserPrints).toBe(0)
+    })
+
+    test('a refund made without an Epson asks, and leaves the slip for the shop tablet', async ({ page }) => {
+      const asked = await claims(page, [REFUND_RECEIPT])
+      await openRefunds(page)
+      const done = await refund(page)
+      await expect(done.getByRole('heading')).toContainText('Do you want to print the refund receipt?')
+      await expect(done.locator('[data-refund-receipt]')).toBeVisible()
+      expect(asked()).toBe(0)
+      expect((await printer(page)).browserPrints).toBe(0)
     })
 
     test('a receipt that fails offers the browser only while that receipt is open', async ({ page }) => {

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { AlertTriangle, Loader2, Minus, Plus, Printer, Search, Undo2, X } from 'lucide-react'
 import { AdminPrinterSetup } from '@/components/ops/EpsonPrinter'
 import { RefundReceiptModal } from './RefundReceipt'
+import { getPrinterWidth } from '@/lib/ops/printer-setting'
 import { inputClass, StatusBadge } from '@/components/admin/settings/settings-ui'
 import {
   NOTE_MAX, REFUND_REASONS, itemRefundPence, orderRef, quoteRefund, refundBadge, summarise,
@@ -560,7 +561,8 @@ function RefundPanel({ initial, onClose, onRefunded }: { initial: Order; onClose
       {issued && (
         <RefundReceiptModal
           refundId={issued.id}
-          title={`Refund of ${gbp(issued.amountPence)} processed — Do you want to print the refund receipt?`}
+          title={`Refund of ${gbp(issued.amountPence)} processed${getPrinterWidth() === null ? ' — Do you want to print the refund receipt?' : ''}`}
+          firstPrint
           dismissLabel="Skip / Done"
           onClose={() => setIssued(null)}
         />
