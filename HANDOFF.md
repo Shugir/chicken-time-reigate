@@ -6,7 +6,7 @@ STATUS: IN PROGRESS
 - Only a device with the Epson set up asks. Without one, the Refunds page still asks whether to print, and the slip waits for the shop tablet.
 - The kitchen board asks on a live order update and on each 12-second refresh. Live updates cover only orders being prepared or ready; refunds on other orders print at the next refresh. A kitchen tab in the background with no printer connected does not ask.
 - A claimed slip that fails to print shows the usual "did not print" alert with Try again. Reloading the page loses that alert; reprint from Receipts > Refunds.
-- Checks: tsc 0, eslint 0 on touched files, vitest 3425/3425 (without `.claude`), next build 0 against the local stack, Playwright `epson-printer` 13/13 at each of 1440, 768 and 375 with a stand-in printer. Against the local database, ten claims at once gave one slip, five times out of five. Not yet tried on the real Epson.
+- Checks: tsc 0, eslint 0 on touched files, vitest 3425/3425 (without `.claude`), next build 0 against the local stack, Playwright `epson-printer` 13/13 at each of 1440, 768 and 375 with a stand-in printer. Against the local database, ten claims at once gave one slip, five times out of five. The owner confirmed on 1 Jan 2027 that a live refund printed once on the real Epson.
 
 ## Deals row on the homepage (2026-12-31), live
 - Live as `5b9df121` on newchickentime.com. The owner applied `20270116000000_homepage_deals.sql`, and at 21:56 UTC the live homepage and `GET /api/homepage` both showed 12 deals. The migration adds three columns to `homepage_settings` (`deals_mode`, `deal_ids`, `deal_category_ids`) and starts as "Automatic deals".
